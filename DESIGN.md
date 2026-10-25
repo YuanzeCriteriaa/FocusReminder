@@ -1058,8 +1058,8 @@ com.example.focusreminder
 
 | 用途 | 库 |
 |---|---|
-| UI | Compose BOM、Material 3、Navigation Compose、Lifecycle ViewModel Compose |
-| 数据库 | Room + KSP |
+| UI | Compose BOM 2026.09.00、Material 3、Navigation Compose、Lifecycle ViewModel Compose |
+| 数据库 | Room 2.8.5 + KSP 2.2.10-2.0.2 |
 | 设置 | DataStore Preferences |
 | 密码存储 | androidx.security:security-crypto（EncryptedSharedPreferences） |
 | 后台任务 | WorkManager |
@@ -1068,17 +1068,20 @@ com.example.focusreminder
 | XLSX | fastexcel（只读轻量） |
 | 编码检测 | 自研 UTF-8/GBK 探测（先严格解码，失败回退 GBK） |
 | OCR | com.google.mlkit:text-recognition-chinese（bundled，离线） |
-| 时间 | java.time + core library desugaring（minSdk 23） |
+| 时间 | java.time + core library desugaring（minSdk 24） |
 | 图表 | Compose Canvas 自绘（折线、柱状、环形、热力图） |
 | 测试 | JUnit、Truth、Robolectric、Room in-memory、Compose UI Test |
 
-### 9.4 工具链与 SDK
+### 9.4 工具链与 SDK（阶段 0 已锁定）
 
-- AGP 8.7+、Gradle 8.9+、Kotlin 2.0+、KSP。
-- `compileSdk = 35`、`targetSdk = 35`、`minSdk = 23`。
-- Java 17。
-- 开启 core library desugaring。
-- 具体版本在阶段 0 锁定，以本机 SDK 可用版本为准。
+- Gradle 9.8.2、AGP 9.4.1、JDK 25（Android Studio 自带 JBR）。
+- AGP 9 内置 Kotlin 2.2.10；Compose 编译器插件 2.2.10。
+- `compileSdk = 37`、`targetSdk = 37`、`minSdk = 24`（Navigation 2.10.2 要求 ≥ 24）。
+- Java 17（源码/字节码目标）。
+- Compose BOM 2026.09.00（runtime/ui 1.12.1、material3 1.4.0）。
+- Room 2.8.5 + KSP 2.2.10-2.0.2。
+- 已开启 core library desugaring（desugar_jdk_libs 2.1.5）。
+- KSP 与 AGP 9 内置 Kotlin 共存需要 `android.disallowKotlinSourceSets=false`；后续升级 AGP 时复查。
 
 ### 9.5 Manifest 权限
 
@@ -1199,7 +1202,7 @@ OCR 使用 bundled 离线模型，不依赖网络或 Google Play 服务。
 
 ### 12.4 手工测试矩阵
 
-- Android 版本：6 / 10 / 13 / 14 / 15。
+- Android 版本：7 / 10 / 13 / 14 / 15；阶段 0 已在 API 37 模拟器验证 Compose 壳与 v1 界面。
 - 厂商：OPPO、vivo、小米、华为/荣耀、原生 Android。
 - 场景：
   - 无障碍开启/关闭/假死。
@@ -1259,6 +1262,7 @@ OCR 使用 bundled 离线模型，不依赖网络或 Google Play 服务。
 | Android 14/15 权限收紧 | 无障碍/通知监听不可用 | 自用侧载优先；上架前专项评估 |
 | 30 秒 AlarmManager 耗电 | 电池消耗 | 实测；必要时把兜底间隔调到 60 秒 |
 | Compose 迁移风险 | UI 回归 | 阶段 0 先搭壳；检测内核不动；逐页替换 |
+| AGP 9 内置 Kotlin 与 KSP 的 source set 冲突 | 编译失败 | 已用 `android.disallowKotlinSourceSets=false` 验证；升级 AGP 时复查 |
 | 退款匹配歧义 | 报表不准 | 待匹配列表 + 人工关联 + 无原单退款选项 |
 | 明文备份泄露 | 隐私 | 导出提示；后续加密备份 |
 | 覆盖安装签名不一致 | 旧数据丢失 | 发布前固定签名；先导出备份 |
@@ -1273,6 +1277,7 @@ OCR 使用 bundled 离线模型，不依赖网络或 Google Play 服务。
 6. 需要一条真实的服务号消费通知样本（标题+正文）用于规则测试与 fixtures。
 7. OCR 多笔/列表页识别（v1 一张截图只识别一笔）。
 8. ML Kit 中文模型带来的 APK 体积增量需实测。
+9. `android.disallowKotlinSourceSets=false` 是兼容开关，后续 AGP 版本可能移除；阶段 6 前复查。
 
 ---
 

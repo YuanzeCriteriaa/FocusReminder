@@ -36,32 +36,33 @@
 
 ## 2. 阶段详情
 
-### 阶段 0：工具链与 Compose 壳
+### 阶段 0：工具链与 Compose 壳（已完成 2026-10-25）
 
 **目标**：在不改变用户可见行为的前提下，把工程升级到可承载 Compose + Room 的基线。
 
 **任务**
 
-- [ ] 建议初始化 Git 仓库，提交 v1 基线。
-- [ ] 升级构建链：
-  - [ ] AGP 8.7+、Gradle 8.9+、Kotlin 2.0+、KSP。
-  - [ ] `compileSdk = 35`、`targetSdk = 35`、`minSdk = 23`、Java 17。
-  - [ ] 开启 core library desugaring（`java.time`）。
-- [ ] 添加依赖：
-  - [ ] Compose BOM、Material 3、Navigation Compose、Lifecycle ViewModel Compose。
-  - [ ] Room + KSP、DataStore Preferences、WorkManager。
-  - [ ] zip4j、kotlin-csv、fastexcel。
-- [ ] 建立包结构：`core / focus / bookkeeping / stats / settings`。
-- [ ] 建立 `AppContainer` 手动依赖注入与 `Application` 初始化。
-- [ ] 建立 Material 3 主题：
-  - [ ] 动态取色（Android 12+）。
-  - [ ] 回退品牌色（建议 seed `#2E7D32`，最终视觉阶段再调）。
-  - [ ] 深色模式跟随系统。
-- [ ] 建立 Compose 导航壳：专注 / 记账 / 统计 / 设置 四个占位页。
-- [ ] 保留 v1 的 `MainActivity` 作为启动入口，直到阶段 1 切换；确保旧功能仍可用。
-- [ ] 修改版本号：`versionCode = 2`、`versionName = "2.0.0"`。
-- [ ] 建立测试目录与基础测试工具（JUnit、Truth、Robolectric）。
-- [ ] 确认构建产物可覆盖安装到现有 v1（同一 debug keystore）。
+- [x] 初始化 Git 仓库，提交 v1 基线。
+- [x] 升级构建链：
+  - [x] Gradle 9.8.2、AGP 9.4.1、JDK 25（Android Studio JBR）。
+  - [x] AGP 9 内置 Kotlin 2.2.10 + Compose 编译器插件 2.2.10。
+  - [x] `compileSdk = 37`、`targetSdk = 37`、`minSdk = 24`、Java 17。
+  - [x] 开启 core library desugaring（`desugar_jdk_libs 2.1.5`）。
+- [x] 添加依赖：
+  - [x] Compose BOM 2026.09.00、Material 3、Navigation Compose、Lifecycle ViewModel Compose。
+  - [x] Room 2.8.5 + KSP 2.2.10-2.0.2、DataStore Preferences、WorkManager。
+  - [ ] zip4j、kotlin-csv、fastexcel（推迟到阶段 4/5 接入）。
+- [x] 建立包结构：`core / ui`；`focus / bookkeeping / stats / settings` 在对应阶段建立。
+- [x] 建立 `AppContainer` 手动依赖注入与 `Application` 初始化。
+- [x] 建立 Material 3 主题：
+  - [x] 动态取色（Android 12+）。
+  - [x] 回退品牌色 seed `#2E7D32`。
+  - [x] 深色模式跟随系统。
+- [x] 建立 Compose 导航壳：专注 / 记账 / 统计 / 设置 四个占位页。
+- [x] 保留 v1 的 `MainActivity` 作为启动入口，直到阶段 1 切换；模拟器已验证旧界面仍可打开。
+- [x] 修改版本号：`versionCode = 2`、`versionName = "2.0.0"`。
+- [x] 建立测试目录与 JUnit 冒烟测试；Truth/Robolectric 在阶段 1 需要时加入。
+- [ ] 确认构建产物可覆盖安装到现有 v1（同一 debug keystore）——模拟器为全新安装，真机待验证。
 
 **交付物**
 
@@ -71,16 +72,18 @@
 
 **验收标准**
 
-- [ ] `assembleDebug` 成功。
-- [ ] 覆盖安装成功，v1 规则仍在。
-- [ ] 四个标签可切换，无崩溃。
-- [ ] 旧版监控功能仍可正常启动/停止。
-- [ ] APK 不包含 `INTERNET` 权限。
+- [x] `assembleDebug` 成功。
+- [ ] 覆盖安装成功，v1 规则仍在（待真机）。
+- [x] 四个标签可切换，无崩溃（API 37 模拟器截图验证）。
+- [ ] 旧版监控功能完整启动/停止（待真机，阶段 1 回归）。
+- [x] APK 不包含 `INTERNET` 权限。
 
-**风险**
+**风险与偏差**
 
-- AGP/Kotlin 升级可能触发旧代码编译问题；阶段 0 只做必要修复，不重构业务。
-- Compose 与旧 XML 共存需要主题兼容，先保持旧 Activity 独立。
+- 实际工具链高于 PLAN 初稿：本机只有 JDK 25，AGP 8.x 无法运行，因此改用 AGP 9.4.1 + Gradle 9.8.2 + 内置 Kotlin 2.2.10。
+- KSP 与 AGP 9 内置 Kotlin 需要 `android.disallowKotlinSourceSets=false`；已在 `gradle.properties` 中配置，升级 AGP 时复查。
+- `minSdk` 从 23 提升到 24，因为 Navigation Compose 2.10.2 要求 ≥ 24。
+- Compose 与旧 XML 共存正常；旧 Activity 保持独立，阶段 1 再切换入口。
 
 ---
 
@@ -479,7 +482,7 @@
   - [ ] 通知监听。
   - [ ] 备份恢复。
 - [ ] 手工矩阵：
-  - [ ] Android 6 / 10 / 13 / 14 / 15。
+  - [ ] Android 7 / 10 / 13 / 14 / 15（阶段 0 已用 API 37 模拟器验证壳）。
   - [ ] OPPO / vivo / 小米 / 华为 / 原生。
   - [ ] 无障碍开关、假死、电池优化。
   - [ ] 屏幕熄灭、通知栏、输入法。
@@ -587,7 +590,7 @@
 
 ## 7. 立即下一步
 
-1. 你审阅 DESIGN.md 与 PLAN.md，确认无异议。
-2. 提供账单样本（可选但强烈建议）。
-3. 从阶段 0 开始：初始化 Git、升级工具链、搭 Compose 壳。
-4. 阶段 0 完成后覆盖安装验证，再进入阶段 1。
+1. 阶段 0 已完成：构建、单元测试、模拟器四标签导航与 v1 界面验证均通过。
+2. 连接真机后验证覆盖安装、v1 规则保留与无障碍检测回归。
+3. 开始阶段 1：专注重构 + Room 数据迁移 + Compose 规则页。
+4. 继续补充账单样本与充值/退款截图（不阻塞阶段 1）。

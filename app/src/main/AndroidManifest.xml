@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
+        android:name=".FocusBookApplication"
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher_legacy"
         android:label="@string/app_name"
@@ -32,6 +33,11 @@
         <activity
             android:name=".AppPickerActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".ComposeShellActivity"
+            android:exported="true"
+            android:theme="@style/Theme.FocusReminder" />
 
         <receiver
             android:name=".StartupReceiver"
