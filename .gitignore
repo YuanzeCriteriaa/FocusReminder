@@ -36,3 +36,7 @@ Thumbs.db
 *.jks
 *.keystore
 keystore.properties
+
+# Local test samples (may contain personal data)
+samples/*
+!samples/README.md
