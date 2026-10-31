@@ -26,7 +26,8 @@ class SessionStore(context: Context) {
     fun getTotalElapsed(ruleId: Long, now: Long): Long {
         val accum = getAccumulated(ruleId)
         val start = getStart(ruleId)
-        return if (start != 0L) accum + (now - start) else accum
+        val total = if (start != 0L) accum + (now - start) else accum
+        return total.coerceAtLeast(0L)
     }
 
     /**

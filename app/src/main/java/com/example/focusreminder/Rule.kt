@@ -12,6 +12,7 @@ import org.json.JSONObject
  * @param ackText 通知按钮1（确认/停止）文字；null 或空表示不显示该按钮
  * @param closeText 通知按钮2（确认并返回桌面）文字；null 或空表示不显示该按钮
  * @param shortLeaveGraceMillis 短离开宽限时长（离开不超过该时长回场则续算不重置）；0~60 分钟
+ * @param notificationId 稳定的通知 ID（1..9999），避免毫秒 id 截断碰撞
  */
 data class Rule(
     val id: Long,
@@ -22,7 +23,12 @@ data class Rule(
     val repeatIntervalMillis: Long = 0L,
     val ackText: String? = "我知道了",
     val closeText: String? = "那我走？",
-    val shortLeaveGraceMillis: Long = DEFAULT_SHORT_LEAVE_GRACE_MS
+    val shortLeaveGraceMillis: Long = DEFAULT_SHORT_LEAVE_GRACE_MS,
+    val notificationId: Int = 0,
+    val enabled: Boolean = true,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val syncId: String = ""
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -31,9 +37,14 @@ data class Rule(
         put("thresholdMillis", thresholdMillis)
         put("message", message)
         put("repeatIntervalMillis", repeatIntervalMillis)
-        put("ackText", ackText)
-        put("closeText", closeText)
+        put("ackText", ackText ?: JSONObject.NULL)
+        put("closeText", closeText ?: JSONObject.NULL)
         put("shortLeaveGraceMillis", shortLeaveGraceMillis)
+        put("notificationId", notificationId)
+        put("enabled", enabled)
+        put("createdAt", createdAt)
+        put("updatedAt", updatedAt)
+        put("syncId", syncId)
     }
 
     companion object {
@@ -54,8 +65,14 @@ data class Rule(
             closeText = if (o.has("closeText"))
                 (if (o.isNull("closeText")) null else o.optString("closeText")) else "那我走？",
             shortLeaveGraceMillis = o.optLong(
-                "shortLeaveGraceMillis", DEFAULT_SHORT_LEAVE_GRACE_MS
-            )
+                "shortLeaveGraceMillis",
+                DEFAULT_SHORT_LEAVE_GRACE_MS
+            ),
+            notificationId = o.optInt("notificationId", 0),
+            enabled = o.optBoolean("enabled", true),
+            createdAt = o.optLong("createdAt", 0L),
+            updatedAt = o.optLong("updatedAt", 0L),
+            syncId = o.optString("syncId", "")
         )
     }
 }

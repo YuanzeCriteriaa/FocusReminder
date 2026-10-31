@@ -3,15 +3,23 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions"
         xmlns:tools="http://schemas.android.com/tools" />
-    <!-- 允许查询完整应用列表与信息（自装调试用），解决部分厂商对第三方应用信息查询的限制 -->
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- 允许请求将本应用加入“电池不优化”白名单，以保证后台检测不被系统冻结 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- 只查询有启动入口的应用，替代 QUERY_ALL_PACKAGES，保证最近应用列表能解析应用名 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
 
     <application
         android:name=".FocusBookApplication"
@@ -22,22 +30,14 @@
         android:theme="@style/Theme.FocusReminder">
 
         <activity
-            android:name=".MainActivity"
-            android:exported="true">
+            android:name=".ComposeShellActivity"
+            android:exported="true"
+            android:theme="@style/Theme.FocusReminder">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name=".AppPickerActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".ComposeShellActivity"
-            android:exported="true"
-            android:theme="@style/Theme.FocusReminder" />
 
         <receiver
             android:name=".StartupReceiver"
@@ -56,21 +56,12 @@
         </receiver>
 
         <receiver
-            android:name=".AlarmReceiver"
+            android:name=".focus.service.HealthCheckReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.example.focusreminder.ACTION_MONITOR_ALARM" />
+                <action android:name="com.example.focusreminder.ACTION_HEALTH_CHECK" />
             </intent-filter>
         </receiver>
-
-        <service
-            android:name=".MonitorService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="usage_monitoring" />
-        </service>
 
         <service
             android:name=".MonitorAccessibilityService"

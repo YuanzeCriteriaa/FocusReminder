@@ -1,0 +1,20 @@
+package com.example.focusreminder.core.notification
+
+/**
+ * 跨模块通知 ID 分段，避免专注、日历、记账、系统告警互相覆盖。
+ * 规则类通知使用各模块的小整数段；固定摘要使用 90xxx。
+ */
+object NotificationIds {
+    const val FOCUS_RULE_START = 1
+    const val FOCUS_RULE_END = 9_999
+
+    const val CALENDAR_START = 10_000
+    const val CALENDAR_END = 19_999
+
+    const val BOOKKEEPING_START = 20_000
+    const val BOOKKEEPING_END = 29_999
+
+    const val HEALTH = 90_001
+    const val DAILY_SUMMARY = 90_002
+    const val BOOK_DRAFT = 90_003
+}

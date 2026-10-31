@@ -7,9 +7,10 @@ import androidx.room.PrimaryKey
 @Entity(
     tableName = "focus_rule",
     indices = [
-        Index("packageName"),
+        Index(value = ["packageName"], unique = true),
         Index("enabled"),
-        Index(value = ["syncId"], unique = true)
+        Index(value = ["syncId"], unique = true),
+        Index(value = ["notificationId"], unique = true)
     ]
 )
 data class FocusRuleEntity(
@@ -23,6 +24,7 @@ data class FocusRuleEntity(
     val closeText: String?,
     val shortLeaveGraceMillis: Long,
     val enabled: Boolean = true,
+    val notificationId: Int,
     val createdAt: Long,
     val updatedAt: Long,
     val syncId: String

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.HorizontalDivider
@@ -27,6 +28,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.focusreminder.focus.ui.FocusScreen
 
 private data class ShellTab(
     val route: String,
@@ -37,6 +39,7 @@ private data class ShellTab(
 private val tabs = listOf(
     ShellTab("focus", "专注", Icons.Outlined.Timer),
     ShellTab("bookkeeping", "记账", Icons.Outlined.AccountBalanceWallet),
+    ShellTab("calendar", "日历", Icons.Outlined.CalendarMonth),
     ShellTab("stats", "统计", Icons.Outlined.BarChart),
     ShellTab("settings", "设置", Icons.Outlined.Settings)
 )
@@ -79,15 +82,18 @@ fun FocusBookShell() {
             modifier = Modifier.padding(innerPadding)
         ) {
             composable("focus") {
-                PlaceholderScreen(
-                    title = "专注",
-                    body = "阶段 0：Compose 壳已就绪。检测内核将在阶段 1 接入。"
-                )
+                FocusScreen()
             }
             composable("bookkeeping") {
                 PlaceholderScreen(
                     title = "记账",
                     body = "阶段 3 开始实现：账户、分类、手动流水、预算与报表。"
+                )
+            }
+            composable("calendar") {
+                PlaceholderScreen(
+                    title = "日历",
+                    body = "日历模块已确认方案，将在记账核心之后接入：事件、截止任务、日/周/月视图与提醒。"
                 )
             }
             composable("stats") {
@@ -99,7 +105,7 @@ fun FocusBookShell() {
             composable("settings") {
                 PlaceholderScreen(
                     title = "设置",
-                    body = "阶段 5 完善：权限、通知、备份与关于。"
+                    body = "阶段 5 完善：权限、通知、备份、诊断与关于。"
                 )
             }
         }
@@ -122,7 +128,7 @@ private fun PlaceholderScreen(title: String, body: String) {
         )
         HorizontalDivider()
         Text(
-            text = "FocusBook 2.0.0 · 阶段 0",
+            text = "FocusBook 2.0.0 · 阶段 1",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

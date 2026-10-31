@@ -3,14 +3,21 @@ package com.example.focusreminder.core.di
 import android.content.Context
 import androidx.room.Room
 import com.example.focusreminder.core.database.FocusBookDatabase
+import com.example.focusreminder.focus.data.FocusRuleRepository
+import com.example.focusreminder.focus.data.V1Migration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
- * 手动依赖注入容器。阶段 0 只提供数据库，
- * 后续按阶段加入 DataStore、Repository 与 UseCase。
+ * 手动依赖注入容器。阶段 1 提供数据库、规则仓库和迁移，
+ * 后续按阶段加入 DataStore、统计与记账仓库。
  */
 class AppContainer(context: Context) {
 
     val appContext: Context = context.applicationContext
+
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val database: FocusBookDatabase by lazy {
         Room.databaseBuilder(
@@ -18,5 +25,13 @@ class AppContainer(context: Context) {
             FocusBookDatabase::class.java,
             "focusbook.db"
         ).build()
+    }
+
+    val focusRuleRepository: FocusRuleRepository by lazy {
+        FocusRuleRepository(database.focusRuleDao())
+    }
+
+    val v1Migration: V1Migration by lazy {
+        V1Migration(appContext, database.focusRuleDao(), focusRuleRepository)
     }
 }
