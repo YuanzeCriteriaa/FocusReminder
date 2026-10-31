@@ -62,6 +62,7 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
     private val context: Context = application.applicationContext
     private val container = (application as FocusBookApplication).container
     private val repository = container.focusRuleRepository
+    private val statsRepository = container.focusStatsRepository
     private val sessionStore = SessionStore(context)
     private val monitorState = MonitorState(context)
 
@@ -139,6 +140,16 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
     fun stopMonitoring() {
         monitorState.enabled = false
         monitorState.pausedUntil = 0L
+        val now = System.currentTimeMillis()
+        repository.currentRules().forEach { rule ->
+            val start = sessionStore.getStart(rule.id)
+            if (start != 0L) {
+                sessionStore.pause(rule.id, now)
+                viewModelScope.launch {
+                    statsRepository.recordSegment(rule.id, rule.packageName, start, now)
+                }
+            }
+        }
         sessionStore.clearActive()
         HealthCheckScheduler.cancel(context)
         MonitorAccessibilityService.cancelHealthNotification(context)
@@ -158,8 +169,12 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
         }
         monitorState.pausedUntil = until
         repository.currentRules().forEach { rule ->
-            if (sessionStore.getStart(rule.id) != 0L) {
+            val start = sessionStore.getStart(rule.id)
+            if (start != 0L) {
                 sessionStore.pause(rule.id, now)
+                viewModelScope.launch {
+                    statsRepository.recordSegment(rule.id, rule.packageName, start, now)
+                }
             }
         }
         HealthCheckScheduler.cancel(context)
@@ -185,6 +200,12 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteRule(rule: Rule) {
         viewModelScope.launch {
+            val start = sessionStore.getStart(rule.id)
+            if (start != 0L) {
+                val now = System.currentTimeMillis()
+                sessionStore.pause(rule.id, now)
+                statsRepository.recordSegment(rule.id, rule.packageName, start, now)
+            }
             repository.delete(rule.id)
             sessionStore.resetRule(rule.id)
             if (repository.currentRules().isEmpty() && monitorState.enabled) {

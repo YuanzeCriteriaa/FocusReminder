@@ -28,6 +28,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.focusreminder.focus.stats.StatsScreen
 import com.example.focusreminder.focus.ui.FocusScreen
 
 private data class ShellTab(
@@ -97,10 +98,7 @@ fun FocusBookShell() {
                 )
             }
             composable("stats") {
-                PlaceholderScreen(
-                    title = "统计",
-                    body = "阶段 2 开始实现：专注趋势、应用排行、时段热力图与会话明细。"
-                )
+                StatsScreen()
             }
             composable("settings") {
                 PlaceholderScreen(

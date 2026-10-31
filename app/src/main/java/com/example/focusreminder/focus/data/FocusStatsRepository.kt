@@ -1,0 +1,279 @@
+package com.example.focusreminder.focus.data
+
+import android.app.usage.UsageStatsManager
+import android.content.Context
+import android.util.Log
+import com.example.focusreminder.Rule
+import com.example.focusreminder.core.database.FocusDailyUsageEntity
+import com.example.focusreminder.core.database.FocusMonthlyAggEntity
+import com.example.focusreminder.core.database.FocusSegmentEntity
+import com.example.focusreminder.core.database.FocusStatsDao
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+data class DailyTotal(
+    val date: LocalDate,
+    val millis: Long,
+    val fromSystem: Boolean
+)
+
+data class AppTotal(
+    val packageName: String,
+    val label: String,
+    val millis: Long
+)
+
+data class HeatCell(
+    val dayOfWeek: Int,
+    val hour: Int,
+    val millis: Long
+)
+
+data class SessionRow(
+    val packageName: String,
+    val label: String,
+    val startAt: Long,
+    val endAt: Long,
+    val durationMillis: Long
+)
+
+data class FocusStatsData(
+    val dailyTotals: List<DailyTotal> = emptyList(),
+    val appTotals: List<AppTotal> = emptyList(),
+    val heatmap: List<HeatCell> = emptyList(),
+    val sessions: List<SessionRow> = emptyList(),
+    val totalMillis: Long = 0L,
+    val sessionCount: Int = 0,
+    val hasSystemData: Boolean = false
+)
+
+/**
+ * 专注统计仓库：
+ * - 本地精确段（LOCAL）优先；
+ * - 某天某应用没有本地段时，使用 UsageStats 回填（SYSTEM）；
+ * - 明细保留 1 年，更早数据按月聚合后删除明细。
+ */
+class FocusStatsRepository(
+    private val context: Context,
+    private val dao: FocusStatsDao
+) {
+    suspend fun recordSegment(
+        ruleId: Long?,
+        packageName: String,
+        startAt: Long,
+        endAt: Long
+    ) {
+        val duration = endAt - startAt
+        if (duration < MIN_SEGMENT_MS) return
+        dao.insertSegment(
+            FocusSegmentEntity(
+                ruleId = ruleId,
+                packageName = packageName,
+                startAt = startAt,
+                endAt = endAt,
+                durationMillis = duration,
+                source = SOURCE_LOCAL,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    suspend fun backfillRecent(rules: List<Rule>, days: Int = 30) {
+        val packages = rules.map { it.packageName }.toSet()
+        if (packages.isEmpty()) return
+
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val end = System.currentTimeMillis()
+        val begin = end - days * 24L * 60L * 60L * 1000L
+        val stats = try {
+            usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, begin, end)
+        } catch (_: Exception) {
+            return
+        }
+        if (stats.isNullOrEmpty()) return
+
+        val zone = ZoneId.systemDefault()
+        val perDatePackage = mutableMapOf<Pair<String, String>, Long>()
+        for (usage in stats) {
+            if (usage.packageName !in packages) continue
+            if (usage.lastTimeStamp <= 0L || usage.totalTimeInForeground <= 0L) continue
+            val date = Instant.ofEpochMilli(usage.lastTimeStamp)
+                .atZone(zone)
+                .toLocalDate()
+                .toString()
+            val key = date to usage.packageName
+            perDatePackage[key] = maxOf(perDatePackage[key] ?: 0L, usage.totalTimeInForeground)
+        }
+        if (perDatePackage.isEmpty()) return
+
+        Log.d("FocusStats", "backfill stats=${stats.size} matched=${perDatePackage.size}")
+        val now = System.currentTimeMillis()
+        dao.upsertDaily(
+            perDatePackage.map { (key, millis) ->
+                FocusDailyUsageEntity(
+                    date = key.first,
+                    packageName = key.second,
+                    totalMillis = millis,
+                    source = SOURCE_SYSTEM,
+                    updatedAt = now
+                )
+            }
+        )
+    }
+
+    suspend fun loadStats(
+        startDate: LocalDate,
+        endDate: LocalDate,
+        rules: List<Rule>
+    ): FocusStatsData {
+        val zone = ZoneId.systemDefault()
+        val startAt = startDate.atStartOfDay(zone).toInstant().toEpochMilli()
+        val endAt = endDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+        val segments = dao.segmentsBetween(startAt, endAt)
+        val daily = dao.dailyBetween(startDate.toString(), endDate.toString())
+        Log.d("FocusStats", "load segments=${segments.size} daily=${daily.size}")
+        val labels = rules.associate { it.packageName to it.appLabel }
+
+        val localByDatePackage = mutableMapOf<Pair<String, String>, Long>()
+        for (segment in segments) {
+            val date = Instant.ofEpochMilli(segment.startAt)
+                .atZone(zone)
+                .toLocalDate()
+                .toString()
+            val key = date to segment.packageName
+            localByDatePackage[key] = (localByDatePackage[key] ?: 0L) + segment.durationMillis
+        }
+
+        val systemByDatePackage = daily
+            .filter { it.source == SOURCE_SYSTEM }
+            .associate { (it.date to it.packageName) to it.totalMillis }
+
+        val effective = mutableMapOf<Pair<String, String>, Long>()
+        effective.putAll(systemByDatePackage)
+        effective.putAll(localByDatePackage) // 本地优先
+
+        val dates = generateSequence(startDate) { it.plusDays(1) }
+            .takeWhile { !it.isAfter(endDate) }
+            .toList()
+
+        val dailyTotals = dates.map { date ->
+            val dateKey = date.toString()
+            var millis = 0L
+            var fromSystem = false
+            for ((key, value) in effective) {
+                if (key.first != dateKey) continue
+                millis += value
+                if (key !in localByDatePackage) fromSystem = true
+            }
+            DailyTotal(date, millis, fromSystem)
+        }
+
+        val appTotals = effective
+            .entries
+            .groupBy { it.key.second }
+            .map { (packageName, entries) ->
+                AppTotal(
+                    packageName = packageName,
+                    label = labels[packageName] ?: packageName,
+                    millis = entries.sumOf { it.value }
+                )
+            }
+            .filter { it.millis > 0L }
+            .sortedByDescending { it.millis }
+
+        val heatmap = buildHeatmap(segments, zone)
+        val sessions = segments
+            .sortedByDescending { it.startAt }
+            .take(MAX_SESSIONS)
+            .map {
+                SessionRow(
+                    packageName = it.packageName,
+                    label = labels[it.packageName] ?: it.packageName,
+                    startAt = it.startAt,
+                    endAt = it.endAt,
+                    durationMillis = it.durationMillis
+                )
+            }
+
+        return FocusStatsData(
+            dailyTotals = dailyTotals,
+            appTotals = appTotals,
+            heatmap = heatmap,
+            sessions = sessions,
+            totalMillis = effective.values.sum(),
+            sessionCount = segments.size,
+            hasSystemData = effective.keys.any { it !in localByDatePackage }
+        )
+    }
+
+    /** 1 年明细保留 + 更早按月聚合。 */
+    suspend fun maintain() {
+        val now = System.currentTimeMillis()
+        val cutoff = now - RETAIN_DAYS * 24L * 60L * 60L * 1000L
+        val oldSegments = dao.segmentsBefore(cutoff)
+        if (oldSegments.isNotEmpty()) {
+            val zone = ZoneId.systemDefault()
+            val aggregated = oldSegments
+                .groupBy { segment ->
+                    val month = YearMonth.from(
+                        Instant.ofEpochMilli(segment.startAt).atZone(zone)
+                    ).toString()
+                    month to segment.packageName
+                }
+                .map { (key, list) ->
+                    FocusMonthlyAggEntity(
+                        yearMonth = key.first,
+                        packageName = key.second,
+                        totalMillis = list.sumOf { it.durationMillis },
+                        sessionCount = list.size,
+                        source = SOURCE_LOCAL
+                    )
+                }
+            if (aggregated.isNotEmpty()) dao.upsertMonthly(aggregated)
+            dao.deleteSegmentsBefore(cutoff)
+        }
+
+        val cutoffDate = Instant.ofEpochMilli(cutoff)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .toString()
+        dao.deleteDailyBefore(cutoffDate)
+    }
+
+    private fun buildHeatmap(
+        segments: List<FocusSegmentEntity>,
+        zone: ZoneId
+    ): List<HeatCell> {
+        val values = mutableMapOf<Pair<Int, Int>, Long>()
+        for (segment in segments) {
+            var cursor = Instant.ofEpochMilli(segment.startAt).atZone(zone)
+            val end = Instant.ofEpochMilli(segment.endAt).atZone(zone)
+            while (cursor.isBefore(end)) {
+                val nextHour = cursor.truncatedTo(ChronoUnit.HOURS).plusHours(1)
+                val sliceEnd = if (nextHour.isBefore(end)) nextHour else end
+                val millis = Duration.between(cursor, sliceEnd).toMillis()
+                if (millis > 0L) {
+                    val key = cursor.dayOfWeek.value to cursor.hour
+                    values[key] = (values[key] ?: 0L) + millis
+                }
+                cursor = sliceEnd
+            }
+        }
+        return values.map { (key, millis) ->
+            HeatCell(dayOfWeek = key.first, hour = key.second, millis = millis)
+        }
+    }
+
+    companion object {
+        const val SOURCE_LOCAL = "LOCAL"
+        const val SOURCE_SYSTEM = "SYSTEM"
+        private const val MIN_SEGMENT_MS = 1_000L
+        private const val MAX_SESSIONS = 100
+        private const val RETAIN_DAYS = 365L
+    }
+}

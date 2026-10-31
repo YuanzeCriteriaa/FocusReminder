@@ -19,7 +19,9 @@ import android.util.Log
 class DetectionHelper(
     private val context: Context,
     private val rulesProvider: () -> List<Rule>,
-    private val session: SessionStore
+    private val session: SessionStore,
+    private val segmentSink: (ruleId: Long, packageName: String, startAt: Long, endAt: Long) -> Unit =
+        { _, _, _, _ -> }
 ) {
     private val TAG = "FocusDetection"
 
@@ -34,15 +36,24 @@ class DetectionHelper(
     /** 暂停所有在场规则（快捷暂停 / 停止监控 / 息屏时调用）。 */
     fun pauseAll(now: Long = System.currentTimeMillis()) {
         for (rule in rulesProvider()) {
-            if (session.getStart(rule.id) != 0L) {
+            val start = session.getStart(rule.id)
+            if (start != 0L) {
                 session.pause(rule.id, now)
+                recordSegment(rule, start, now)
             }
         }
     }
 
-    /** 清除所有会话计时（监控停止时调用）。 */
+    /** 记录并清除所有会话计时（监控停止时调用）。 */
     fun clearActive() {
+        pauseAll()
         session.clearActive()
+    }
+
+    private fun recordSegment(rule: Rule, startAt: Long, endAt: Long) {
+        if (startAt > 0L && endAt > startAt) {
+            segmentSink(rule.id, rule.packageName, startAt, endAt)
+        }
     }
 
     private fun doCheck(current: String?) {
@@ -50,7 +61,7 @@ class DetectionHelper(
         val now = System.currentTimeMillis()
 
         if (!state.enabled) {
-            session.clearActive()
+            clearActive()
             return
         }
         if (state.pausedUntil > now) {
@@ -128,8 +139,10 @@ class DetectionHelper(
     private fun pauseAllExcept(rules: List<Rule>, activeRuleId: Long?, now: Long) {
         for (rule in rules) {
             if (rule.id == activeRuleId) continue
-            if (session.getStart(rule.id) != 0L) {
+            val start = session.getStart(rule.id)
+            if (start != 0L) {
                 session.pause(rule.id, now)
+                recordSegment(rule, start, now)
             }
         }
     }
@@ -138,6 +151,10 @@ class DetectionHelper(
         for (rule in rules) {
             val lastLeft = session.getLastLeft(rule.id)
             if (lastLeft != 0L && now - lastLeft > rule.shortLeaveGraceMillis) {
+                val start = session.getStart(rule.id)
+                if (start != 0L) {
+                    recordSegment(rule, start, now)
+                }
                 session.resetRule(rule.id)
             }
         }

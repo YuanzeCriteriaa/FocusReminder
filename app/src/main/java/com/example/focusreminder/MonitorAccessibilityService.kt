@@ -57,7 +57,20 @@ class MonitorAccessibilityService : AccessibilityService() {
             session.clearActive()
         }
 
-        helper = DetectionHelper(this, { repository.currentEnabledRules() }, session)
+        helper = DetectionHelper(
+            this,
+            { repository.currentEnabledRules() },
+            session
+        ) { ruleId, packageName, startAt, endAt ->
+            (application as FocusBookApplication).container.appScope.launch {
+                (application as FocusBookApplication).container.focusStatsRepository.recordSegment(
+                    ruleId = ruleId,
+                    packageName = packageName,
+                    startAt = startAt,
+                    endAt = endAt
+                )
+            }
+        }
         (application as FocusBookApplication).container.appScope.launch {
             repository.refresh()
         }
