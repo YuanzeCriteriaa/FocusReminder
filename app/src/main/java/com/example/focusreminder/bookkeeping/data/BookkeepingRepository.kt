@@ -19,7 +19,9 @@ class BookkeepingRepository(
     private val budgetDao: BookBudgetDao
 ) {
     val accounts: Flow<List<BookAccountEntity>> = accountDao.observeAll()
+    val allAccounts: Flow<List<BookAccountEntity>> = accountDao.observeAllIncludingArchived()
     val categories: Flow<List<BookCategoryEntity>> = categoryDao.observeAll()
+    val allCategories: Flow<List<BookCategoryEntity>> = categoryDao.observeAllIncludingArchived()
     val budgets: Flow<List<BookBudgetEntity>> = budgetDao.observeAll()
 
     fun observeTransactions(startAt: Long, endAt: Long): Flow<List<BookTransactionEntity>> =
@@ -109,6 +111,83 @@ class BookkeepingRepository(
     suspend fun deleteTransaction(id: Long) {
         val transaction = transactionDao.findById(id) ?: return
         transactionDao.delete(transaction)
+    }
+
+    suspend fun deleteTransactions(ids: List<Long>) {
+        if (ids.isNotEmpty()) transactionDao.deleteByIds(ids)
+    }
+
+    suspend fun updateTransactionsCategory(ids: List<Long>, categoryId: Long?) {
+        if (ids.isNotEmpty()) {
+            transactionDao.updateCategory(ids, categoryId, System.currentTimeMillis())
+        }
+    }
+
+    suspend fun addAccount(name: String, type: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        val now = System.currentTimeMillis()
+        return runCatching {
+            accountDao.insert(
+                BookAccountEntity(
+                    name = trimmed,
+                    type = type,
+                    sortOrder = 100,
+                    createdAt = now,
+                    updatedAt = now,
+                    syncId = UUID.randomUUID().toString()
+                )
+            )
+        }.isSuccess
+    }
+
+    suspend fun updateAccount(id: Long, name: String, type: String): Boolean {
+        val existing = accountDao.findById(id) ?: return false
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        return runCatching {
+            accountDao.update(
+                existing.copy(name = trimmed, type = type, updatedAt = System.currentTimeMillis())
+            )
+        }.isSuccess
+    }
+
+    suspend fun setAccountArchived(id: Long, archived: Boolean) {
+        accountDao.setArchived(id, archived, System.currentTimeMillis())
+    }
+
+    suspend fun addCategory(name: String, kind: String): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        val now = System.currentTimeMillis()
+        return runCatching {
+            categoryDao.insert(
+                BookCategoryEntity(
+                    name = trimmed,
+                    kind = kind,
+                    sortOrder = 100,
+                    builtIn = false,
+                    createdAt = now,
+                    updatedAt = now,
+                    syncId = UUID.randomUUID().toString()
+                )
+            )
+        }.isSuccess
+    }
+
+    suspend fun updateCategory(id: Long, name: String, kind: String): Boolean {
+        val existing = categoryDao.findById(id) ?: return false
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        return runCatching {
+            categoryDao.update(
+                existing.copy(name = trimmed, kind = kind, updatedAt = System.currentTimeMillis())
+            )
+        }.isSuccess
+    }
+
+    suspend fun setCategoryArchived(id: Long, archived: Boolean) {
+        categoryDao.setArchived(id, archived, System.currentTimeMillis())
     }
 
     suspend fun upsertBudget(scopeType: String, categoryId: Long?, monthlyLimitCents: Long) {

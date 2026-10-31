@@ -26,4 +26,10 @@ interface BookTransactionDao {
 
     @Query("SELECT * FROM book_transaction WHERE id = :id LIMIT 1")
     suspend fun findById(id: Long): BookTransactionEntity?
+
+    @Query("DELETE FROM book_transaction WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
+
+    @Query("UPDATE book_transaction SET categoryId = :categoryId, updatedAt = :updatedAt WHERE id IN (:ids)")
+    suspend fun updateCategory(ids: List<Long>, categoryId: Long?, updatedAt: Long)
 }

@@ -1,7 +1,9 @@
 package com.example.focusreminder.bookkeeping.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +30,11 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -73,6 +78,11 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     var showTransactionEditor by remember { mutableStateOf(false) }
     var showBudgetEditor by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    var showBulkCategoryDialog by remember { mutableStateOf(false) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
+    var showManageDialog by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -81,13 +91,21 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Column {
-                    Text("记账", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        "月度收支、预算与流水",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("记账", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            "月度收支、预算与流水",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { showManageDialog = true }) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "账户与分类管理")
+                    }
                 }
             }
 
@@ -104,6 +122,28 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     TextButton(onClick = { viewModel.changeMonth(1) }) { Text("›") }
+                }
+            }
+
+            if (selectionMode) {
+                item {
+                    BulkActionCard(
+                        selectedCount = selectedIds.size,
+                        visibleCount = state.visibleDayGroups.sumOf { it.transactions.size },
+                        allSelected = selectedIds.size == state.visibleDayGroups.sumOf { it.transactions.size },
+                        onSelectAll = {
+                            selectedIds = state.visibleDayGroups
+                                .flatMap { it.transactions }
+                                .map { it.id }
+                                .toSet()
+                        },
+                        onChangeCategory = { showBulkCategoryDialog = true },
+                        onDelete = { showBulkDeleteConfirm = true },
+                        onCancel = {
+                            selectionMode = false
+                            selectedIds = emptySet()
+                        }
+                    )
                 }
             }
 
@@ -246,6 +286,22 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                         TransactionRow(
                             transaction = transaction,
                             viewModel = viewModel,
+                            selectionMode = selectionMode,
+                            selected = transaction.id in selectedIds,
+                            onClick = {
+                                if (selectionMode) {
+                                    selectedIds = if (transaction.id in selectedIds) {
+                                        selectedIds - transaction.id
+                                    } else {
+                                        selectedIds + transaction.id
+                                    }
+                                    if (selectedIds.isEmpty()) selectionMode = false
+                                }
+                            },
+                            onLongClick = {
+                                selectionMode = true
+                                selectedIds = selectedIds + transaction.id
+                            },
                             onDelete = { viewModel.deleteTransaction(transaction) }
                         )
                     }
@@ -284,6 +340,56 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
             state = state,
             viewModel = viewModel,
             onDismiss = { showFilterDialog = false }
+        )
+    }
+
+    if (showManageDialog) {
+        ManageBookkeepingDialog(
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { showManageDialog = false }
+        )
+    }
+
+    if (showBulkDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteConfirm = false },
+            title = { Text("删除 ${selectedIds.size} 笔流水？") },
+            text = { Text("删除后无法恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteTransactions(selectedIds)
+                    selectedIds = emptySet()
+                    selectionMode = false
+                    showBulkDeleteConfirm = false
+                }) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteConfirm = false }) { Text("取消") }
+            }
+        )
+    }
+
+    if (showBulkCategoryDialog) {
+        val selectedTransactions = state.transactions.filter { it.id in selectedIds }
+        val kinds = selectedTransactions
+            .map { it.type }
+            .filter { it != "TRANSFER" }
+            .toSet()
+        val allowedKind = kinds.singleOrNull()
+        BulkCategoryDialog(
+            categories = if (allowedKind == null) {
+                emptyList()
+            } else {
+                state.categories.filter { it.kind == allowedKind }
+            },
+            onPick = { categoryId ->
+                viewModel.updateTransactionsCategory(selectedIds, categoryId)
+                selectedIds = emptySet()
+                selectionMode = false
+                showBulkCategoryDialog = false
+            },
+            onDismiss = { showBulkCategoryDialog = false }
         )
     }
 }
@@ -381,10 +487,15 @@ private fun BudgetCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TransactionRow(
     transaction: BookTransactionEntity,
     viewModel: BookkeepingViewModel,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onDelete: () -> Unit
 ) {
     val isExpense = transaction.type == "EXPENSE"
@@ -416,10 +527,18 @@ private fun TransactionRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CategoryDot(viewModel.categoryColor(transaction.categoryId))
+            if (selectionMode) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = { onClick() }
+                )
+            } else {
+                CategoryDot(viewModel.categoryColor(transaction.categoryId))
+            }
             Spacer(Modifier.size(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -450,12 +569,14 @@ private fun TransactionRow(
                 color = color,
                 fontWeight = FontWeight.SemiBold
             )
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Outlined.Delete,
-                    contentDescription = "删除",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (!selectionMode) {
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = "删除",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -932,4 +1053,91 @@ private fun TransactionFilterDialog(
             }
         }
     }
+}
+
+@Composable
+private fun BulkActionCard(
+    selectedCount: Int,
+    visibleCount: Int,
+    allSelected: Boolean,
+    onSelectAll: () -> Unit,
+    onChangeCategory: () -> Unit,
+    onDelete: () -> Unit,
+    onCancel: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = androidx.compose.material3.CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        )
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "已选 $selectedCount 笔",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onCancel) { Text("取消") }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextButton(
+                    onClick = onSelectAll,
+                    enabled = !allSelected && visibleCount > 0
+                ) { Text(if (allSelected) "已全选" else "全选") }
+                TextButton(onClick = onChangeCategory) { Text("改分类") }
+                TextButton(
+                    onClick = onDelete,
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = Color(0xFFE53935)
+                    )
+                ) { Text("删除") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkCategoryDialog(
+    categories: List<BookCategoryEntity>,
+    onPick: (Long?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("批量修改分类") },
+        text = {
+            if (categories.isEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("选中流水类型不一致或包含转账。")
+                    Text(
+                        "请只选择同为支出或同为收入的流水，转账不支持分类。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    item {
+                        TextButton(
+                            onClick = { onPick(null) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("清除分类") }
+                    }
+                    items(categories, key = { it.id }) { category ->
+                        TextButton(
+                            onClick = { onPick(category.id) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(category.name) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        }
+    )
 }

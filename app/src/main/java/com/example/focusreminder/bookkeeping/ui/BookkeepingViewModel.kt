@@ -41,7 +41,9 @@ data class DayGroup(
 data class BookkeepingUiState(
     val month: YearMonth = YearMonth.now(),
     val accounts: List<BookAccountEntity> = emptyList(),
+    val allAccounts: List<BookAccountEntity> = emptyList(),
     val categories: List<BookCategoryEntity> = emptyList(),
+    val allCategories: List<BookCategoryEntity> = emptyList(),
     val budgets: List<BookBudgetEntity> = emptyList(),
     val transactions: List<BookTransactionEntity> = emptyList(),
     val visibleDayGroups: List<DayGroup> = emptyList(),
@@ -78,8 +80,20 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
             }
         }
         viewModelScope.launch {
+            repository.allAccounts.collect { accounts ->
+                _state.update { it.copy(allAccounts = accounts) }
+                recompute()
+            }
+        }
+        viewModelScope.launch {
             repository.categories.collect { categories ->
                 _state.update { it.copy(categories = categories) }
+                recompute()
+            }
+        }
+        viewModelScope.launch {
+            repository.allCategories.collect { categories ->
+                _state.update { it.copy(allCategories = categories) }
                 recompute()
             }
         }
@@ -162,6 +176,38 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch { repository.deleteTransaction(transaction.id) }
     }
 
+    fun deleteTransactions(ids: Set<Long>) {
+        viewModelScope.launch { repository.deleteTransactions(ids.toList()) }
+    }
+
+    fun updateTransactionsCategory(ids: Set<Long>, categoryId: Long?) {
+        viewModelScope.launch { repository.updateTransactionsCategory(ids.toList(), categoryId) }
+    }
+
+    fun addAccount(name: String, type: String) {
+        viewModelScope.launch { repository.addAccount(name, type) }
+    }
+
+    fun updateAccount(id: Long, name: String, type: String) {
+        viewModelScope.launch { repository.updateAccount(id, name, type) }
+    }
+
+    fun setAccountArchived(id: Long, archived: Boolean) {
+        viewModelScope.launch { repository.setAccountArchived(id, archived) }
+    }
+
+    fun addCategory(name: String, kind: String) {
+        viewModelScope.launch { repository.addCategory(name, kind) }
+    }
+
+    fun updateCategory(id: Long, name: String, kind: String) {
+        viewModelScope.launch { repository.updateCategory(id, name, kind) }
+    }
+
+    fun setCategoryArchived(id: Long, archived: Boolean) {
+        viewModelScope.launch { repository.setCategoryArchived(id, archived) }
+    }
+
     fun saveBudgets(totalCents: Long, categoryAmounts: Map<Long, Long>) {
         viewModelScope.launch {
             repository.upsertBudget("TOTAL", null, totalCents)
@@ -226,10 +272,10 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
                     transaction.toAccountId == current.filterAccountId
                 if (!typeMatch || !categoryMatch || !accountMatch) return@filter false
                 if (query.isEmpty()) return@filter true
-                val categoryName = current.categories.firstOrNull {
+                val categoryName = current.allCategories.firstOrNull {
                     it.id == transaction.categoryId
                 }?.name.orEmpty()
-                val accountName = current.accounts.firstOrNull {
+                val accountName = current.allAccounts.firstOrNull {
                     it.id == transaction.accountId
                 }?.name.orEmpty()
                 transaction.merchant.contains(query, ignoreCase = true) ||
@@ -265,13 +311,13 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun accountName(id: Long?): String =
-        _state.value.accounts.firstOrNull { it.id == id }?.name ?: ""
+        _state.value.allAccounts.firstOrNull { it.id == id }?.name ?: ""
 
     fun categoryName(id: Long?): String =
-        _state.value.categories.firstOrNull { it.id == id }?.name ?: "未分类"
+        _state.value.allCategories.firstOrNull { it.id == id }?.name ?: "未分类"
 
     fun categoryColor(id: Long?): String? =
-        _state.value.categories.firstOrNull { it.id == id }?.color
+        _state.value.allCategories.firstOrNull { it.id == id }?.color
 
     fun formatMoney(cents: Long): String =
         String.format(Locale.getDefault(), "%.2f", cents / 100.0)
