@@ -14,9 +14,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BookAccountEntity::class,
         BookCategoryEntity::class,
         BookTransactionEntity::class,
-        BookBudgetEntity::class
+        BookBudgetEntity::class,
+        CalendarCategoryEntity::class,
+        CalendarEventEntity::class,
+        CalendarTaskEntity::class,
+        CalendarReminderEntity::class,
+        CalendarExceptionEntity::class,
+        CalendarCompletionLogEntity::class,
+        CalendarTagEntity::class,
+        CalendarEventTagCrossRef::class,
+        CalendarTaskTagCrossRef::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -78,8 +87,7 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-val MIGRATION_2_3 = object : Migration(2, 3) {
-    override fun migrate(db: SupportSQLiteDatabase) {
+val MIGRATION_2_3 = object : Migration(2, 3) {    override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
             """
             CREATE TABLE IF NOT EXISTS book_account (
@@ -175,5 +183,169 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS index_book_budget_categoryId ON book_budget (categoryId)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_book_budget_syncId ON book_budget (syncId)")
+    }
+}
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS calendar_category (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                name TEXT NOT NULL,
+                color TEXT,
+                builtIn INTEGER NOT NULL,
+                sortOrder INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL,
+                syncId TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_calendar_category_syncId ON calendar_category (syncId)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS calendar_event (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                title TEXT NOT NULL,
+                allDay INTEGER NOT NULL,
+                startAt INTEGER NOT NULL,
+                endAt INTEGER NOT NULL,
+                startDate TEXT,
+                endDate TEXT,
+                timeZoneId TEXT NOT NULL,
+                location TEXT,
+                notes TEXT,
+                categoryId INTEGER,
+                color TEXT,
+                recurrenceFrequency TEXT,
+                recurrenceInterval INTEGER NOT NULL,
+                recurrenceWeekdays TEXT,
+                recurrenceDayOfMonth INTEGER,
+                recurrenceMonth INTEGER,
+                recurrenceUntil INTEGER,
+                recurrenceCount INTEGER,
+                enabled INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL,
+                syncId TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_event_categoryId ON calendar_event (categoryId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_event_startAt ON calendar_event (startAt)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_calendar_event_syncId ON calendar_event (syncId)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS calendar_task (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                title TEXT NOT NULL,
+                allDay INTEGER NOT NULL,
+                dueAt INTEGER,
+                dueDate TEXT,
+                priority TEXT NOT NULL,
+                completedAt INTEGER,
+                categoryId INTEGER,
+                notes TEXT,
+                recurrenceFrequency TEXT,
+                recurrenceInterval INTEGER NOT NULL,
+                recurrenceWeekdays TEXT,
+                recurrenceDayOfMonth INTEGER,
+                recurrenceMonth INTEGER,
+                recurrenceUntil INTEGER,
+                recurrenceCount INTEGER,
+                enabled INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL,
+                syncId TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_task_categoryId ON calendar_task (categoryId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_task_dueAt ON calendar_task (dueAt)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_task_completedAt ON calendar_task (completedAt)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_calendar_task_syncId ON calendar_task (syncId)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS calendar_reminder (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                itemType TEXT NOT NULL,
+                itemId INTEGER NOT NULL,
+                offsetMinutes INTEGER NOT NULL,
+                absoluteAt INTEGER,
+                enabled INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_reminder_itemType_itemId ON calendar_reminder (itemType, itemId)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS calendar_exception (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                eventId INTEGER NOT NULL,
+                occurrenceStart INTEGER NOT NULL,
+                type TEXT NOT NULL,
+                overrideEventId INTEGER,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_calendar_exception_eventId_occurrenceStart ON calendar_exception (eventId, occurrenceStart)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS calendar_completion_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                taskId INTEGER NOT NULL,
+                occurrenceDue INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                completedAt INTEGER NOT NULL,
+                note TEXT
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_calendar_completion_log_taskId_occurrenceDue ON calendar_completion_log (taskId, occurrenceDue)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS calendar_tag (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                name TEXT NOT NULL,
+                color TEXT,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL,
+                syncId TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_calendar_tag_name ON calendar_tag (name)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_calendar_tag_syncId ON calendar_tag (syncId)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS calendar_event_tag (
+                eventId INTEGER NOT NULL,
+                tagId INTEGER NOT NULL,
+                PRIMARY KEY(eventId, tagId)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_event_tag_tagId ON calendar_event_tag (tagId)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS calendar_task_tag (
+                taskId INTEGER NOT NULL,
+                tagId INTEGER NOT NULL,
+                PRIMARY KEY(taskId, tagId)
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_task_tag_tagId ON calendar_task_tag (tagId)")
     }
 }

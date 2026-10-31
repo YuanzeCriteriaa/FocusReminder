@@ -44,6 +44,11 @@ data class BookkeepingUiState(
     val categories: List<BookCategoryEntity> = emptyList(),
     val budgets: List<BookBudgetEntity> = emptyList(),
     val transactions: List<BookTransactionEntity> = emptyList(),
+    val visibleDayGroups: List<DayGroup> = emptyList(),
+    val searchQuery: String = "",
+    val filterType: String? = null,
+    val filterCategoryId: Long? = null,
+    val filterAccountId: Long? = null,
     val expenseCents: Long = 0L,
     val incomeCents: Long = 0L,
     val totalBudgetCents: Long = 0L,
@@ -99,6 +104,33 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
 
     fun changeMonth(delta: Long) {
         _month.update { it.plusMonths(delta) }
+        recompute()
+    }
+
+    fun setSearchQuery(query: String) {
+        _state.update { it.copy(searchQuery = query) }
+        recompute()
+    }
+
+    fun setFilterType(type: String?) {
+        _state.update { it.copy(filterType = type) }
+        recompute()
+    }
+
+    fun setFilters(categoryId: Long?, accountId: Long?) {
+        _state.update { it.copy(filterCategoryId = categoryId, filterAccountId = accountId) }
+        recompute()
+    }
+
+    fun clearFilters() {
+        _state.update {
+            it.copy(
+                searchQuery = "",
+                filterType = null,
+                filterCategoryId = null,
+                filterAccountId = null
+            )
+        }
         recompute()
     }
 
@@ -183,6 +215,42 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
                 )
             }
 
+        val query = current.searchQuery.trim()
+        val visibleGroups = current.transactions
+            .filter { transaction ->
+                val typeMatch = current.filterType == null || transaction.type == current.filterType
+                val categoryMatch = current.filterCategoryId == null ||
+                    transaction.categoryId == current.filterCategoryId
+                val accountMatch = current.filterAccountId == null ||
+                    transaction.accountId == current.filterAccountId ||
+                    transaction.toAccountId == current.filterAccountId
+                if (!typeMatch || !categoryMatch || !accountMatch) return@filter false
+                if (query.isEmpty()) return@filter true
+                val categoryName = current.categories.firstOrNull {
+                    it.id == transaction.categoryId
+                }?.name.orEmpty()
+                val accountName = current.accounts.firstOrNull {
+                    it.id == transaction.accountId
+                }?.name.orEmpty()
+                transaction.merchant.contains(query, ignoreCase = true) ||
+                    transaction.note.orEmpty().contains(query, ignoreCase = true) ||
+                    transaction.description.orEmpty().contains(query, ignoreCase = true) ||
+                    categoryName.contains(query, ignoreCase = true) ||
+                    accountName.contains(query, ignoreCase = true)
+            }
+            .groupBy {
+                Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate()
+            }
+            .toSortedMap(compareByDescending { it })
+            .map { (date, list) ->
+                DayGroup(
+                    date = date,
+                    transactions = list.sortedByDescending { it.occurredAt },
+                    expenseCents = list.filter { it.type == "EXPENSE" }.sumOf { it.amountCents },
+                    incomeCents = list.filter { it.type == "INCOME" }.sumOf { it.amountCents }
+                )
+            }
+
         _state.update {
             it.copy(
                 month = _month.value,
@@ -190,7 +258,8 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
                 incomeCents = income,
                 totalBudgetCents = totalBudget,
                 categoryBudgetRows = categoryBudgetRows,
-                dayGroups = dayGroups
+                dayGroups = dayGroups,
+                visibleDayGroups = visibleGroups
             )
         }
     }

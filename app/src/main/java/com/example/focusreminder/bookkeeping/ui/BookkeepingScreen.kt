@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -70,6 +72,7 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var showTransactionEditor by remember { mutableStateOf(false) }
     var showBudgetEditor by remember { mutableStateOf(false) }
+    var showFilterDialog by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -101,6 +104,64 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                     TextButton(onClick = { viewModel.changeMonth(1) }) { Text("›") }
+                }
+            }
+
+            item {
+                OutlinedTextField(
+                    value = state.searchQuery,
+                    onValueChange = viewModel::setSearchQuery,
+                    label = { Text("搜索商户 / 备注 / 分类 / 账户") },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Search, contentDescription = null)
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = state.filterType == null,
+                            onClick = { viewModel.setFilterType(null) },
+                            label = { Text("全部") }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = state.filterType == "EXPENSE",
+                            onClick = { viewModel.setFilterType("EXPENSE") },
+                            label = { Text("支出") }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = state.filterType == "INCOME",
+                            onClick = { viewModel.setFilterType("INCOME") },
+                            label = { Text("收入") }
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = state.filterType == "TRANSFER",
+                            onClick = { viewModel.setFilterType("TRANSFER") },
+                            label = { Text("转账") }
+                        )
+                    }
+                    item {
+                        TextButton(onClick = { showFilterDialog = true }) {
+                            Icon(Icons.Outlined.FilterList, contentDescription = null)
+                            Text(
+                                if (state.filterCategoryId != null || state.filterAccountId != null) {
+                                    "筛选（已启用）"
+                                } else {
+                                    "筛选"
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -140,8 +201,21 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                         }
                     }
                 }
+            } else if (state.visibleDayGroups.isEmpty()) {
+                item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(24.dp)) {
+                            Text("没有匹配的流水", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "调整搜索词或清除筛选条件后再试。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             } else {
-                state.dayGroups.forEach { group ->
+                state.visibleDayGroups.forEach { group ->
                     item(key = "day-${group.date}") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -202,6 +276,14 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
             state = state,
             viewModel = viewModel,
             onDismiss = { showBudgetEditor = false }
+        )
+    }
+
+    if (showFilterDialog) {
+        TransactionFilterDialog(
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { showFilterDialog = false }
         )
     }
 }
@@ -734,6 +816,117 @@ private fun BudgetEditorDialog(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("保存")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionFilterDialog(
+    state: BookkeepingUiState,
+    viewModel: BookkeepingViewModel,
+    onDismiss: () -> Unit
+) {
+    var categoryId by remember { mutableStateOf(state.filterCategoryId) }
+    var accountId by remember { mutableStateOf(state.filterAccountId) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "筛选流水",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Outlined.Close, contentDescription = "关闭")
+                    }
+                }
+                HorizontalDivider()
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("分类", style = MaterialTheme.typography.titleSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(
+                                selected = categoryId == null,
+                                onClick = { categoryId = null },
+                                label = { Text("全部分类") }
+                            )
+                        }
+                        items(state.categories, key = { it.id }) { category ->
+                            FilterChip(
+                                selected = categoryId == category.id,
+                                onClick = { categoryId = category.id },
+                                label = { Text(category.name) }
+                            )
+                        }
+                    }
+
+                    Text("账户", style = MaterialTheme.typography.titleSmall)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(
+                                selected = accountId == null,
+                                onClick = { accountId = null },
+                                label = { Text("全部账户") }
+                            )
+                        }
+                        items(state.accounts, key = { it.id }) { account ->
+                            FilterChip(
+                                selected = accountId == account.id,
+                                onClick = { accountId = account.id },
+                                label = { Text(account.name) }
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(
+                        onClick = {
+                            viewModel.setFilters(null, null)
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("清除")
+                    }
+                    Button(
+                        onClick = {
+                            viewModel.setFilters(categoryId, accountId)
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("应用")
                     }
                 }
             }

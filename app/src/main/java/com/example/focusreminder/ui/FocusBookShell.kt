@@ -92,7 +92,7 @@ fun FocusBookShell(startRoute: String = "focus") {
             composable("calendar") {
                 PlaceholderScreen(
                     title = "日历",
-                    body = "日历模块已确认方案，将在记账核心之后接入：事件、截止任务、日/周/月视图与提醒。"
+                    body = "日历数据层已就绪（Room v4）：事件、截止任务、提醒、重复与例外表。日/周/月视图和提醒界面在下一阶段接入。"
                 )
             }
             composable("stats") {
