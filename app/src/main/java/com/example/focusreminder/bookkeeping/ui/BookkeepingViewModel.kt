@@ -1,0 +1,220 @@
+package com.example.focusreminder.bookkeeping.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.focusreminder.FocusBookApplication
+import com.example.focusreminder.core.database.BookAccountEntity
+import com.example.focusreminder.core.database.BookBudgetEntity
+import com.example.focusreminder.core.database.BookCategoryEntity
+import com.example.focusreminder.core.database.BookTransactionEntity
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class CategoryBudgetRow(
+    val category: BookCategoryEntity,
+    val limitCents: Long,
+    val spentCents: Long
+) {
+    val progress: Float
+        get() = if (limitCents <= 0L) 0f else spentCents.toFloat() / limitCents.toFloat()
+}
+
+data class DayGroup(
+    val date: LocalDate,
+    val transactions: List<BookTransactionEntity>,
+    val expenseCents: Long,
+    val incomeCents: Long
+)
+
+data class BookkeepingUiState(
+    val month: YearMonth = YearMonth.now(),
+    val accounts: List<BookAccountEntity> = emptyList(),
+    val categories: List<BookCategoryEntity> = emptyList(),
+    val budgets: List<BookBudgetEntity> = emptyList(),
+    val transactions: List<BookTransactionEntity> = emptyList(),
+    val expenseCents: Long = 0L,
+    val incomeCents: Long = 0L,
+    val totalBudgetCents: Long = 0L,
+    val categoryBudgetRows: List<CategoryBudgetRow> = emptyList(),
+    val dayGroups: List<DayGroup> = emptyList()
+) {
+    val balanceCents: Long get() = incomeCents - expenseCents
+    val totalBudgetProgress: Float
+        get() = if (totalBudgetCents <= 0L) 0f else expenseCents.toFloat() / totalBudgetCents.toFloat()
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BookkeepingViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = (application as FocusBookApplication).container.bookkeepingRepository
+    private val zone = ZoneId.systemDefault()
+
+    private val _month = MutableStateFlow(YearMonth.now())
+    private val _state = MutableStateFlow(BookkeepingUiState())
+    val state: StateFlow<BookkeepingUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repository.accounts.collect { accounts ->
+                _state.update { it.copy(accounts = accounts) }
+                recompute()
+            }
+        }
+        viewModelScope.launch {
+            repository.categories.collect { categories ->
+                _state.update { it.copy(categories = categories) }
+                recompute()
+            }
+        }
+        viewModelScope.launch {
+            repository.budgets.collect { budgets ->
+                _state.update { it.copy(budgets = budgets) }
+                recompute()
+            }
+        }
+        viewModelScope.launch {
+            _month.flatMapLatest { month ->
+                repository.observeTransactions(
+                    startAt = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+                    endAt = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                )
+            }.collect { transactions ->
+                _state.update { it.copy(month = _month.value, transactions = transactions) }
+                recompute()
+            }
+        }
+    }
+
+    fun changeMonth(delta: Long) {
+        _month.update { it.plusMonths(delta) }
+        recompute()
+    }
+
+    fun addTransaction(
+        type: String,
+        amountCents: Long,
+        occurredAt: Long,
+        accountId: Long?,
+        toAccountId: Long?,
+        categoryId: Long?,
+        merchant: String,
+        note: String?
+    ) {
+        viewModelScope.launch {
+            repository.addManualTransaction(
+                type = type,
+                amountCents = amountCents,
+                occurredAt = occurredAt,
+                accountId = accountId,
+                toAccountId = toAccountId,
+                categoryId = categoryId,
+                merchant = merchant,
+                note = note
+            )
+        }
+    }
+
+    fun deleteTransaction(transaction: BookTransactionEntity) {
+        viewModelScope.launch { repository.deleteTransaction(transaction.id) }
+    }
+
+    fun saveBudgets(totalCents: Long, categoryAmounts: Map<Long, Long>) {
+        viewModelScope.launch {
+            repository.upsertBudget("TOTAL", null, totalCents)
+            categoryAmounts.forEach { (categoryId, limit) ->
+                repository.upsertBudget("CATEGORY", categoryId, limit)
+            }
+        }
+    }
+
+    private fun recompute() {
+        val current = _state.value
+        val expense = current.transactions
+            .filter { it.type == "EXPENSE" }
+            .sumOf { it.amountCents }
+        val income = current.transactions
+            .filter { it.type == "INCOME" }
+            .sumOf { it.amountCents }
+        val totalBudget = current.budgets
+            .firstOrNull { it.scopeType == "TOTAL" }
+            ?.monthlyLimitCents ?: 0L
+
+        val expenseByCategory = current.transactions
+            .filter { it.type == "EXPENSE" && it.categoryId != null }
+            .groupBy { it.categoryId }
+            .mapValues { (_, list) -> list.sumOf { it.amountCents } }
+
+        val categoryBudgetRows = current.budgets
+            .filter { it.scopeType == "CATEGORY" && it.categoryId != null }
+            .mapNotNull { budget ->
+                val category = current.categories.firstOrNull { it.id == budget.categoryId }
+                    ?: return@mapNotNull null
+                CategoryBudgetRow(
+                    category = category,
+                    limitCents = budget.monthlyLimitCents,
+                    spentCents = expenseByCategory[category.id] ?: 0L
+                )
+            }
+            .sortedByDescending { it.progress }
+
+        val dayGroups = current.transactions
+            .groupBy {
+                Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate()
+            }
+            .toSortedMap(compareByDescending { it })
+            .map { (date, list) ->
+                DayGroup(
+                    date = date,
+                    transactions = list.sortedByDescending { it.occurredAt },
+                    expenseCents = list.filter { it.type == "EXPENSE" }.sumOf { it.amountCents },
+                    incomeCents = list.filter { it.type == "INCOME" }.sumOf { it.amountCents }
+                )
+            }
+
+        _state.update {
+            it.copy(
+                month = _month.value,
+                expenseCents = expense,
+                incomeCents = income,
+                totalBudgetCents = totalBudget,
+                categoryBudgetRows = categoryBudgetRows,
+                dayGroups = dayGroups
+            )
+        }
+    }
+
+    fun accountName(id: Long?): String =
+        _state.value.accounts.firstOrNull { it.id == id }?.name ?: ""
+
+    fun categoryName(id: Long?): String =
+        _state.value.categories.firstOrNull { it.id == id }?.name ?: "未分类"
+
+    fun categoryColor(id: Long?): String? =
+        _state.value.categories.firstOrNull { it.id == id }?.color
+
+    fun formatMoney(cents: Long): String =
+        String.format(Locale.getDefault(), "%.2f", cents / 100.0)
+
+    fun formatMonth(month: YearMonth): String =
+        month.format(DateTimeFormatter.ofPattern("yyyy 年 M 月", Locale.getDefault()))
+
+    fun formatDate(date: LocalDate): String =
+        date.format(DateTimeFormatter.ofPattern("M 月 d 日 E", Locale.getDefault()))
+
+    fun formatTime(epochMillis: Long): String =
+        Instant.ofEpochMilli(epochMillis)
+            .atZone(zone)
+            .format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
+}

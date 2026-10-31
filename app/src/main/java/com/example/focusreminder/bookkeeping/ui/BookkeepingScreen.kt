@@ -1,0 +1,742 @@
+package com.example.focusreminder.bookkeeping.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.focusreminder.core.database.BookAccountEntity
+import com.example.focusreminder.core.database.BookCategoryEntity
+import com.example.focusreminder.core.database.BookTransactionEntity
+import java.math.BigDecimal
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var showTransactionEditor by remember { mutableStateOf(false) }
+    var showBudgetEditor by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Column {
+                    Text("记账", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        "月度收支、预算与流水",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { viewModel.changeMonth(-1) }) { Text("‹") }
+                    Text(
+                        viewModel.formatMonth(state.month),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    TextButton(onClick = { viewModel.changeMonth(1) }) { Text("›") }
+                }
+            }
+
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        MoneyItem("支出", state.expenseCents, Color(0xFFE53935), viewModel)
+                        MoneyItem("收入", state.incomeCents, Color(0xFF2E7D32), viewModel)
+                        MoneyItem("结余", state.balanceCents, MaterialTheme.colorScheme.onSurface, viewModel)
+                    }
+                }
+            }
+
+            item {
+                BudgetCard(
+                    state = state,
+                    viewModel = viewModel,
+                    onEdit = { showBudgetEditor = true }
+                )
+            }
+
+            if (state.transactions.isEmpty()) {
+                item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(24.dp)) {
+                            Text("这个月还没有流水", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "点右下角「记一笔」，开始记录第一笔收支。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                state.dayGroups.forEach { group ->
+                    item(key = "day-${group.date}") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                viewModel.formatDate(group.date),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (group.expenseCents > 0) {
+                                Text(
+                                    "支出 ${viewModel.formatMoney(group.expenseCents)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (group.incomeCents > 0) {
+                                Text(
+                                    "  收入 ${viewModel.formatMoney(group.incomeCents)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF2E7D32)
+                                )
+                            }
+                        }
+                    }
+                    items(group.transactions, key = { "tx-${it.id}" }) { transaction ->
+                        TransactionRow(
+                            transaction = transaction,
+                            viewModel = viewModel,
+                            onDelete = { viewModel.deleteTransaction(transaction) }
+                        )
+                    }
+                }
+            }
+        }
+
+        androidx.compose.material3.ExtendedFloatingActionButton(
+            onClick = { showTransactionEditor = true },
+            icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+            text = { Text("记一笔") },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+        )
+    }
+
+    if (showTransactionEditor) {
+        TransactionEditorDialog(
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { showTransactionEditor = false }
+        )
+    }
+
+    if (showBudgetEditor) {
+        BudgetEditorDialog(
+            state = state,
+            viewModel = viewModel,
+            onDismiss = { showBudgetEditor = false }
+        )
+    }
+}
+
+@Composable
+private fun MoneyItem(label: String, cents: Long, color: Color, viewModel: BookkeepingViewModel) {
+    Column {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            "¥${viewModel.formatMoney(cents)}",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = color
+        )
+    }
+}
+
+@Composable
+private fun BudgetCard(
+    state: BookkeepingUiState,
+    viewModel: BookkeepingViewModel,
+    onEdit: () -> Unit
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "本月预算",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = onEdit) { Text("设置") }
+            }
+            if (state.totalBudgetCents > 0L) {
+                LinearProgressIndicator(
+                    progress = { state.totalBudgetProgress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp),
+                    color = when {
+                        state.totalBudgetProgress >= 1f -> Color(0xFFE53935)
+                        state.totalBudgetProgress >= 0.8f -> Color(0xFFF9A825)
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+                Text(
+                    "已用 ¥${viewModel.formatMoney(state.expenseCents)} / ¥${viewModel.formatMoney(state.totalBudgetCents)}" +
+                        "（${(state.totalBudgetProgress * 100).toInt()}%）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    "还没有设置本月预算",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (state.categoryBudgetRows.isNotEmpty()) {
+                HorizontalDivider()
+                state.categoryBudgetRows.take(4).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            row.category.name,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "¥${viewModel.formatMoney(row.spentCents)} / ¥${viewModel.formatMoney(row.limitCents)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (row.progress >= 1f) Color(0xFFE53935)
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { row.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp),
+                        color = if (row.progress >= 1f) Color(0xFFE53935)
+                        else MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionRow(
+    transaction: BookTransactionEntity,
+    viewModel: BookkeepingViewModel,
+    onDelete: () -> Unit
+) {
+    val isExpense = transaction.type == "EXPENSE"
+    val isIncome = transaction.type == "INCOME"
+    val isTransfer = transaction.type == "TRANSFER"
+    val color = when {
+        isExpense -> Color(0xFFE53935)
+        isIncome -> Color(0xFF2E7D32)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val title = when {
+        isTransfer -> "转账"
+        transaction.merchant.isNotBlank() -> transaction.merchant
+        else -> viewModel.categoryName(transaction.categoryId)
+    }
+    val subtitle = buildString {
+        if (!isTransfer) {
+            append(viewModel.categoryName(transaction.categoryId))
+            append(" · ")
+        }
+        append(viewModel.accountName(transaction.accountId))
+        if (isTransfer) {
+            append(" → ")
+            append(viewModel.accountName(transaction.toAccountId))
+        }
+    }
+
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CategoryDot(viewModel.categoryColor(transaction.categoryId))
+            Spacer(Modifier.size(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                transaction.note?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Text(
+                (if (isExpense) "-" else if (isIncome) "+" else "") +
+                    "¥" + viewModel.formatMoney(transaction.amountCents),
+                style = MaterialTheme.typography.titleSmall,
+                color = color,
+                fontWeight = FontWeight.SemiBold
+            )
+            IconButton(onClick = onDelete) {
+                Icon(
+                    Icons.Outlined.Delete,
+                    contentDescription = "删除",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryDot(colorHex: String?) {
+    val color = remember(colorHex) {
+        try {
+            if (colorHex != null) Color(android.graphics.Color.parseColor(colorHex))
+            else Color(0xFF90A4AE)
+        } catch (_: Exception) {
+            Color(0xFF90A4AE)
+        }
+    }
+    Box(
+        Modifier
+            .size(10.dp)
+            .background(color, CircleShape)
+    )
+}
+
+@Composable
+private fun TransactionEditorDialog(
+    state: BookkeepingUiState,
+    viewModel: BookkeepingViewModel,
+    onDismiss: () -> Unit
+) {
+    var type by remember { mutableStateOf("EXPENSE") }
+    var amountText by remember { mutableStateOf("") }
+    var merchant by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var accountId by remember { mutableStateOf(state.accounts.firstOrNull()?.id) }
+    var toAccountId by remember {
+        mutableStateOf(state.accounts.drop(1).firstOrNull()?.id ?: state.accounts.firstOrNull()?.id)
+    }
+    val categoryOptions = state.categories.filter {
+        it.kind == type && it.parentId == null
+    }
+    var categoryId by remember { mutableStateOf(categoryOptions.firstOrNull()?.id) }
+    var occurredAtText by remember {
+        mutableStateOf(
+            LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        )
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(Modifier.fillMaxSize().imePadding()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "记一笔",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Outlined.Close, contentDescription = "关闭")
+                    }
+                }
+                HorizontalDivider()
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "EXPENSE" to "支出",
+                            "INCOME" to "收入",
+                            "TRANSFER" to "转账"
+                        ).forEach { (value, label) ->
+                            FilterChip(
+                                selected = type == value,
+                                onClick = {
+                                    type = value
+                                    categoryId = if (value == "TRANSFER") null else {
+                                        state.categories.firstOrNull {
+                                            it.kind == value && it.parentId == null
+                                        }?.id
+                                    }
+                                },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it },
+                        label = { Text("金额") },
+                        prefix = { Text("¥ ") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (type != "TRANSFER") {
+                        Text("分类", style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(categoryOptions, key = { it.id }) { category ->
+                                FilterChip(
+                                    selected = categoryId == category.id,
+                                    onClick = { categoryId = category.id },
+                                    label = { Text(category.name) }
+                                )
+                            }
+                        }
+                    }
+
+                    Text("账户", style = MaterialTheme.typography.titleSmall)
+                    AccountChips(
+                        accounts = state.accounts,
+                        selectedId = accountId,
+                        onSelect = { accountId = it }
+                    )
+                    if (type == "TRANSFER") {
+                        Text("转入账户", style = MaterialTheme.typography.titleSmall)
+                        AccountChips(
+                            accounts = state.accounts,
+                            selectedId = toAccountId,
+                            onSelect = { toAccountId = it }
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = occurredAtText,
+                        onValueChange = { occurredAtText = it },
+                        label = { Text("时间（yyyy-MM-dd HH:mm）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    OutlinedTextField(
+                        value = merchant,
+                        onValueChange = { merchant = it },
+                        label = { Text("商户/对方（可空）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text("备注（可空）") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    error?.let {
+                        Text(
+                            it,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                        Text("取消")
+                    }
+                    Button(
+                        onClick = {
+                            val amount = amountText.toBigDecimalOrNull()
+                                ?.movePointRight(2)
+                                ?.setScale(0, java.math.RoundingMode.HALF_UP)
+                                ?.toLong()
+                            val occurredAt = try {
+                                LocalDateTime.parse(
+                                    occurredAtText,
+                                    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+                                ).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                            } catch (_: Exception) {
+                                null
+                            }
+                            when {
+                                amount == null || amount <= 0L -> error = "请输入有效金额"
+                                accountId == null -> error = "请选择账户"
+                                type != "TRANSFER" && categoryId == null -> error = "请选择分类"
+                                type == "TRANSFER" && toAccountId == accountId ->
+                                    error = "转出和转入账户不能相同"
+
+                                occurredAt == null -> error = "时间格式应为 yyyy-MM-dd HH:mm"
+                                else -> {
+                                    viewModel.addTransaction(
+                                        type = type,
+                                        amountCents = amount,
+                                        occurredAt = occurredAt,
+                                        accountId = accountId,
+                                        toAccountId = if (type == "TRANSFER") toAccountId else null,
+                                        categoryId = if (type == "TRANSFER") null else categoryId,
+                                        merchant = merchant,
+                                        note = note
+                                    )
+                                    onDismiss()
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("保存")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountChips(
+    accounts: List<BookAccountEntity>,
+    selectedId: Long?,
+    onSelect: (Long) -> Unit
+) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(accounts, key = { it.id }) { account ->
+            FilterChip(
+                selected = selectedId == account.id,
+                onClick = { onSelect(account.id) },
+                label = { Text(account.name) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BudgetEditorDialog(
+    state: BookkeepingUiState,
+    viewModel: BookkeepingViewModel,
+    onDismiss: () -> Unit
+) {
+    val totalBudget = state.budgets.firstOrNull { it.scopeType == "TOTAL" }
+    var totalText by remember {
+        mutableStateOf(
+            if (totalBudget != null) viewModel.formatMoney(totalBudget.monthlyLimitCents) else ""
+        )
+    }
+    val expenseCategories = state.categories.filter { it.kind == "EXPENSE" && it.parentId == null }
+    val amounts = remember {
+        mutableStateMapOf<Long, String>().apply {
+            expenseCategories.forEach { category ->
+                val budget = state.budgets.firstOrNull {
+                    it.scopeType == "CATEGORY" && it.categoryId == category.id
+                }
+                put(
+                    category.id,
+                    if (budget != null) viewModel.formatMoney(budget.monthlyLimitCents) else ""
+                )
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            Column(Modifier.fillMaxSize().imePadding()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "预算设置",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Outlined.Close, contentDescription = "关闭")
+                    }
+                }
+                HorizontalDivider()
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedTextField(
+                        value = totalText,
+                        onValueChange = { totalText = it },
+                        label = { Text("月度总预算") },
+                        prefix = { Text("¥ ") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "分类预算（留空表示不设置）",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    expenseCategories.forEach { category ->
+                        OutlinedTextField(
+                            value = amounts[category.id].orEmpty(),
+                            onValueChange = { amounts[category.id] = it },
+                            label = { Text(category.name) },
+                            prefix = { Text("¥ ") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                        Text("取消")
+                    }
+                    Button(
+                        onClick = {
+                            val totalCents = totalText.toBigDecimalOrNull()
+                                ?.movePointRight(2)
+                                ?.setScale(0, java.math.RoundingMode.HALF_UP)
+                                ?.toLong() ?: 0L
+                            val categoryAmounts = amounts.mapValues { (_, value) ->
+                                value.toBigDecimalOrNull()
+                                    ?.movePointRight(2)
+                                    ?.setScale(0, java.math.RoundingMode.HALF_UP)
+                                    ?.toLong() ?: 0L
+                            }
+                            viewModel.saveBudgets(totalCents, categoryAmounts)
+                            onDismiss()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("保存")
+                    }
+                }
+            }
+        }
+    }
+}

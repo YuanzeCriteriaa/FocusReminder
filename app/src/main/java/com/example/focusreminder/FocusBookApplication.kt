@@ -20,6 +20,7 @@ class FocusBookApplication : Application() {
         container.appScope.launch {
             container.v1Migration.migrateIfNeeded()
             container.focusRuleRepository.refresh()
+            container.bookkeepingRepository.ensureSeeded()
         }
     }
 

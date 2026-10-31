@@ -28,6 +28,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.focusreminder.bookkeeping.ui.BookkeepingScreen
 import com.example.focusreminder.focus.stats.StatsScreen
 import com.example.focusreminder.focus.ui.FocusScreen
 
@@ -86,10 +87,7 @@ fun FocusBookShell() {
                 FocusScreen()
             }
             composable("bookkeeping") {
-                PlaceholderScreen(
-                    title = "记账",
-                    body = "阶段 3 开始实现：账户、分类、手动流水、预算与报表。"
-                )
+                BookkeepingScreen()
             }
             composable("calendar") {
                 PlaceholderScreen(

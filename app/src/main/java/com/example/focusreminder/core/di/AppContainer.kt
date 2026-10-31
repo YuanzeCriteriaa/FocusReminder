@@ -2,8 +2,10 @@ package com.example.focusreminder.core.di
 
 import android.content.Context
 import androidx.room.Room
+import com.example.focusreminder.bookkeeping.data.BookkeepingRepository
 import com.example.focusreminder.core.database.FocusBookDatabase
 import com.example.focusreminder.core.database.MIGRATION_1_2
+import com.example.focusreminder.core.database.MIGRATION_2_3
 import com.example.focusreminder.focus.data.FocusRuleRepository
 import com.example.focusreminder.focus.data.FocusStatsRepository
 import com.example.focusreminder.focus.data.V1Migration
@@ -26,7 +28,7 @@ class AppContainer(context: Context) {
             appContext,
             FocusBookDatabase::class.java,
             "focusbook.db"
-        ).addMigrations(MIGRATION_1_2).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
 
     val focusRuleRepository: FocusRuleRepository by lazy {
@@ -35,6 +37,15 @@ class AppContainer(context: Context) {
 
     val focusStatsRepository: FocusStatsRepository by lazy {
         FocusStatsRepository(appContext, database.focusStatsDao())
+    }
+
+    val bookkeepingRepository: BookkeepingRepository by lazy {
+        BookkeepingRepository(
+            accountDao = database.bookAccountDao(),
+            categoryDao = database.bookCategoryDao(),
+            transactionDao = database.bookTransactionDao(),
+            budgetDao = database.bookBudgetDao()
+        )
     }
 
     val v1Migration: V1Migration by lazy {
