@@ -29,6 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.focusreminder.bookkeeping.ui.BookkeepingScreen
+import com.example.focusreminder.calendar.ui.CalendarScreen
 import com.example.focusreminder.focus.stats.StatsScreen
 import com.example.focusreminder.focus.ui.FocusScreen
 
@@ -90,10 +91,7 @@ fun FocusBookShell(startRoute: String = "focus") {
                 BookkeepingScreen()
             }
             composable("calendar") {
-                PlaceholderScreen(
-                    title = "日历",
-                    body = "日历数据层已就绪（Room v4）：事件、截止任务、提醒、重复与例外表。日/周/月视图和提醒界面在下一阶段接入。"
-                )
+                CalendarScreen()
             }
             composable("stats") {
                 StatsScreen()

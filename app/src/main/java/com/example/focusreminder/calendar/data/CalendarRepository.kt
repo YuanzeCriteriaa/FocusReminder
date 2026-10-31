@@ -1,0 +1,276 @@
+package com.example.focusreminder.calendar.data
+
+import android.content.Context
+import com.example.focusreminder.calendar.notify.CalendarReminderReceiver
+import com.example.focusreminder.core.database.CalendarCategoryDao
+import com.example.focusreminder.core.database.CalendarCategoryEntity
+import com.example.focusreminder.core.database.CalendarEventDao
+import com.example.focusreminder.core.database.CalendarEventEntity
+import com.example.focusreminder.core.database.CalendarReminderDao
+import com.example.focusreminder.core.database.CalendarReminderEntity
+import com.example.focusreminder.core.database.CalendarTaskDao
+import com.example.focusreminder.core.database.CalendarTaskEntity
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+import kotlinx.coroutines.flow.Flow
+
+data class CalendarEventInput(
+    val id: Long = 0L,
+    val title: String,
+    val allDay: Boolean,
+    val startAt: Long,
+    val endAt: Long,
+    val location: String,
+    val notes: String,
+    val categoryId: Long?,
+    val reminderOffsetMinutes: Int?
+)
+
+data class CalendarTaskInput(
+    val id: Long = 0L,
+    val title: String,
+    val allDay: Boolean,
+    val dueAt: Long,
+    val priority: String,
+    val notes: String,
+    val categoryId: Long?,
+    val reminderOffsetMinutes: Int?,
+    val completed: Boolean = false
+)
+
+class CalendarRepository(
+    private val context: Context,
+    private val eventDao: CalendarEventDao,
+    private val taskDao: CalendarTaskDao,
+    private val reminderDao: CalendarReminderDao,
+    private val categoryDao: CalendarCategoryDao
+) {
+
+    val categories: Flow<List<CalendarCategoryEntity>> = categoryDao.observeAll()
+
+    fun eventsBetween(startAt: Long, endAt: Long): Flow<List<CalendarEventEntity>> =
+        eventDao.observeBetween(startAt, endAt)
+
+    fun tasksBetween(startAt: Long, endAt: Long): Flow<List<CalendarTaskEntity>> =
+        taskDao.observeBetween(startAt, endAt)
+
+    suspend fun ensureSeeded() {
+        if (categoryDao.count() > 0) return
+        val now = System.currentTimeMillis()
+        listOf(
+            "工作" to "#1E88E5",
+            "学习" to "#7B1FA2",
+            "生活" to "#43A047",
+            "重要" to "#E53935"
+        ).forEachIndexed { index, (name, color) ->
+            categoryDao.insert(
+                CalendarCategoryEntity(
+                    name = name,
+                    color = color,
+                    builtIn = true,
+                    sortOrder = index,
+                    createdAt = now,
+                    updatedAt = now,
+                    syncId = UUID.randomUUID().toString()
+                )
+            )
+        }
+    }
+
+    suspend fun saveEvent(input: CalendarEventInput): Long {
+        val now = System.currentTimeMillis()
+        val existing = input.id.takeIf { it > 0L }?.let { eventDao.findById(it) }
+        val entity = CalendarEventEntity(
+            id = existing?.id ?: 0L,
+            title = input.title.trim(),
+            allDay = input.allDay,
+            startAt = input.startAt,
+            endAt = input.endAt,
+            startDate = if (input.allDay) isoDate(input.startAt) else null,
+            endDate = if (input.allDay) isoDate(input.endAt) else null,
+            timeZoneId = ZoneId.systemDefault().id,
+            location = input.location.trim().ifBlank { null },
+            notes = input.notes.trim().ifBlank { null },
+            categoryId = input.categoryId,
+            color = existing?.color,
+            recurrenceFrequency = existing?.recurrenceFrequency,
+            recurrenceInterval = existing?.recurrenceInterval ?: 1,
+            recurrenceWeekdays = existing?.recurrenceWeekdays,
+            recurrenceDayOfMonth = existing?.recurrenceDayOfMonth,
+            recurrenceMonth = existing?.recurrenceMonth,
+            recurrenceUntil = existing?.recurrenceUntil,
+            recurrenceCount = existing?.recurrenceCount,
+            enabled = true,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now,
+            syncId = existing?.syncId ?: UUID.randomUUID().toString()
+        )
+        val id = if (existing == null) {
+            eventDao.insert(entity)
+        } else {
+            eventDao.update(entity)
+            entity.id
+        }
+        syncReminder(ITEM_EVENT, id, input.reminderOffsetMinutes, input.startAt)
+        return id
+    }
+
+    suspend fun saveTask(input: CalendarTaskInput): Long {
+        val now = System.currentTimeMillis()
+        val existing = input.id.takeIf { it > 0L }?.let { taskDao.findById(it) }
+        val entity = CalendarTaskEntity(
+            id = existing?.id ?: 0L,
+            title = input.title.trim(),
+            allDay = input.allDay,
+            dueAt = input.dueAt,
+            dueDate = if (input.allDay) isoDate(input.dueAt) else null,
+            priority = input.priority,
+            completedAt = if (input.completed) existing?.completedAt ?: now else null,
+            categoryId = input.categoryId,
+            notes = input.notes.trim().ifBlank { null },
+            recurrenceFrequency = existing?.recurrenceFrequency,
+            recurrenceInterval = existing?.recurrenceInterval ?: 1,
+            recurrenceWeekdays = existing?.recurrenceWeekdays,
+            recurrenceDayOfMonth = existing?.recurrenceDayOfMonth,
+            recurrenceMonth = existing?.recurrenceMonth,
+            recurrenceUntil = existing?.recurrenceUntil,
+            recurrenceCount = existing?.recurrenceCount,
+            enabled = true,
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now,
+            syncId = existing?.syncId ?: UUID.randomUUID().toString()
+        )
+        val id = if (existing == null) {
+            taskDao.insert(entity)
+        } else {
+            taskDao.update(entity)
+            entity.id
+        }
+        if (entity.completedAt == null) {
+            syncReminder(ITEM_TASK, id, input.reminderOffsetMinutes, input.dueAt)
+        } else {
+            cancelRemindersFor(ITEM_TASK, id)
+        }
+        return id
+    }
+
+    suspend fun deleteEvent(id: Long) {
+        cancelRemindersFor(ITEM_EVENT, id)
+        eventDao.deleteById(id)
+    }
+
+    suspend fun deleteTask(id: Long) {
+        cancelRemindersFor(ITEM_TASK, id)
+        taskDao.deleteById(id)
+    }
+
+    suspend fun setTaskCompleted(id: Long, completed: Boolean) {
+        val now = System.currentTimeMillis()
+        taskDao.setCompleted(id, if (completed) now else null, now)
+        if (completed) {
+            cancelRemindersFor(ITEM_TASK, id)
+        }
+    }
+
+    suspend fun loadEvent(id: Long): CalendarEventEntity? = eventDao.findById(id)
+
+    suspend fun loadTask(id: Long): CalendarTaskEntity? = taskDao.findById(id)
+
+    suspend fun loadReminder(id: Long): CalendarReminderEntity? = reminderDao.findById(id)
+
+    suspend fun reminderOffset(itemType: String, itemId: Long): Int? =
+        reminderDao.findForItem(itemType, itemId).firstOrNull()?.offsetMinutes
+
+    suspend fun deleteReminder(id: Long) {
+        reminderDao.findById(id)?.let { CalendarReminderScheduler.cancel(context, it) }
+        reminderDao.deleteById(id)
+    }
+
+    suspend fun rescheduleAll(context: Context) {
+        reminderDao.future(System.currentTimeMillis()).forEach {
+            CalendarReminderScheduler.schedule(context, it)
+        }
+    }
+
+    /**
+     * 通知上的“稍后提醒”会新建一条一次性提醒，避免与原始重复。
+     */
+    suspend fun snooze(itemType: String, itemId: Long, minutes: Int): Long {
+        reminderDao.deleteForItem(itemType, itemId)
+        val now = System.currentTimeMillis()
+        val reminder = CalendarReminderEntity(
+            itemType = itemType,
+            itemId = itemId,
+            offsetMinutes = 0,
+            absoluteAt = now + minutes * 60_000L,
+            enabled = true,
+            createdAt = now
+        )
+        val id = reminderDao.insert(reminder)
+        val saved = reminder.copy(id = id)
+        CalendarReminderScheduler.schedule(context, saved)
+        return saved.absoluteAt ?: now
+    }
+
+    private suspend fun syncReminder(
+        itemType: String,
+        itemId: Long,
+        offsetMinutes: Int?,
+        anchorAt: Long
+    ) {
+        cancelRemindersFor(itemType, itemId)
+        if (offsetMinutes == null) return
+        val triggerAt = anchorAt - offsetMinutes * 60_000L
+        if (triggerAt <= System.currentTimeMillis()) return
+        val reminder = CalendarReminderEntity(
+            itemType = itemType,
+            itemId = itemId,
+            offsetMinutes = offsetMinutes,
+            absoluteAt = triggerAt,
+            enabled = true,
+            createdAt = System.currentTimeMillis()
+        )
+        val id = reminderDao.insert(reminder)
+        CalendarReminderScheduler.schedule(context, reminder.copy(id = id))
+    }
+
+    private suspend fun cancelRemindersFor(itemType: String, itemId: Long) {
+        reminderDao.findForItem(itemType, itemId).forEach {
+            CalendarReminderScheduler.cancel(context, it)
+        }
+        reminderDao.deleteForItem(itemType, itemId)
+    }
+
+    private fun isoDate(epochMillis: Long): String =
+        Instant.ofEpochMilli(epochMillis)
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .format(DateTimeFormatter.ISO_LOCAL_DATE)
+
+    fun todayStartMillis(): Long =
+        LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    companion object {
+        const val ITEM_EVENT = "EVENT"
+        const val ITEM_TASK = "TASK"
+
+        fun notificationId(reminderId: Long): Int {
+            val offset = ((reminderId % 9000L) + 9000L) % 9000L
+            return com.example.focusreminder.core.notification.NotificationIds.CALENDAR_START +
+                offset.toInt()
+        }
+
+        fun reminderLabel(offsetMinutes: Int?): String = when (offsetMinutes) {
+            null -> "不提醒"
+            0 -> "准时提醒"
+            5 -> "提前 5 分钟"
+            10 -> "提前 10 分钟"
+            30 -> "提前 30 分钟"
+            60 -> "提前 1 小时"
+            else -> "提前 $offsetMinutes 分钟"
+        }
+    }
+}

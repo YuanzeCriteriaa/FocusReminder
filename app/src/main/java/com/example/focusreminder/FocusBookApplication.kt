@@ -22,6 +22,7 @@ class FocusBookApplication : Application() {
             container.v1Migration.migrateIfNeeded()
             container.focusRuleRepository.refresh()
             container.bookkeepingRepository.ensureSeeded()
+            container.calendarRepository.ensureSeeded()
         }
         DailySummaryScheduler.schedule(this)
     }

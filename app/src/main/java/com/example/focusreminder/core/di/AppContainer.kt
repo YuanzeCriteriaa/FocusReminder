@@ -3,6 +3,7 @@ package com.example.focusreminder.core.di
 import android.content.Context
 import androidx.room.Room
 import com.example.focusreminder.bookkeeping.data.BookkeepingRepository
+import com.example.focusreminder.calendar.data.CalendarRepository
 import com.example.focusreminder.core.database.FocusBookDatabase
 import com.example.focusreminder.core.database.MIGRATION_1_2
 import com.example.focusreminder.core.database.MIGRATION_2_3
@@ -46,6 +47,16 @@ class AppContainer(context: Context) {
             categoryDao = database.bookCategoryDao(),
             transactionDao = database.bookTransactionDao(),
             budgetDao = database.bookBudgetDao()
+        )
+    }
+
+    val calendarRepository: CalendarRepository by lazy {
+        CalendarRepository(
+            context = appContext,
+            eventDao = database.calendarEventDao(),
+            taskDao = database.calendarTaskDao(),
+            reminderDao = database.calendarReminderDao(),
+            categoryDao = database.calendarCategoryDao()
         )
     }
 

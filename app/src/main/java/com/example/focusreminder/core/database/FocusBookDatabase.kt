@@ -35,6 +35,10 @@ abstract class FocusBookDatabase : RoomDatabase() {
     abstract fun bookCategoryDao(): BookCategoryDao
     abstract fun bookTransactionDao(): BookTransactionDao
     abstract fun bookBudgetDao(): BookBudgetDao
+    abstract fun calendarEventDao(): CalendarEventDao
+    abstract fun calendarTaskDao(): CalendarTaskDao
+    abstract fun calendarReminderDao(): CalendarReminderDao
+    abstract fun calendarCategoryDao(): CalendarCategoryDao
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {

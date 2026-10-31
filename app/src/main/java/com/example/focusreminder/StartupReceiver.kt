@@ -4,13 +4,28 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.focusreminder.focus.service.HealthCheckScheduler
+import kotlinx.coroutines.launch
 
 /**
- * 开机/重启后只恢复监控状态与健康检查，不启动设置页或 Activity。
+ * 开机/重启或应用更新后恢复监控状态、健康检查和日历提醒，不启动设置页或 Activity。
  */
 class StartupReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (
+            intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
+        ) {
+            return
+        }
+
+        val app = context.applicationContext as? FocusBookApplication
+        if (app != null) {
+            app.container.appScope.launch {
+                app.container.calendarRepository.rescheduleAll(context)
+            }
+        }
+
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) return
 
         val state = MonitorState(context)
         if (!state.enabled) {
