@@ -28,6 +28,12 @@ class BookkeepingRepository(
     suspend fun loadTransactions(startAt: Long, endAt: Long): List<BookTransactionEntity> =
         transactionDao.loadBetween(startAt, endAt)
 
+    suspend fun loadAccounts(): List<BookAccountEntity> = accountDao.loadAll()
+
+    suspend fun loadCategories(): List<BookCategoryEntity> = categoryDao.loadAll()
+
+    suspend fun loadBudgets(): List<BookBudgetEntity> = budgetDao.loadAll()
+
     suspend fun ensureSeeded() {
         val now = System.currentTimeMillis()
         if (accountDao.count() == 0) {

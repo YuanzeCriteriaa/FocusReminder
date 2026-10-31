@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.example.focusreminder.bookkeeping.notify.DailySummaryScheduler
 import com.example.focusreminder.core.di.AppContainer
 import kotlinx.coroutines.launch
 
@@ -22,6 +23,7 @@ class FocusBookApplication : Application() {
             container.focusRuleRepository.refresh()
             container.bookkeepingRepository.ensureSeeded()
         }
+        DailySummaryScheduler.schedule(this)
     }
 
     /**

@@ -41,6 +41,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.focusreminder.bookkeeping.ui.BookkeepingReportContent
+import com.example.focusreminder.bookkeeping.ui.BookkeepingViewModel
 import com.example.focusreminder.focus.data.AppTotal
 import com.example.focusreminder.focus.data.DailyTotal
 import com.example.focusreminder.focus.data.FocusStatsData
@@ -52,6 +54,8 @@ fun StatsScreen(
     viewModel: FocusStatsViewModel = viewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val bookkeepingViewModel: BookkeepingViewModel = viewModel()
+    val bookkeepingState by bookkeepingViewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     var module by remember { mutableStateOf(0) }
 
@@ -104,16 +108,10 @@ fun StatsScreen(
 
         if (module == 1) {
             item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(20.dp)) {
-                        Text("记账统计", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "将在阶段 3 接入：月度收支、分类占比、趋势与预算进度。",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                BookkeepingReportContent(
+                    state = bookkeepingState,
+                    viewModel = bookkeepingViewModel
+                )
             }
             return@LazyColumn
         }

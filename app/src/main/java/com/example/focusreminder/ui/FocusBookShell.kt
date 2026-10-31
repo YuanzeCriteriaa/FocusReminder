@@ -47,7 +47,7 @@ private val tabs = listOf(
 )
 
 @Composable
-fun FocusBookShell() {
+fun FocusBookShell(startRoute: String = "focus") {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
@@ -80,7 +80,7 @@ fun FocusBookShell() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = "focus",
+            startDestination = startRoute,
             modifier = Modifier.padding(innerPadding)
         ) {
             composable("focus") {

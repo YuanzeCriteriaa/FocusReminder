@@ -15,10 +15,15 @@ class ComposeShellActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val route = intent.getStringExtra(EXTRA_ROUTE) ?: "focus"
         setContent {
             FocusBookTheme {
-                FocusBookShell()
+                FocusBookShell(startRoute = route)
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_ROUTE = "open_route"
     }
 }
