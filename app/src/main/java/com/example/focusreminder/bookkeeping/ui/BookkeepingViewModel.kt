@@ -54,13 +54,17 @@ data class BookkeepingUiState(
     val filterAccountId: Long? = null,
     val expenseCents: Long = 0L,
     val incomeCents: Long = 0L,
+    val netExpenseCents: Long = 0L,
+    val refundCents: Long = 0L,
+    val netExpenseByCategory: Map<Long, Long> = emptyMap(),
+    val netExpenseByDay: Map<LocalDate, Long> = emptyMap(),
     val totalBudgetCents: Long = 0L,
     val categoryBudgetRows: List<CategoryBudgetRow> = emptyList(),
     val dayGroups: List<DayGroup> = emptyList()
 ) {
     val balanceCents: Long get() = incomeCents - expenseCents
     val totalBudgetProgress: Float
-        get() = if (totalBudgetCents <= 0L) 0f else expenseCents.toFloat() / totalBudgetCents.toFloat()
+        get() = if (totalBudgetCents <= 0L) 0f else netExpenseCents.toFloat() / totalBudgetCents.toFloat()
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -229,20 +233,57 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun recompute() {
         val current = _state.value
-        val expense = current.transactions
+        val grossExpense = current.transactions
             .filter { it.type == "EXPENSE" }
             .sumOf { it.amountCents }
-        val income = current.transactions
+        val grossIncome = current.transactions
             .filter { it.type == "INCOME" }
             .sumOf { it.amountCents }
+        val byId = current.transactions.associateBy { it.id }
+        val matchedRefunds = current.transactions.filter {
+            it.type == "INCOME" && it.refundOfTransactionId != null
+        }
+        val refundTotal = matchedRefunds.sumOf { it.amountCents }
+        val netExpense = (grossExpense - refundTotal).coerceAtLeast(0L)
         val totalBudget = current.budgets
             .firstOrNull { it.scopeType == "TOTAL" }
             ?.monthlyLimitCents ?: 0L
 
-        val expenseByCategory = current.transactions
+        val expenseByCategory = mutableMapOf<Long, Long>()
+        current.transactions
             .filter { it.type == "EXPENSE" && it.categoryId != null }
-            .groupBy { it.categoryId }
-            .mapValues { (_, list) -> list.sumOf { it.amountCents } }
+            .forEach { transaction ->
+                val categoryId = transaction.categoryId ?: return@forEach
+                expenseByCategory[categoryId] =
+                    (expenseByCategory[categoryId] ?: 0L) + transaction.amountCents
+            }
+        matchedRefunds.forEach { refund ->
+            val originalCategory = refund.refundOfTransactionId
+                ?.let { byId[it] }
+                ?.categoryId
+                ?: return@forEach
+            expenseByCategory[originalCategory] =
+                ((expenseByCategory[originalCategory] ?: 0L) - refund.amountCents)
+                    .coerceAtLeast(0L)
+        }
+
+        val expenseByDay = mutableMapOf<LocalDate, Long>()
+        current.transactions
+            .filter { it.type == "EXPENSE" }
+            .forEach { transaction ->
+                val date = Instant.ofEpochMilli(transaction.occurredAt)
+                    .atZone(zone)
+                    .toLocalDate()
+                expenseByDay[date] = (expenseByDay[date] ?: 0L) + transaction.amountCents
+            }
+        matchedRefunds.forEach { refund ->
+            val original = refund.refundOfTransactionId?.let { byId[it] }
+            val date = original?.let {
+                Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate()
+            } ?: Instant.ofEpochMilli(refund.occurredAt).atZone(zone).toLocalDate()
+            expenseByDay[date] = ((expenseByDay[date] ?: 0L) - refund.amountCents)
+                .coerceAtLeast(0L)
+        }
 
         val categoryBudgetRows = current.budgets
             .filter { it.scopeType == "CATEGORY" && it.categoryId != null }
@@ -310,8 +351,12 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         _state.update {
             it.copy(
                 month = _month.value,
-                expenseCents = expense,
-                incomeCents = income,
+                expenseCents = grossExpense,
+                incomeCents = grossIncome,
+                netExpenseCents = netExpense,
+                refundCents = refundTotal,
+                netExpenseByCategory = expenseByCategory,
+                netExpenseByDay = expenseByDay,
                 totalBudgetCents = totalBudget,
                 categoryBudgetRows = categoryBudgetRows,
                 dayGroups = dayGroups,

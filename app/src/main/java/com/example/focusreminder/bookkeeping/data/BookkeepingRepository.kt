@@ -1,11 +1,17 @@
 package com.example.focusreminder.bookkeeping.data
 
+import com.example.focusreminder.bookkeeping.importing.BillParseResult
+import com.example.focusreminder.bookkeeping.importing.ImportOutcome
+import com.example.focusreminder.bookkeeping.importing.ImportPreview
+import com.example.focusreminder.bookkeeping.importing.ParsedBillRow
 import com.example.focusreminder.core.database.BookAccountDao
 import com.example.focusreminder.core.database.BookAccountEntity
 import com.example.focusreminder.core.database.BookBudgetDao
 import com.example.focusreminder.core.database.BookBudgetEntity
 import com.example.focusreminder.core.database.BookCategoryDao
 import com.example.focusreminder.core.database.BookCategoryEntity
+import com.example.focusreminder.core.database.BookImportBatchDao
+import com.example.focusreminder.core.database.BookImportBatchEntity
 import com.example.focusreminder.core.database.BookTransactionDao
 import com.example.focusreminder.core.database.BookTransactionEntity
 import android.util.Log
@@ -16,7 +22,8 @@ class BookkeepingRepository(
     private val accountDao: BookAccountDao,
     private val categoryDao: BookCategoryDao,
     private val transactionDao: BookTransactionDao,
-    private val budgetDao: BookBudgetDao
+    private val budgetDao: BookBudgetDao,
+    private val importBatchDao: BookImportBatchDao
 ) {
     val accounts: Flow<List<BookAccountEntity>> = accountDao.observeAll()
     val allAccounts: Flow<List<BookAccountEntity>> = accountDao.observeAllIncludingArchived()
@@ -213,6 +220,169 @@ class BookkeepingRepository(
 
     suspend fun deleteBudget(scopeType: String, categoryId: Long?) {
         budgetDao.deleteByScope(scopeType, categoryId)
+    }
+
+    val recentImports: Flow<List<BookImportBatchEntity>> = importBatchDao.observeRecent(20)
+
+    suspend fun previewImport(result: BillParseResult): ImportPreview {
+        val keys = result.rows.map { it.dedupKey }.distinct()
+        val existing = existingDedupKeys(keys)
+        val seen = HashSet<String>(keys.size)
+        val newRows = ArrayList<ParsedBillRow>(keys.size)
+        val duplicates = ArrayList<ParsedBillRow>()
+
+        result.rows.forEach { row ->
+            if (row.dedupKey in existing || !seen.add(row.dedupKey)) {
+                duplicates += row
+            } else {
+                newRows += row
+            }
+        }
+        return ImportPreview(
+            result = result,
+            newRows = newRows,
+            duplicateCount = duplicates.size,
+            duplicateSamples = duplicates.take(20)
+        )
+    }
+
+    suspend fun commitImport(preview: ImportPreview): ImportOutcome {
+        val now = System.currentTimeMillis()
+        val accounts = accountDao.loadAll().filter { !it.archived }
+        val categories = categoryDao.loadAll().filter { !it.archived }
+        val accountByType = accounts
+            .groupBy { it.type }
+            .mapValues { (_, list) -> list.minByOrNull { it.sortOrder } }
+
+        val batchId = importBatchDao.insert(
+            BookImportBatchEntity(
+                fileName = preview.result.fileName,
+                source = preview.result.source.name,
+                fileType = preview.result.fileType.name,
+                importedAt = now,
+                totalRows = preview.result.rows.size,
+                insertedCount = 0,
+                duplicateCount = preview.duplicateCount,
+                skippedCount = preview.result.skippedCount,
+                invalidCount = preview.result.invalidCount,
+                expenseCents = 0L,
+                incomeCents = 0L
+            )
+        )
+
+        val entities = preview.newRows.map { row ->
+            val kind = if (row.type == "INCOME") "INCOME" else "EXPENSE"
+            val category = row.categoryName?.let { name ->
+                categories.firstOrNull { it.kind == kind && it.name == name }
+            }
+            BookTransactionEntity(
+                type = row.type,
+                amountCents = row.amountCents,
+                occurredAt = row.occurredAt,
+                accountId = accountByType[row.accountType]?.id,
+                categoryId = category?.id,
+                merchant = row.merchant,
+                description = row.description,
+                note = row.note,
+                source = preview.result.source.name,
+                externalId = row.externalId,
+                merchantOrderNo = row.merchantOrderNo,
+                dedupKey = row.dedupKey,
+                importBatchId = batchId,
+                matchStatus = "NONE",
+                rawJson = row.rawJson,
+                createdAt = now,
+                updatedAt = now,
+                syncId = UUID.randomUUID().toString()
+            )
+        }
+
+        val insertedIds = if (entities.isEmpty()) {
+            emptyList()
+        } else {
+            transactionDao.insertAllIgnore(entities)
+        }
+        val insertedPairs = entities.zip(insertedIds).filter { it.second > 0L }
+        var expenseCents = 0L
+        var incomeCents = 0L
+        insertedPairs.forEach { (entity, _) ->
+            when (entity.type) {
+                "EXPENSE" -> expenseCents += entity.amountCents
+                "INCOME" -> incomeCents += entity.amountCents
+            }
+        }
+
+        // 退款在全部插入后匹配，这样同批次内先出现的原支出也能被找到。
+        val rowsByDedup = preview.newRows.associateBy { it.dedupKey }
+        insertedPairs.forEach { (entity, id) ->
+            val row = rowsByDedup[entity.dedupKey] ?: return@forEach
+            if (!row.isRefund) return@forEach
+            val candidate = transactionDao.findExpenseByOrderNo(
+                row.merchantOrderNo,
+                row.externalId
+            ) ?: transactionDao.findExpenseCandidate(
+                merchant = row.merchant,
+                amountCents = row.amountCents,
+                fromAt = row.occurredAt - 90L * 86_400_000L,
+                toAt = row.occurredAt
+            )
+            if (candidate != null && candidate.id != id) {
+                transactionDao.update(
+                    entity.copy(
+                        id = id,
+                        refundOfTransactionId = candidate.id,
+                        matchStatus = "MATCHED"
+                    )
+                )
+            } else {
+                transactionDao.update(entity.copy(id = id, matchStatus = "PENDING"))
+            }
+        }
+
+        val raceDuplicates = entities.size - insertedPairs.size
+        val batch = BookImportBatchEntity(
+            id = batchId,
+            fileName = preview.result.fileName,
+            source = preview.result.source.name,
+            fileType = preview.result.fileType.name,
+            importedAt = now,
+            totalRows = preview.result.rows.size,
+            insertedCount = insertedPairs.size,
+            duplicateCount = preview.duplicateCount + raceDuplicates,
+            skippedCount = preview.result.skippedCount,
+            invalidCount = preview.result.invalidCount,
+            expenseCents = expenseCents,
+            incomeCents = incomeCents
+        )
+        importBatchDao.update(batch)
+
+        return ImportOutcome(
+            batchId = batchId,
+            insertedCount = insertedPairs.size,
+            duplicateCount = batch.duplicateCount,
+            skippedCount = batch.skippedCount,
+            invalidCount = batch.invalidCount,
+            expenseCents = expenseCents,
+            incomeCents = incomeCents
+        )
+    }
+
+    suspend fun undoImport(batchId: Long): Boolean {
+        val batch = importBatchDao.findById(batchId) ?: return false
+        if (batch.undone) return false
+        transactionDao.clearRefundLinksToBatch(batchId)
+        transactionDao.deleteByImportBatchId(batchId)
+        importBatchDao.markUndone(batchId)
+        return true
+    }
+
+    private suspend fun existingDedupKeys(keys: List<String>): Set<String> {
+        if (keys.isEmpty()) return emptySet()
+        val result = mutableSetOf<String>()
+        keys.chunked(900).forEach { chunk ->
+            result += transactionDao.findExistingDedupKeys(chunk)
+        }
+        return result
     }
 
     private fun account(name: String, type: String, sortOrder: Int, now: Long) =

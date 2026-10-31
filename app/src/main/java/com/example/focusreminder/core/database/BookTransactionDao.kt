@@ -32,4 +32,56 @@ interface BookTransactionDao {
 
     @Query("UPDATE book_transaction SET categoryId = :categoryId, updatedAt = :updatedAt WHERE id IN (:ids)")
     suspend fun updateCategory(ids: List<Long>, categoryId: Long?, updatedAt: Long)
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insertAllIgnore(transactions: List<BookTransactionEntity>): List<Long>
+
+    @Query("SELECT dedupKey FROM book_transaction WHERE dedupKey IN (:keys)")
+    suspend fun findExistingDedupKeys(keys: List<String>): List<String>
+
+    @Query("DELETE FROM book_transaction WHERE importBatchId = :batchId")
+    suspend fun deleteByImportBatchId(batchId: Long)
+
+    @Query(
+        """
+        UPDATE book_transaction
+        SET refundOfTransactionId = NULL, matchStatus = 'PENDING'
+        WHERE refundOfTransactionId IN (
+            SELECT id FROM book_transaction WHERE importBatchId = :batchId
+        )
+        """
+    )
+    suspend fun clearRefundLinksToBatch(batchId: Long)
+
+    @Query(
+        """
+        SELECT * FROM book_transaction
+        WHERE type = 'EXPENSE'
+          AND (
+            (:orderNo IS NOT NULL AND merchantOrderNo = :orderNo)
+            OR (:externalId IS NOT NULL AND externalId = :externalId)
+          )
+        ORDER BY occurredAt DESC
+        LIMIT 1
+        """
+    )
+    suspend fun findExpenseByOrderNo(orderNo: String?, externalId: String?): BookTransactionEntity?
+
+    @Query(
+        """
+        SELECT * FROM book_transaction
+        WHERE type = 'EXPENSE'
+          AND merchant = :merchant
+          AND amountCents = :amountCents
+          AND occurredAt BETWEEN :fromAt AND :toAt
+        ORDER BY occurredAt DESC
+        LIMIT 1
+        """
+    )
+    suspend fun findExpenseCandidate(
+        merchant: String,
+        amountCents: Long,
+        fromAt: Long,
+        toAt: Long
+    ): BookTransactionEntity?
 }

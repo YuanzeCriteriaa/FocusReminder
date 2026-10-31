@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -66,6 +67,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.focusreminder.core.database.BookAccountEntity
 import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.database.BookTransactionEntity
+import com.example.focusreminder.bookkeeping.importing.BillImportDialog
+import com.example.focusreminder.bookkeeping.importing.BillImportViewModel
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -76,6 +79,8 @@ import java.util.Locale
 fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val showOnboarding by viewModel.showOnboarding.collectAsStateWithLifecycle()
+    val importViewModel: BillImportViewModel = viewModel()
+    var showImportDialog by remember { mutableStateOf(false) }
     var showTransactionEditor by remember { mutableStateOf(false) }
     var showBudgetEditor by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
@@ -103,6 +108,9 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    IconButton(onClick = { showImportDialog = true }) {
+                        Icon(Icons.Outlined.FileDownload, contentDescription = "导入账单")
                     }
                     IconButton(onClick = { showManageDialog = true }) {
                         Icon(Icons.Outlined.Settings, contentDescription = "账户与分类管理")
@@ -405,6 +413,13 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
             onDismiss = viewModel::completeOnboarding
         )
     }
+
+    if (showImportDialog) {
+        BillImportDialog(
+            viewModel = importViewModel,
+            onDismiss = { showImportDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -454,7 +469,7 @@ private fun BudgetCard(
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
                 Text(
-                    "已用 ¥${viewModel.formatMoney(state.expenseCents)} / ¥${viewModel.formatMoney(state.totalBudgetCents)}" +
+                    "已用 ¥${viewModel.formatMoney(state.netExpenseCents)} / ¥${viewModel.formatMoney(state.totalBudgetCents)}" +
                         "（${(state.totalBudgetProgress * 100).toInt()}%）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

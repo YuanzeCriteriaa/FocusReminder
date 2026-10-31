@@ -53,7 +53,7 @@ fun BookkeepingReportContent(
                     .padding(20.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                ReportMoney("支出", state.expenseCents, Color(0xFFE53935), viewModel)
+                ReportMoney("净支出", state.netExpenseCents, Color(0xFFE53935), viewModel)
                 ReportMoney("收入", state.incomeCents, Color(0xFF2E7D32), viewModel)
                 ReportMoney(
                     "结余",
@@ -78,6 +78,7 @@ fun BookkeepingReportContent(
             return@Column
         }
 
+        PendingRefundsCard(state, viewModel)
         CategoryShareCard(state, viewModel)
         DailyExpenseCard(state, viewModel)
         BudgetReportCard(state, viewModel)
@@ -107,15 +108,61 @@ private fun ReportMoney(
 }
 
 @Composable
-private fun CategoryShareCard(state: BookkeepingUiState, viewModel: BookkeepingViewModel) {
-    val expense = state.transactions.filter { it.type == "EXPENSE" }
-    val total = expense.sumOf { it.amountCents }
-    val rows = expense
-        .groupBy { it.categoryId }
-        .map { (categoryId, list) ->
-            viewModel.categoryName(categoryId) to list.sumOf { it.amountCents }
+private fun PendingRefundsCard(state: BookkeepingUiState, viewModel: BookkeepingViewModel) {
+    val pending = state.transactions.filter {
+        it.type == "INCOME" && it.matchStatus == "PENDING"
+    }
+    if (pending.isEmpty()) return
+
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "待匹配退款（${pending.size}）",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "这些退款暂时找不到原支出，报表未做冲减。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            pending.take(5).forEach { refund ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            refund.merchant,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1
+                        )
+                        Text(
+                            java.time.Instant.ofEpochMilli(refund.occurredAt)
+                                .atZone(java.time.ZoneId.systemDefault())
+                                .format(
+                                    java.time.format.DateTimeFormatter.ofPattern(
+                                        "M-d HH:mm",
+                                        java.util.Locale.getDefault()
+                                    )
+                                ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        "+¥${viewModel.formatMoney(refund.amountCents)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFF2E7D32)
+                    )
+                }
+            }
         }
-        .filter { it.second > 0L }
+    }
+}
+
+@Composable
+private fun CategoryShareCard(state: BookkeepingUiState, viewModel: BookkeepingViewModel) {
+    val total = state.netExpenseCents
+    val rows = state.netExpenseByCategory
+        .filterValues { it > 0L }
+        .map { (categoryId, cents) -> viewModel.categoryName(categoryId) to cents }
         .sortedByDescending { it.second }
 
     Card(Modifier.fillMaxWidth()) {
@@ -162,7 +209,7 @@ private fun CategoryShareCard(state: BookkeepingUiState, viewModel: BookkeepingV
 @Composable
 private fun DailyExpenseCard(state: BookkeepingUiState, viewModel: BookkeepingViewModel) {
     val groups = state.dayGroups.sortedBy { it.date }
-    val maxExpense = groups.maxOfOrNull { it.expenseCents } ?: 0L
+    val maxExpense = groups.maxOfOrNull { state.netExpenseByDay[it.date] ?: 0L } ?: 0L
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("每日支出", style = MaterialTheme.typography.titleMedium)
@@ -185,7 +232,9 @@ private fun DailyExpenseCard(state: BookkeepingUiState, viewModel: BookkeepingVi
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     groups.forEach { group ->
-                        val fraction = group.expenseCents.toFloat() / maxExpense.toFloat()
+                        val dayExpense = state.netExpenseByDay[group.date] ?: 0L
+                        if (dayExpense <= 0L) return@forEach
+                        val fraction = dayExpense.toFloat() / maxExpense.toFloat()
                         Box(
                             modifier = Modifier
                                 .width(18.dp)
@@ -242,7 +291,7 @@ private fun BudgetReportCard(state: BookkeepingUiState, viewModel: BookkeepingVi
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
                 Text(
-                    "已用 ¥${viewModel.formatMoney(state.expenseCents)} / ¥${viewModel.formatMoney(state.totalBudgetCents)}" +
+                    "已用 ¥${viewModel.formatMoney(state.netExpenseCents)} / ¥${viewModel.formatMoney(state.totalBudgetCents)}" +
                         "（${(state.totalBudgetProgress * 100).toInt()}%）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

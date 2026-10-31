@@ -15,6 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BookCategoryEntity::class,
         BookTransactionEntity::class,
         BookBudgetEntity::class,
+        BookImportBatchEntity::class,
         CalendarCategoryEntity::class,
         CalendarEventEntity::class,
         CalendarTaskEntity::class,
@@ -25,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CalendarEventTagCrossRef::class,
         CalendarTaskTagCrossRef::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -35,6 +36,7 @@ abstract class FocusBookDatabase : RoomDatabase() {
     abstract fun bookCategoryDao(): BookCategoryDao
     abstract fun bookTransactionDao(): BookTransactionDao
     abstract fun bookBudgetDao(): BookBudgetDao
+    abstract fun bookImportBatchDao(): BookImportBatchDao
     abstract fun calendarEventDao(): CalendarEventDao
     abstract fun calendarTaskDao(): CalendarTaskDao
     abstract fun calendarReminderDao(): CalendarReminderDao
@@ -351,5 +353,33 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS index_calendar_task_tag_tagId ON calendar_task_tag (tagId)")
+    }
+}
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS book_import_batch (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                fileName TEXT NOT NULL,
+                source TEXT NOT NULL,
+                fileType TEXT NOT NULL,
+                importedAt INTEGER NOT NULL,
+                totalRows INTEGER NOT NULL,
+                insertedCount INTEGER NOT NULL,
+                duplicateCount INTEGER NOT NULL,
+                skippedCount INTEGER NOT NULL,
+                invalidCount INTEGER NOT NULL,
+                expenseCents INTEGER NOT NULL,
+                incomeCents INTEGER NOT NULL,
+                undone INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_book_import_batch_importedAt " +
+                "ON book_import_batch (importedAt)"
+        )
     }
 }
