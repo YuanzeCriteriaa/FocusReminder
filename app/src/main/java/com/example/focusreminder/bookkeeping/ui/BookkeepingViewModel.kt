@@ -1,6 +1,7 @@
 package com.example.focusreminder.bookkeeping.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.focusreminder.FocusBookApplication
@@ -67,10 +68,14 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
 
     private val repository = (application as FocusBookApplication).container.bookkeepingRepository
     private val zone = ZoneId.systemDefault()
+    private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _month = MutableStateFlow(YearMonth.now())
     private val _state = MutableStateFlow(BookkeepingUiState())
     val state: StateFlow<BookkeepingUiState> = _state.asStateFlow()
+
+    private val _showOnboarding = MutableStateFlow(!prefs.getBoolean(KEY_ONBOARDED, false))
+    val showOnboarding: StateFlow<Boolean> = _showOnboarding.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -217,6 +222,11 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun completeOnboarding() {
+        prefs.edit().putBoolean(KEY_ONBOARDED, true).apply()
+        _showOnboarding.value = false
+    }
+
     private fun recompute() {
         val current = _state.value
         val expense = current.transactions
@@ -332,4 +342,9 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         Instant.ofEpochMilli(epochMillis)
             .atZone(zone)
             .format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
+
+    companion object {
+        private const val PREFS_NAME = "focusbook_prefs"
+        private const val KEY_ONBOARDED = "bookkeeping_onboarded"
+    }
 }

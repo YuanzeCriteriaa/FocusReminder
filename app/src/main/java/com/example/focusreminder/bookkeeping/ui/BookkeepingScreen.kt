@@ -75,6 +75,7 @@ import java.util.Locale
 @Composable
 fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val showOnboarding by viewModel.showOnboarding.collectAsStateWithLifecycle()
     var showTransactionEditor by remember { mutableStateOf(false) }
     var showBudgetEditor by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
@@ -390,6 +391,18 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                 showBulkCategoryDialog = false
             },
             onDismiss = { showBulkCategoryDialog = false }
+        )
+    }
+
+    if (showOnboarding) {
+        BookkeepingOnboardingDialog(
+            state = state,
+            viewModel = viewModel,
+            onStartTransaction = {
+                viewModel.completeOnboarding()
+                showTransactionEditor = true
+            },
+            onDismiss = viewModel::completeOnboarding
         )
     }
 }
