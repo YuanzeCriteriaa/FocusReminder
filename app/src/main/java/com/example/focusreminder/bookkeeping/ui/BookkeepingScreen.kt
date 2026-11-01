@@ -92,6 +92,8 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     var showDraftDialog by remember { mutableStateOf(false) }
     var showOcrDialog by remember { mutableStateOf(false) }
     var showTransactionEditor by remember { mutableStateOf(false) }
+    var editingTransaction by remember { mutableStateOf<BookTransactionEntity?>(null) }
+    var showEditTransactionDialog by remember { mutableStateOf(false) }
     var showBudgetEditor by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -347,6 +349,9 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                                         selectedIds + transaction.id
                                     }
                                     if (selectedIds.isEmpty()) selectionMode = false
+                                } else {
+                                    editingTransaction = transaction
+                                    showEditTransactionDialog = true
                                 }
                             },
                             onLongClick = {
@@ -375,6 +380,18 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
             state = state,
             viewModel = viewModel,
             onDismiss = { showTransactionEditor = false }
+        )
+    }
+
+    if (showEditTransactionDialog) {
+        TransactionEditorDialog(
+            state = state,
+            viewModel = viewModel,
+            transaction = editingTransaction,
+            onDismiss = {
+                showEditTransactionDialog = false
+                editingTransaction = null
+            }
         )
     }
 
@@ -690,23 +707,50 @@ private fun CategoryDot(colorHex: String?) {
 private fun TransactionEditorDialog(
     state: BookkeepingUiState,
     viewModel: BookkeepingViewModel,
+    transaction: BookTransactionEntity? = null,
     onDismiss: () -> Unit
 ) {
-    var type by remember { mutableStateOf("EXPENSE") }
-    var amountText by remember { mutableStateOf("") }
-    var merchant by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var accountId by remember { mutableStateOf(state.accounts.firstOrNull()?.id) }
-    var toAccountId by remember {
-        mutableStateOf(state.accounts.drop(1).firstOrNull()?.id ?: state.accounts.firstOrNull()?.id)
+    var type by remember(transaction?.id) {
+        mutableStateOf(transaction?.type ?: "EXPENSE")
+    }
+    var amountText by remember(transaction?.id) {
+        mutableStateOf(transaction?.let { viewModel.formatMoney(it.amountCents) } ?: "")
+    }
+    var merchant by remember(transaction?.id) {
+        mutableStateOf(transaction?.merchant ?: "")
+    }
+    var note by remember(transaction?.id) {
+        mutableStateOf(transaction?.note ?: "")
+    }
+    var accountId by remember(transaction?.id) {
+        mutableStateOf(
+            transaction?.accountId?.takeIf { id -> state.accounts.any { it.id == id } }
+                ?: state.accounts.firstOrNull()?.id
+        )
+    }
+    var toAccountId by remember(transaction?.id) {
+        mutableStateOf(
+            transaction?.toAccountId?.takeIf { id -> state.accounts.any { it.id == id } }
+                ?: state.accounts.drop(1).firstOrNull()?.id
+                ?: state.accounts.firstOrNull()?.id
+        )
     }
     val categoryOptions = state.categories.filter {
         it.kind == type && it.parentId == null
     }
-    var categoryId by remember { mutableStateOf(categoryOptions.firstOrNull()?.id) }
-    var occurredAtText by remember {
+    var categoryId by remember(transaction?.id) {
         mutableStateOf(
-            LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+            transaction?.categoryId?.takeIf { id -> categoryOptions.any { it.id == id } }
+                ?: categoryOptions.firstOrNull()?.id
+        )
+    }
+    var occurredAtText by remember(transaction?.id) {
+        mutableStateOf(
+            transaction?.occurredAt?.let {
+                java.time.Instant.ofEpochMilli(it)
+                    .atZone(ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+            } ?: LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
         )
     }
     var error by remember { mutableStateOf<String?>(null) }
@@ -727,7 +771,7 @@ private fun TransactionEditorDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "记一笔",
+                        if (transaction == null) "记一笔" else "编辑流水",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
@@ -868,16 +912,30 @@ private fun TransactionEditorDialog(
 
                                 occurredAt == null -> error = "时间格式应为 yyyy-MM-dd HH:mm"
                                 else -> {
-                                    viewModel.addTransaction(
-                                        type = type,
-                                        amountCents = amount,
-                                        occurredAt = occurredAt,
-                                        accountId = accountId,
-                                        toAccountId = if (type == "TRANSFER") toAccountId else null,
-                                        categoryId = if (type == "TRANSFER") null else categoryId,
-                                        merchant = merchant,
-                                        note = note
-                                    )
+                                    if (transaction == null) {
+                                        viewModel.addTransaction(
+                                            type = type,
+                                            amountCents = amount,
+                                            occurredAt = occurredAt,
+                                            accountId = accountId,
+                                            toAccountId = if (type == "TRANSFER") toAccountId else null,
+                                            categoryId = if (type == "TRANSFER") null else categoryId,
+                                            merchant = merchant,
+                                            note = note
+                                        )
+                                    } else {
+                                        viewModel.updateTransaction(
+                                            id = transaction.id,
+                                            type = type,
+                                            amountCents = amount,
+                                            occurredAt = occurredAt,
+                                            accountId = accountId,
+                                            toAccountId = if (type == "TRANSFER") toAccountId else null,
+                                            categoryId = if (type == "TRANSFER") null else categoryId,
+                                            merchant = merchant,
+                                            note = note
+                                        )
+                                    }
                                     onDismiss()
                                 }
                             }

@@ -126,6 +126,45 @@ class BookkeepingRepository(
         transactionDao.delete(transaction)
     }
 
+    suspend fun updateTransaction(
+        id: Long,
+        type: String,
+        amountCents: Long,
+        occurredAt: Long,
+        accountId: Long?,
+        toAccountId: Long?,
+        categoryId: Long?,
+        merchant: String,
+        note: String?
+    ): Boolean {
+        val existing = transactionDao.findById(id) ?: return false
+        require(amountCents > 0L) { "金额必须大于 0" }
+        require(type in setOf("EXPENSE", "INCOME", "TRANSFER")) { "不支持的交易类型" }
+        if (type == "TRANSFER") {
+            require(toAccountId != null && toAccountId != accountId) { "转账需要不同的转出/转入账户" }
+        }
+        val now = System.currentTimeMillis()
+        val updated = existing.copy(
+            type = type,
+            amountCents = amountCents,
+            occurredAt = occurredAt,
+            accountId = accountId,
+            toAccountId = if (type == "TRANSFER") toAccountId else null,
+            categoryId = if (type == "TRANSFER") null else categoryId,
+            merchant = merchant.trim(),
+            note = note?.trim()?.ifBlank { null },
+            refundOfTransactionId = if (type == "INCOME") {
+                existing.refundOfTransactionId
+            } else {
+                null
+            },
+            matchStatus = if (type == "INCOME") existing.matchStatus else "NONE",
+            updatedAt = now
+        )
+        transactionDao.update(updated)
+        return true
+    }
+
     suspend fun deleteTransactions(ids: List<Long>) {
         if (ids.isNotEmpty()) transactionDao.deleteByIds(ids)
     }

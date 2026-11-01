@@ -185,6 +185,32 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch { repository.deleteTransaction(transaction.id) }
     }
 
+    fun updateTransaction(
+        id: Long,
+        type: String,
+        amountCents: Long,
+        occurredAt: Long,
+        accountId: Long?,
+        toAccountId: Long?,
+        categoryId: Long?,
+        merchant: String,
+        note: String?
+    ) {
+        viewModelScope.launch {
+            repository.updateTransaction(
+                id = id,
+                type = type,
+                amountCents = amountCents,
+                occurredAt = occurredAt,
+                accountId = accountId,
+                toAccountId = toAccountId,
+                categoryId = categoryId,
+                merchant = merchant,
+                note = note
+            )
+        }
+    }
+
     fun deleteTransactions(ids: Set<Long>) {
         viewModelScope.launch { repository.deleteTransactions(ids.toList()) }
     }

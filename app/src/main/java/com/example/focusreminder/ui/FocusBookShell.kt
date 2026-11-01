@@ -120,7 +120,7 @@ private fun PlaceholderScreen(title: String, body: String) {
         )
         HorizontalDivider()
         Text(
-            text = "FocusBook 2.1.0 · 本地优先",
+            text = "FocusBook 2.1.1 · 本地优先",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

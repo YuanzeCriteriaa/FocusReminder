@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +39,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,6 +84,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     var showTaskEditor by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<CalendarEventEntity?>(null) }
     var editingTask by remember { mutableStateOf<CalendarTaskEntity?>(null) }
+    var calendarExpanded by rememberSaveable { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -91,7 +92,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
         ) {
-            Column(Modifier.padding(top = 16.dp)) {
+            Column(Modifier.padding(top = 12.dp)) {
                 Text("日历", style = MaterialTheme.typography.headlineMedium)
                 Text(
                     "本地日程、截止任务与提醒",
@@ -114,6 +115,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
 
             MonthHeader(
                 monthLabel = "${state.month.year} 年 ${state.month.monthValue} 月",
+                expanded = calendarExpanded,
+                onToggle = { calendarExpanded = !calendarExpanded },
                 onPrev = { viewModel.changeMonth(-1) },
                 onNext = { viewModel.changeMonth(1) },
                 onToday = viewModel::goToday
@@ -124,17 +127,18 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             MonthGrid(
                 state = state,
                 viewModel = viewModel,
+                expanded = calendarExpanded,
                 onSelect = viewModel::selectDate
             )
 
-            HorizontalDivider(Modifier.padding(top = 8.dp))
+            HorizontalDivider(Modifier.padding(top = 4.dp))
 
             val dayEvents = viewModel.dayEvents(state.selectedDate)
             val dayTasks = viewModel.dayTasks(state.selectedDate)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -308,14 +312,15 @@ private fun ExactAlarmBanner(onOpenSettings: () -> Unit) {
 @Composable
 private fun MonthHeader(
     monthLabel: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
     onToday: () -> Unit
 ) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp),
+            .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         TextButton(onClick = onPrev) { Text("‹") }
@@ -327,6 +332,7 @@ private fun MonthHeader(
         )
         TextButton(onClick = onNext) { Text("›") }
         TextButton(onClick = onToday) { Text("今天") }
+        TextButton(onClick = onToggle) { Text(if (expanded) "收起" else "展开") }
     }
 }
 
@@ -349,20 +355,28 @@ private fun WeekdayHeader() {
 private fun MonthGrid(
     state: CalendarUiState,
     viewModel: CalendarViewModel,
+    expanded: Boolean,
     onSelect: (LocalDate) -> Unit
 ) {
     val month = state.month
-    val first = month.atDay(1)
-    val leading = first.dayOfWeek.value - 1
-    val cellCount = leading + month.lengthOfMonth()
-    val rows = (cellCount + 6) / 7
-    val firstCell = first.minusDays(leading.toLong())
-    val cells = (0 until rows * 7).map { firstCell.plusDays(it.toLong()) }
+    val cells = if (expanded) {
+        val first = month.atDay(1)
+        val leading = first.dayOfWeek.value - 1
+        val cellCount = leading + month.lengthOfMonth()
+        val rows = (cellCount + 6) / 7
+        val firstCell = first.minusDays(leading.toLong())
+        (0 until rows * 7).map { firstCell.plusDays(it.toLong()) }
+    } else {
+        val weekStart = state.selectedDate.minusDays(
+            (state.selectedDate.dayOfWeek.value - 1).toLong()
+        )
+        (0..6).map { weekStart.plusDays(it.toLong()) }
+    }
     val eventDates = viewModel.eventDates()
     val taskDates = viewModel.taskDates()
     val today = LocalDate.now()
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
         cells.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth()) {
                 week.forEach { date ->
@@ -405,8 +419,8 @@ private fun DayCell(
     }
     Box(
         modifier = modifier
-            .aspectRatio(1f)
-            .padding(2.dp)
+            .height(38.dp)
+            .padding(1.dp)
             .clip(shape)
             .background(background)
             .then(
@@ -422,12 +436,12 @@ private fun DayCell(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 date.dayOfMonth.toString(),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 fontWeight = if (today || selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = textColor
             )
             Row(
-                modifier = Modifier.height(6.dp),
+                modifier = Modifier.height(5.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (hasEvent) {
