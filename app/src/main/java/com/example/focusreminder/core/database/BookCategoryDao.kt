@@ -35,4 +35,13 @@ interface BookCategoryDao {
 
     @Query("UPDATE book_category SET archived = :archived, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setArchived(id: Long, archived: Boolean, updatedAt: Long)
+
+    @Query("SELECT * FROM book_category ORDER BY id")
+    suspend fun loadAllBackup(): List<BookCategoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllBackup(rows: List<BookCategoryEntity>)
+
+    @Query("DELETE FROM book_category")
+    suspend fun deleteAll()
 }

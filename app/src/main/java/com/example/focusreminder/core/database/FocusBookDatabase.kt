@@ -24,9 +24,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CalendarCompletionLogEntity::class,
         CalendarTagEntity::class,
         CalendarEventTagCrossRef::class,
-        CalendarTaskTagCrossRef::class
+        CalendarTaskTagCrossRef::class,
+        NotificationRuleEntity::class,
+        PaymentDraftEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -41,6 +43,9 @@ abstract class FocusBookDatabase : RoomDatabase() {
     abstract fun calendarTaskDao(): CalendarTaskDao
     abstract fun calendarReminderDao(): CalendarReminderDao
     abstract fun calendarCategoryDao(): CalendarCategoryDao
+    abstract fun calendarCompletionLogDao(): CalendarCompletionLogDao
+    abstract fun notificationRuleDao(): NotificationRuleDao
+    abstract fun paymentDraftDao(): PaymentDraftDao
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -381,5 +386,60 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
             "CREATE INDEX IF NOT EXISTS index_book_import_batch_importedAt " +
                 "ON book_import_batch (importedAt)"
         )
+    }
+}
+
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS notification_rule (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                name TEXT NOT NULL,
+                packageName TEXT,
+                senderKeyword TEXT,
+                bodyKeyword TEXT,
+                amountRegex TEXT,
+                merchantRegex TEXT,
+                typeHint TEXT NOT NULL,
+                accountType TEXT,
+                categoryName TEXT,
+                priority INTEGER NOT NULL,
+                enabled INTEGER NOT NULL,
+                builtIn INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL,
+                syncId TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_notification_rule_enabled ON notification_rule (enabled)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_notification_rule_priority ON notification_rule (priority)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_notification_rule_syncId ON notification_rule (syncId)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS payment_draft (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                ruleId INTEGER,
+                packageName TEXT NOT NULL,
+                sender TEXT NOT NULL,
+                rawText TEXT NOT NULL,
+                typeHint TEXT NOT NULL,
+                amountCents INTEGER NOT NULL,
+                merchant TEXT NOT NULL,
+                occurredAt INTEGER NOT NULL,
+                accountType TEXT,
+                categoryName TEXT,
+                dedupKey TEXT NOT NULL,
+                status TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_draft_createdAt ON payment_draft (createdAt)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_draft_status ON payment_draft (status)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_payment_draft_dedupKey ON payment_draft (dedupKey)")
     }
 }

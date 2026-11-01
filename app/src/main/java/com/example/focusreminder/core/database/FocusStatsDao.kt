@@ -31,4 +31,25 @@ interface FocusStatsDao {
 
     @Query("DELETE FROM focus_daily_usage WHERE date < :cutoffDate")
     suspend fun deleteDailyBefore(cutoffDate: String)
+
+    @Query("SELECT * FROM focus_segment ORDER BY id")
+    suspend fun loadAllSegmentsBackup(): List<FocusSegmentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSegmentsBackup(rows: List<FocusSegmentEntity>)
+
+    @Query("DELETE FROM focus_segment")
+    suspend fun deleteAllSegments()
+
+    @Query("SELECT * FROM focus_daily_usage")
+    suspend fun loadAllDailyBackup(): List<FocusDailyUsageEntity>
+
+    @Query("DELETE FROM focus_daily_usage")
+    suspend fun deleteAllDaily()
+
+    @Query("SELECT * FROM focus_monthly_agg")
+    suspend fun loadAllMonthlyBackup(): List<FocusMonthlyAggEntity>
+
+    @Query("DELETE FROM focus_monthly_agg")
+    suspend fun deleteAllMonthly()
 }

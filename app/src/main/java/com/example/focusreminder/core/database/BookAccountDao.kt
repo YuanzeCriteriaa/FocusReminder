@@ -35,4 +35,13 @@ interface BookAccountDao {
 
     @Query("UPDATE book_account SET archived = :archived, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setArchived(id: Long, archived: Boolean, updatedAt: Long)
+
+    @Query("SELECT * FROM book_account ORDER BY id")
+    suspend fun loadAllBackup(): List<BookAccountEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllBackup(rows: List<BookAccountEntity>)
+
+    @Query("DELETE FROM book_account")
+    suspend fun deleteAll()
 }

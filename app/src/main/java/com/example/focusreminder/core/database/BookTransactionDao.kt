@@ -84,4 +84,35 @@ interface BookTransactionDao {
         fromAt: Long,
         toAt: Long
     ): BookTransactionEntity?
+
+    @Query("SELECT * FROM book_transaction ORDER BY id")
+    suspend fun loadAllBackup(): List<BookTransactionEntity>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAllBackup(rows: List<BookTransactionEntity>)
+
+    @Query("DELETE FROM book_transaction")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM book_transaction")
+    suspend fun count(): Int
+
+    @Query(
+        """
+        SELECT * FROM book_transaction
+        WHERE type = :type
+          AND amountCents = :amountCents
+          AND merchant = :merchant
+          AND ABS(occurredAt - :occurredAt) <= :windowMillis
+        ORDER BY ABS(occurredAt - :occurredAt) ASC
+        LIMIT 1
+        """
+    )
+    suspend fun findSimilarTransaction(
+        type: String,
+        amountCents: Long,
+        merchant: String,
+        occurredAt: Long,
+        windowMillis: Long
+    ): BookTransactionEntity?
 }

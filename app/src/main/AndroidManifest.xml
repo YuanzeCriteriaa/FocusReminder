@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- ML Kit 依赖会合并 INTERNET；本应用保持完全离线，显式移除 -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
-        tools:ignore="ProtectedPermissions"
-        xmlns:tools="http://schemas.android.com/tools" />
+        tools:ignore="ProtectedPermissions" />
     <!-- 允许请求将本应用加入“电池不优化”白名单，以保证后台检测不被系统冻结 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
@@ -58,6 +62,24 @@
                 <action android:name="com.example.focusreminder.calendar.ACTION_SNOOZE" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".notifications.DraftActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.focusreminder.notifications.ACTION_IGNORE_DRAFT" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".notifications.PaymentNotificationListenerService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <receiver
             android:name=".AckReceiver"

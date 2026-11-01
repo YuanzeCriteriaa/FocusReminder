@@ -1,6 +1,8 @@
 package com.example.focusreminder.core.database
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -34,4 +36,16 @@ interface FocusRuleDao {
 
     @Query("UPDATE focus_rule SET enabled = :enabled, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setEnabled(id: Long, enabled: Boolean, updatedAt: Long)
+
+    @Query("SELECT * FROM focus_rule ORDER BY id")
+    suspend fun loadAllBackup(): List<FocusRuleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllBackup(rows: List<FocusRuleEntity>)
+
+    @Query("DELETE FROM focus_rule")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM focus_rule")
+    suspend fun count(): Int
 }

@@ -1,0 +1,338 @@
+package com.example.focusreminder.settings
+
+import android.Manifest
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.focusreminder.FocusBookApplication
+import com.example.focusreminder.MonitorAccessibilityService
+import com.example.focusreminder.calendar.data.CalendarReminderScheduler
+import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.notifications.DraftNotifications
+import com.example.focusreminder.notifications.data.NotificationDraftRepository
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class ExportFormat {
+    ZIP,
+    JSON,
+    CSV
+}
+
+data class PendingExport(
+    val fileName: String,
+    val mimeType: String,
+    val bytes: ByteArray
+)
+
+data class SettingsUiState(
+    val accessibilityEnabled: Boolean = false,
+    val batteryOptimizationIgnored: Boolean = false,
+    val notificationPermission: Boolean = false,
+    val exactAlarmAllowed: Boolean = true,
+    val notificationListenerEnabled: Boolean = false,
+    val draftCaptureEnabled: Boolean = false,
+    val pendingDraftCount: Int = 0,
+    val focusRuleCount: Int = 0,
+    val transactionCount: Int = 0,
+    val eventCount: Int = 0,
+    val taskCount: Int = 0,
+    val appVersion: String = "",
+    val busy: Boolean = false,
+    val pendingExport: PendingExport? = null,
+    val restoreUri: Uri? = null,
+    val message: String? = null
+)
+
+class SettingsViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as FocusBookApplication
+    private val container = app.container
+
+    private val _state = MutableStateFlow(SettingsUiState())
+    val state: StateFlow<SettingsUiState> = _state.asStateFlow()
+
+    init {
+        refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            val snapshot = withContext(Dispatchers.IO) {
+                val powerManager = app.getSystemService(PowerManager::class.java)
+                SettingsUiState(
+                    accessibilityEnabled = MonitorAccessibilityService.isEnabled(app),
+                    batteryOptimizationIgnored = powerManager?.isIgnoringBatteryOptimizations(
+                        app.packageName
+                    ) ?: false,
+                    notificationPermission = hasNotificationPermission(),
+                    exactAlarmAllowed = CalendarReminderScheduler.canScheduleExact(app),
+                    notificationListenerEnabled = isNotificationListenerEnabled(),
+                    draftCaptureEnabled = container.notificationDraftRepository.isCaptureEnabled(),
+                    pendingDraftCount = container.database.paymentDraftDao().countPending(),
+                    focusRuleCount = container.database.focusRuleDao().count(),
+                    transactionCount = container.database.bookTransactionDao().count(),
+                    eventCount = container.database.calendarEventDao().count(),
+                    taskCount = container.database.calendarTaskDao().count(),
+                    appVersion = appVersion()
+                )
+            }
+            _state.update { current ->
+                current.copy(
+                    accessibilityEnabled = snapshot.accessibilityEnabled,
+                    batteryOptimizationIgnored = snapshot.batteryOptimizationIgnored,
+                    notificationPermission = snapshot.notificationPermission,
+                    exactAlarmAllowed = snapshot.exactAlarmAllowed,
+                    notificationListenerEnabled = snapshot.notificationListenerEnabled,
+                    draftCaptureEnabled = snapshot.draftCaptureEnabled,
+                    pendingDraftCount = snapshot.pendingDraftCount,
+                    focusRuleCount = snapshot.focusRuleCount,
+                    transactionCount = snapshot.transactionCount,
+                    eventCount = snapshot.eventCount,
+                    taskCount = snapshot.taskCount,
+                    appVersion = snapshot.appVersion
+                )
+            }
+        }
+    }
+
+    fun isNotificationListenerEnabled(): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(app)
+            .contains(app.packageName)
+
+    fun prepareExport(format: ExportFormat) {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, message = null) }
+        viewModelScope.launch {
+            val result = runCatching {
+                when (format) {
+                    ExportFormat.ZIP -> PendingExport(
+                        fileName = defaultName("focusbook-backup", "zip"),
+                        mimeType = "application/zip",
+                        bytes = container.backupRepository.buildBackupZip()
+                    )
+
+                    ExportFormat.JSON -> PendingExport(
+                        fileName = defaultName("focusbook-backup", "json"),
+                        mimeType = "application/json",
+                        bytes = container.backupRepository.buildBackupJson()
+                            .toByteArray(Charsets.UTF_8)
+                    )
+
+                    ExportFormat.CSV -> PendingExport(
+                        fileName = defaultName("账单流水", "csv"),
+                        mimeType = "text/csv",
+                        bytes = container.backupRepository.buildTransactionsCsv()
+                            .toByteArray(Charsets.UTF_8)
+                    )
+                }
+            }
+            result.onSuccess { export ->
+                _state.update { it.copy(busy = false, pendingExport = export) }
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        message = "导出失败：${error.message ?: "未知错误"}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun writeExport(uri: Uri) {
+        val export = _state.value.pendingExport ?: return
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    app.contentResolver.openOutputStream(uri)?.use { output ->
+                        output.write(export.bytes)
+                    } ?: error("无法写入所选位置")
+                }
+            }
+            _state.update {
+                it.copy(
+                    pendingExport = null,
+                    message = if (result.isSuccess) "已导出 ${export.fileName}" else {
+                        "导出失败：${result.exceptionOrNull()?.message ?: "未知错误"}"
+                    }
+                )
+            }
+        }
+    }
+
+    fun cancelExport() {
+        _state.update { it.copy(pendingExport = null) }
+    }
+
+    fun setRestoreUri(uri: Uri?) {
+        _state.update { it.copy(restoreUri = uri) }
+    }
+
+    fun restoreBackup() {
+        val uri = _state.value.restoreUri ?: return
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, restoreUri = null, message = null) }
+        viewModelScope.launch {
+            val result = runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        readTextLimited(input)
+                    } ?: error("无法读取备份文件")
+                }
+                val importResult = container.backupRepository.importJson(text)
+                container.focusRuleRepository.refresh()
+                container.bookkeepingRepository.ensureSeeded()
+                container.calendarRepository.ensureSeeded()
+                container.calendarRepository.rescheduleAll(app)
+                importResult
+            }
+            result.onSuccess { restored ->
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        message = "恢复完成：规则 ${restored.focusRules} 条、" +
+                            "流水 ${restored.bookTransactions} 笔、" +
+                            "日程 ${restored.calendarEvents} 个、" +
+                            "任务 ${restored.calendarTasks} 个"
+                    )
+                }
+                refresh()
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        message = "恢复失败：${error.message ?: "未知错误"}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun testNotification() {
+        if (!hasNotificationPermission()) {
+            _state.update { it.copy(message = "通知权限未开启，无法发送测试通知") }
+            return
+        }
+        val manager = app.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    DIAGNOSTIC_CHANNEL,
+                    "诊断与测试",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+            )
+        }
+        val intent = Intent(app, com.example.focusreminder.ComposeShellActivity::class.java)
+        val pending = android.app.PendingIntent.getActivity(
+            app,
+            9,
+            intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(app, DIAGNOSTIC_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("FocusBook 测试通知")
+            .setContentText("如果你看到这条通知，通知权限和渠道工作正常。")
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(app).notify(NotificationIds.DAILY_SUMMARY + 10, notification)
+            _state.update { it.copy(message = "测试通知已发送") }
+        }.onFailure { error ->
+            _state.update { it.copy(message = "发送失败：${error.message}") }
+        }
+    }
+
+    fun clearMessage() {
+        _state.update { it.copy(message = null) }
+    }
+
+    fun setDraftCaptureEnabled(enabled: Boolean) {
+        container.notificationDraftRepository.setCaptureEnabled(enabled)
+        _state.update { it.copy(draftCaptureEnabled = enabled) }
+        if (enabled && !isNotificationListenerEnabled()) {
+            _state.update { it.copy(message = "请先在系统设置中开启 FocusBook 的通知监听权限") }
+        }
+    }
+
+    fun createTestDraft() {
+        viewModelScope.launch {
+            val repository = container.notificationDraftRepository
+            val text = "微信支付凭证：向测试商户付款 ¥12.34"
+            val draftId = repository.matchAndCreateDraft(
+                packageName = NotificationDraftRepository.WECHAT_PACKAGE,
+                title = "微信支付",
+                text = text,
+                postedAt = System.currentTimeMillis(),
+                bypassEnabled = true
+            )
+            if (draftId != null) {
+                DraftNotifications.post(app, draftId, text)
+                _state.update { it.copy(message = "测试草稿已生成，请到记账页查看") }
+            } else {
+                _state.update { it.copy(message = "测试草稿未生成，请检查内置规则") }
+            }
+            refresh()
+        }
+    }
+
+    private fun hasNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return ContextCompat.checkSelfPermission(
+            app,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun appVersion(): String = runCatching {
+        app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: ""
+    }.getOrDefault("")
+
+    private fun defaultName(prefix: String, extension: String): String {
+        val stamp = Instant.now()
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))
+        return "$prefix-$stamp.$extension"
+    }
+
+    private fun readTextLimited(input: java.io.InputStream): String {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(32 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > MAX_RESTORE_BYTES) error("备份文件过大")
+            output.write(buffer, 0, read)
+        }
+        return output.toString(Charsets.UTF_8.name())
+    }
+
+    companion object {
+        private const val DIAGNOSTIC_CHANNEL = "diagnostics"
+        private const val MAX_RESTORE_BYTES = 50L * 1024 * 1024
+    }
+}

@@ -23,6 +23,7 @@ class FocusBookApplication : Application() {
             container.focusRuleRepository.refresh()
             container.bookkeepingRepository.ensureSeeded()
             container.calendarRepository.ensureSeeded()
+            container.notificationDraftRepository.ensureSeeded()
         }
         DailySummaryScheduler.schedule(this)
     }

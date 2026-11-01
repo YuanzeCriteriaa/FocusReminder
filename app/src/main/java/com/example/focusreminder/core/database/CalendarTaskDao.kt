@@ -41,4 +41,16 @@ interface CalendarTaskDao {
 
     @Query("DELETE FROM calendar_task WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM calendar_task ORDER BY id")
+    suspend fun loadAllBackup(): List<CalendarTaskEntity>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAllBackup(rows: List<CalendarTaskEntity>)
+
+    @Query("DELETE FROM calendar_task")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM calendar_task")
+    suspend fun count(): Int
 }

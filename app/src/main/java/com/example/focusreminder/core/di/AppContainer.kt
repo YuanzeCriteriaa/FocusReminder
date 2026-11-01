@@ -4,14 +4,17 @@ import android.content.Context
 import androidx.room.Room
 import com.example.focusreminder.bookkeeping.data.BookkeepingRepository
 import com.example.focusreminder.calendar.data.CalendarRepository
+import com.example.focusreminder.core.backup.BackupRepository
 import com.example.focusreminder.core.database.FocusBookDatabase
 import com.example.focusreminder.core.database.MIGRATION_1_2
 import com.example.focusreminder.core.database.MIGRATION_2_3
 import com.example.focusreminder.core.database.MIGRATION_3_4
 import com.example.focusreminder.core.database.MIGRATION_4_5
+import com.example.focusreminder.core.database.MIGRATION_5_6
 import com.example.focusreminder.focus.data.FocusRuleRepository
 import com.example.focusreminder.focus.data.FocusStatsRepository
 import com.example.focusreminder.focus.data.V1Migration
+import com.example.focusreminder.notifications.data.NotificationDraftRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +34,13 @@ class AppContainer(context: Context) {
             appContext,
             FocusBookDatabase::class.java,
             "focusbook.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+        ).addMigrations(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6
+        ).build()
     }
 
     val focusRuleRepository: FocusRuleRepository by lazy {
@@ -64,5 +73,20 @@ class AppContainer(context: Context) {
 
     val v1Migration: V1Migration by lazy {
         V1Migration(appContext, database.focusRuleDao(), focusRuleRepository)
+    }
+
+    val backupRepository: BackupRepository by lazy {
+        BackupRepository(appContext, database)
+    }
+
+    val notificationDraftRepository: NotificationDraftRepository by lazy {
+        NotificationDraftRepository(
+            context = appContext,
+            ruleDao = database.notificationRuleDao(),
+            draftDao = database.paymentDraftDao(),
+            transactionDao = database.bookTransactionDao(),
+            accountDao = database.bookAccountDao(),
+            categoryDao = database.bookCategoryDao()
+        )
     }
 }

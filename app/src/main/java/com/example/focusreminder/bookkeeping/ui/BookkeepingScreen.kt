@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
@@ -69,6 +70,10 @@ import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.database.BookTransactionEntity
 import com.example.focusreminder.bookkeeping.importing.BillImportDialog
 import com.example.focusreminder.bookkeeping.importing.BillImportViewModel
+import com.example.focusreminder.notifications.ui.DraftReviewDialog
+import com.example.focusreminder.notifications.ui.NotificationDraftViewModel
+import com.example.focusreminder.bookkeeping.ocr.OcrImportDialog
+import com.example.focusreminder.bookkeeping.ocr.OcrViewModel
 import java.math.BigDecimal
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -80,7 +85,12 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val showOnboarding by viewModel.showOnboarding.collectAsStateWithLifecycle()
     val importViewModel: BillImportViewModel = viewModel()
+    val draftViewModel: NotificationDraftViewModel = viewModel()
+    val ocrViewModel: OcrViewModel = viewModel()
+    val pendingDrafts by draftViewModel.pending.collectAsStateWithLifecycle()
     var showImportDialog by remember { mutableStateOf(false) }
+    var showDraftDialog by remember { mutableStateOf(false) }
+    var showOcrDialog by remember { mutableStateOf(false) }
     var showTransactionEditor by remember { mutableStateOf(false) }
     var showBudgetEditor by remember { mutableStateOf(false) }
     var showFilterDialog by remember { mutableStateOf(false) }
@@ -112,8 +122,40 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                     IconButton(onClick = { showImportDialog = true }) {
                         Icon(Icons.Outlined.FileDownload, contentDescription = "导入账单")
                     }
+                    IconButton(onClick = { showOcrDialog = true }) {
+                        Icon(Icons.Outlined.Image, contentDescription = "截图识别")
+                    }
                     IconButton(onClick = { showManageDialog = true }) {
                         Icon(Icons.Outlined.Settings, contentDescription = "账户与分类管理")
+                    }
+                }
+            }
+
+            if (pendingDrafts.isNotEmpty()) {
+                item {
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        colors = androidx.compose.material3.CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "${pendingDrafts.size} 笔支付草稿待确认",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    "来自微信 / 支付宝通知，确认后才记账",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            TextButton(onClick = { showDraftDialog = true }) { Text("查看") }
+                        }
                     }
                 }
             }
@@ -418,6 +460,23 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
         BillImportDialog(
             viewModel = importViewModel,
             onDismiss = { showImportDialog = false }
+        )
+    }
+
+    if (showDraftDialog) {
+        DraftReviewDialog(
+            viewModel = draftViewModel,
+            onDismiss = { showDraftDialog = false }
+        )
+    }
+
+    if (showOcrDialog) {
+        OcrImportDialog(
+            viewModel = ocrViewModel,
+            onDismiss = {
+                showOcrDialog = false
+                ocrViewModel.reset()
+            }
         )
     }
 }

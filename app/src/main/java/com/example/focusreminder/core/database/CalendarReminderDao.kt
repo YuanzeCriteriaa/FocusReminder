@@ -30,4 +30,13 @@ interface CalendarReminderDao {
 
     @Query("DELETE FROM calendar_reminder WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM calendar_reminder ORDER BY id")
+    suspend fun loadAllBackup(): List<CalendarReminderEntity>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAllBackup(rows: List<CalendarReminderEntity>)
+
+    @Query("DELETE FROM calendar_reminder")
+    suspend fun deleteAll()
 }

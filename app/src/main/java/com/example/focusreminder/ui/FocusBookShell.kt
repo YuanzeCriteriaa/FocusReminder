@@ -32,6 +32,7 @@ import com.example.focusreminder.bookkeeping.ui.BookkeepingScreen
 import com.example.focusreminder.calendar.ui.CalendarScreen
 import com.example.focusreminder.focus.stats.StatsScreen
 import com.example.focusreminder.focus.ui.FocusScreen
+import com.example.focusreminder.settings.SettingsScreen
 
 private data class ShellTab(
     val route: String,
@@ -97,10 +98,7 @@ fun FocusBookShell(startRoute: String = "focus") {
                 StatsScreen()
             }
             composable("settings") {
-                PlaceholderScreen(
-                    title = "设置",
-                    body = "阶段 5 完善：权限、通知、备份、诊断与关于。"
-                )
+                SettingsScreen()
             }
         }
     }

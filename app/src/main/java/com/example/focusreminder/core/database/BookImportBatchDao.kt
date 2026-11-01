@@ -23,4 +23,13 @@ interface BookImportBatchDao {
 
     @Query("UPDATE book_import_batch SET undone = 1 WHERE id = :id")
     suspend fun markUndone(id: Long)
+
+    @Query("SELECT * FROM book_import_batch ORDER BY id")
+    suspend fun loadAllBackup(): List<BookImportBatchEntity>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAllBackup(rows: List<BookImportBatchEntity>)
+
+    @Query("DELETE FROM book_import_batch")
+    suspend fun deleteAll()
 }

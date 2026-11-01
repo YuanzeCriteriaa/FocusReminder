@@ -16,4 +16,13 @@ interface CalendarCategoryDao {
 
     @Insert
     suspend fun insert(category: CalendarCategoryEntity): Long
+
+    @Query("SELECT * FROM calendar_category ORDER BY id")
+    suspend fun loadAllBackup(): List<CalendarCategoryEntity>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertAllBackup(rows: List<CalendarCategoryEntity>)
+
+    @Query("DELETE FROM calendar_category")
+    suspend fun deleteAll()
 }

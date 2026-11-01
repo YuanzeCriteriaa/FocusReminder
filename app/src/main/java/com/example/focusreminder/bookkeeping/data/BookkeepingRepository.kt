@@ -15,8 +15,14 @@ import com.example.focusreminder.core.database.BookImportBatchEntity
 import com.example.focusreminder.core.database.BookTransactionDao
 import com.example.focusreminder.core.database.BookTransactionEntity
 import android.util.Log
+import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+
+data class OcrSaveResult(
+    val inserted: Boolean,
+    val duplicate: Boolean
+)
 
 class BookkeepingRepository(
     private val accountDao: BookAccountDao,
@@ -375,6 +381,99 @@ class BookkeepingRepository(
         importBatchDao.markUndone(batchId)
         return true
     }
+
+    suspend fun addOcrTransaction(
+        typeHint: String,
+        amountCents: Long,
+        occurredAt: Long,
+        merchant: String,
+        categoryName: String?,
+        accountType: String,
+        toAccountType: String?,
+        serial: String?,
+        rawText: String
+    ): OcrSaveResult {
+        if (amountCents <= 0L) return OcrSaveResult(false, false)
+        val type = when (typeHint) {
+            "REFUND" -> "INCOME"
+            "TRANSFER" -> "TRANSFER"
+            "INCOME" -> "INCOME"
+            else -> "EXPENSE"
+        }
+        val dedupKey = if (!serial.isNullOrBlank()) {
+            "OCR:$serial"
+        } else {
+            "OCR:" + sha256("$occurredAt|$amountCents|$merchant")
+        }
+        if (transactionDao.findExistingDedupKeys(listOf(dedupKey)).isNotEmpty()) {
+            return OcrSaveResult(false, true)
+        }
+
+        val accounts = accountDao.loadAll().filter { !it.archived }
+        val account = accounts.firstOrNull { it.type == accountType } ?: accounts.firstOrNull()
+        val toAccount = toAccountType?.let { target ->
+            accounts.firstOrNull { it.type == target }
+        }
+        val kind = if (type == "INCOME") "INCOME" else "EXPENSE"
+        val categories = categoryDao.loadAll().filter { !it.archived }
+        val category = if (type == "TRANSFER") {
+            null
+        } else {
+            val wanted = if (typeHint == "REFUND") "退款" else categoryName
+            wanted?.let { name ->
+                categories.firstOrNull { it.kind == kind && it.name == name }
+            }
+        }
+
+        val now = System.currentTimeMillis()
+        val expenseCents = if (type == "EXPENSE") amountCents else 0L
+        val incomeCents = if (type == "INCOME") amountCents else 0L
+        val batchId = importBatchDao.insert(
+            BookImportBatchEntity(
+                fileName = "截图识别",
+                source = "OCR",
+                fileType = "OCR",
+                importedAt = now,
+                totalRows = 1,
+                insertedCount = 1,
+                duplicateCount = 0,
+                skippedCount = 0,
+                invalidCount = 0,
+                expenseCents = expenseCents,
+                incomeCents = incomeCents
+            )
+        )
+        val entity = BookTransactionEntity(
+            type = type,
+            amountCents = amountCents,
+            occurredAt = occurredAt,
+            accountId = account?.id,
+            toAccountId = toAccount?.id,
+            categoryId = category?.id,
+            merchant = merchant.trim().ifBlank { "校园卡消费" },
+            description = if (typeHint == "REFUND") "截图退款" else null,
+            note = "来自截图 OCR",
+            source = "OCR",
+            dedupKey = dedupKey,
+            importBatchId = batchId,
+            matchStatus = if (typeHint == "REFUND") "PENDING" else "NONE",
+            rawJson = null,
+            createdAt = now,
+            updatedAt = now,
+            syncId = UUID.randomUUID().toString()
+        )
+        val insertedId = transactionDao.insertAllIgnore(listOf(entity)).firstOrNull() ?: -1L
+        if (insertedId <= 0L) {
+            importBatchDao.markUndone(batchId)
+            return OcrSaveResult(false, true)
+        }
+        return OcrSaveResult(true, false)
+    }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 
     private suspend fun existingDedupKeys(keys: List<String>): Set<String> {
         if (keys.isEmpty()) return emptySet()

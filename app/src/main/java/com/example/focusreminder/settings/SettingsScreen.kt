@@ -1,0 +1,420 @@
+package com.example.focusreminder.settings
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.focusreminder.MonitorAccessibilityService
+import com.example.focusreminder.notifications.ui.NotificationRuleViewModel
+import com.example.focusreminder.notifications.ui.NotificationRulesDialog
+
+@Composable
+fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var showRestoreConfirm by remember { mutableStateOf(false) }
+    var showRulesDialog by remember { mutableStateOf(false) }
+    val ruleViewModel: NotificationRuleViewModel = viewModel()
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.clearMessage()
+        }
+    }
+
+    val zipLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri -> if (uri != null) viewModel.writeExport(uri) else viewModel.cancelExport() }
+    val jsonLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) viewModel.writeExport(uri) else viewModel.cancelExport() }
+    val csvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri -> if (uri != null) viewModel.writeExport(uri) else viewModel.cancelExport() }
+    val restoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.setRestoreUri(uri)
+            showRestoreConfirm = true
+        }
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { viewModel.refresh() }
+
+    LaunchedEffect(state.pendingExport) {
+        val export = state.pendingExport ?: return@LaunchedEffect
+        when (export.mimeType) {
+            "application/zip" -> zipLauncher.launch(export.fileName)
+            "application/json" -> jsonLauncher.launch(export.fileName)
+            "text/csv" -> csvLauncher.launch(export.fileName)
+        }
+    }
+
+    if (showRestoreConfirm && state.restoreUri != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showRestoreConfirm = false
+                viewModel.setRestoreUri(null)
+            },
+            title = { Text("恢复备份？") },
+            text = {
+                Text(
+                    "将用备份文件替换当前全部专注规则、统计、记账流水、预算、导入批次、" +
+                        "日历日程、任务和提醒。此操作不可撤销。"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRestoreConfirm = false
+                    viewModel.restoreBackup()
+                }) { Text("恢复") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showRestoreConfirm = false
+                    viewModel.setRestoreUri(null)
+                }) { Text("取消") }
+            }
+        )
+    }
+
+    if (showRulesDialog) {
+        NotificationRulesDialog(
+            viewModel = ruleViewModel,
+            onDismiss = { showRulesDialog = false }
+        )
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column {
+                Text("设置", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "权限、备份、诊断与隐私",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (state.busy) {
+            item {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+
+        item {
+            SettingsCard("权限与监控") {
+                StatusRow(
+                    title = "无障碍服务",
+                    description = "用于检测目标应用前台停留并提醒",
+                    enabled = state.accessibilityEnabled,
+                    onOpen = {
+                        runCatching { context.startActivity(MonitorAccessibilityService.settingsIntent()) }
+                    }
+                )
+                HorizontalDivider()
+                StatusRow(
+                    title = "电池优化",
+                    description = "加入白名单可减少后台检测被冻结",
+                    enabled = state.batteryOptimizationIgnored,
+                    onOpen = { openBatterySettings(context) }
+                )
+                HorizontalDivider()
+                StatusRow(
+                    title = "通知权限",
+                    description = "专注提醒、每日汇总、日历提醒和草稿通知",
+                    enabled = state.notificationPermission,
+                    onOpen = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            openNotificationSettings(context)
+                        }
+                    }
+                )
+                HorizontalDivider()
+                StatusRow(
+                    title = "精确闹钟",
+                    description = "日历提醒准点触发；关闭时会自动降级",
+                    enabled = state.exactAlarmAllowed,
+                    onOpen = { openExactAlarmSettings(context) }
+                )
+                HorizontalDivider()
+                StatusRow(
+                    title = "通知监听",
+                    description = "从微信/支付宝支付通知生成记账草稿",
+                    enabled = state.notificationListenerEnabled,
+                    onOpen = { openNotificationListenerSettings(context) }
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("自动生成记账草稿", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            if (state.pendingDraftCount > 0) {
+                                "待确认 ${state.pendingDraftCount} 笔；确认后才写入流水"
+                            } else {
+                                "识别到金额才创建草稿，确认后才记账"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = state.draftCaptureEnabled,
+                        onCheckedChange = viewModel::setDraftCaptureEnabled
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showRulesDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("管理通知解析规则") }
+            }
+        }
+
+        item {
+            SettingsCard("数据与备份") {
+                Text(
+                    "备份包含专注规则与统计、记账账户/分类/流水/预算/导入批次、" +
+                        "日历日程/任务/提醒。文件只写入你选择的位置。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = { viewModel.prepareExport(ExportFormat.ZIP) },
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("一键导出（JSON + CSV）") }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(
+                        onClick = { viewModel.prepareExport(ExportFormat.JSON) },
+                        enabled = !state.busy,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("仅 JSON") }
+                    TextButton(
+                        onClick = { viewModel.prepareExport(ExportFormat.CSV) },
+                        enabled = !state.busy,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("仅流水 CSV") }
+                }
+                HorizontalDivider()
+                OutlinedButton(
+                    onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("从 JSON 恢复（覆盖当前数据）") }
+                Text(
+                    "CSV 使用 UTF-8 BOM，可直接用 Excel 打开；金额单位为元。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        item {
+            SettingsCard("诊断") {
+                Text(
+                    "专注规则 ${state.focusRuleCount} 条 · 流水 ${state.transactionCount} 笔 · " +
+                        "日程 ${state.eventCount} 个 · 任务 ${state.taskCount} 个",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "版本 ${state.appVersion}",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = viewModel::testNotification,
+                        enabled = !state.busy
+                    ) { Text("发送测试通知") }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = viewModel::createTestDraft,
+                        enabled = !state.busy,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("生成测试草稿") }
+                    Text(
+                        if (state.pendingDraftCount > 0) "待确认 ${state.pendingDraftCount} 笔" else "暂无草稿",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        item {
+            SettingsCard("隐私与关于") {
+                Text(
+                    "FocusBook 不申请 INTERNET 权限，不联网、不上传数据、不需要账号。" +
+                        "所有规则、流水和日程只保存在本机。卸载应用会删除本地数据，请先导出备份。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "FocusBook 2.0.0 · 本地优先",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(
+    title: String,
+    description: String,
+    enabled: Boolean,
+    onOpen: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                description,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            if (enabled) "已开启" else "去开启",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (enabled) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary
+        )
+    }
+}
+
+private fun openBatterySettings(context: android.content.Context) {
+    val request = Intent(
+        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+        Uri.parse("package:${context.packageName}")
+    )
+    runCatching { context.startActivity(request) }.onFailure {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+}
+
+private fun openExactAlarmSettings(context: android.content.Context) {
+    val intent = Intent(
+        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+        Uri.parse("package:${context.packageName}")
+    )
+    runCatching { context.startActivity(intent) }
+}
+
+private fun openNotificationSettings(context: android.content.Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+    runCatching { context.startActivity(intent) }
+}
+
+private fun openNotificationListenerSettings(context: android.content.Context) {
+    runCatching {
+        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+}
