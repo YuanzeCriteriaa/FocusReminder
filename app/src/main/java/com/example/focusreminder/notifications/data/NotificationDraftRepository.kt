@@ -16,6 +16,11 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
+data class BulkConfirmResult(
+    val confirmed: Int,
+    val skippedEdited: Int
+)
+
 class NotificationDraftRepository(
     context: Context,
     private val ruleDao: NotificationRuleDao,
@@ -217,7 +222,7 @@ class NotificationDraftRepository(
                     categoryId = category?.id,
                     merchant = draft.merchant,
                     description = if (draft.typeHint == "REFUND") "通知退款" else null,
-                    note = "来自通知草稿",
+                    note = draft.note?.takeIf { it.isNotBlank() } ?: "来自通知草稿",
                     source = "NOTIFY",
                     dedupKey = "NOTIFY:${draft.dedupKey}",
                     matchStatus = "NONE",
@@ -231,16 +236,55 @@ class NotificationDraftRepository(
         return if (similar != null) "已确认：发现相同流水，未重复记账" else "已记账"
     }
 
+    suspend fun updateDraft(
+        id: Long,
+        typeHint: String,
+        amountCents: Long,
+        merchant: String,
+        occurredAt: Long,
+        accountType: String?,
+        categoryName: String?,
+        note: String?
+    ): Boolean {
+        val draft = draftDao.findById(id) ?: return false
+        if (draft.status != "PENDING") return false
+        val changed = draft.typeHint != typeHint ||
+            draft.amountCents != amountCents ||
+            draft.merchant != merchant ||
+            draft.occurredAt != occurredAt ||
+            draft.accountType != accountType ||
+            draft.categoryName != categoryName ||
+            draft.note != note
+        if (!changed) return true
+
+        return draftDao.updateEditableFields(
+            id = id,
+            typeHint = typeHint,
+            amountCents = amountCents,
+            merchant = merchant,
+            occurredAt = occurredAt,
+            accountType = accountType,
+            categoryName = categoryName,
+            note = note,
+            updatedAt = System.currentTimeMillis()
+        ) > 0
+    }
+
     suspend fun ignoreDraft(id: Long) {
         draftDao.setStatus(id, "IGNORED", System.currentTimeMillis())
     }
 
-    suspend fun confirmAll(): Int {
-        var count = 0
+    suspend fun confirmAll(): BulkConfirmResult {
+        var confirmed = 0
+        var skippedEdited = 0
         draftDao.loadPending().forEach { draft ->
-            if (confirmDraft(draft.id) != null) count++
+            if (draft.edited) {
+                skippedEdited++
+            } else if (confirmDraft(draft.id) != null) {
+                confirmed++
+            }
         }
-        return count
+        return BulkConfirmResult(confirmed, skippedEdited)
     }
 
     suspend fun ignoreAll(): Int {

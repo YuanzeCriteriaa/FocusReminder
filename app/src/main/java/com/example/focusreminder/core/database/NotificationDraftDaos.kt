@@ -65,6 +65,33 @@ interface PaymentDraftDao {
     @Query("UPDATE payment_draft SET status = :status, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setStatus(id: Long, status: String, updatedAt: Long)
 
+    @Query(
+        """
+        UPDATE payment_draft
+        SET typeHint = :typeHint,
+            amountCents = :amountCents,
+            merchant = :merchant,
+            occurredAt = :occurredAt,
+            accountType = :accountType,
+            categoryName = :categoryName,
+            note = :note,
+            edited = 1,
+            updatedAt = :updatedAt
+        WHERE id = :id AND status = 'PENDING'
+        """
+    )
+    suspend fun updateEditableFields(
+        id: Long,
+        typeHint: String,
+        amountCents: Long,
+        merchant: String,
+        occurredAt: Long,
+        accountType: String?,
+        categoryName: String?,
+        note: String?,
+        updatedAt: Long
+    ): Int
+
     @Query("DELETE FROM payment_draft WHERE createdAt < :cutoff")
     suspend fun deleteOlderThan(cutoff: Long)
 

@@ -23,6 +23,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,8 +48,10 @@ fun DraftReviewDialog(
     onDismiss: () -> Unit
 ) {
     val drafts by viewModel.pending.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var editingDraft by remember { mutableStateOf<PaymentDraftEntity?>(null) }
 
     LaunchedEffect(message) {
         message?.let {
@@ -123,13 +128,15 @@ fun DraftReviewDialog(
                             DraftRow(
                                 draft = draft,
                                 onConfirm = { viewModel.confirm(draft.id) },
+                                onEdit = { editingDraft = draft },
                                 onIgnore = { viewModel.ignore(draft.id) }
                             )
                         }
                     }
 
                     Text(
-                        "确认时按通知金额、商户和时间记账；与已有流水相同会自动去重。原始通知文本 24 小时后清理。",
+                        "确认时按通知金额、商户和时间记账；与已有流水相同会自动去重。" +
+                            "编辑过的草稿会标记为「已修改」，全部确认时会跳过。原始通知文本 24 小时后清理。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -138,12 +145,22 @@ fun DraftReviewDialog(
             }
         }
     }
+
+    editingDraft?.let { draft ->
+        DraftEditorDialog(
+            draft = draft,
+            categories = categories,
+            viewModel = viewModel,
+            onDismiss = { editingDraft = null }
+        )
+    }
 }
 
 @Composable
 private fun DraftRow(
     draft: PaymentDraftEntity,
     onConfirm: () -> Unit,
+    onEdit: () -> Unit,
     onIgnore: () -> Unit
 ) {
     val isIncome = draft.typeHint == "INCOME" || draft.typeHint == "REFUND"
@@ -167,9 +184,14 @@ private fun DraftRow(
                             append(draft.categoryName ?: "未分类")
                             append(" · ")
                             append(accountLabel(draft.accountType))
+                            if (draft.edited) append(" · 已修改")
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (draft.edited) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
                 Text(
@@ -191,6 +213,7 @@ private fun DraftRow(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = onIgnore) { Text("忽略") }
+                TextButton(onClick = onEdit) { Text("编辑") }
                 Button(onClick = onConfirm) { Text("确认记账") }
             }
         }

@@ -51,8 +51,10 @@ data class PaymentDraftEntity(
     val occurredAt: Long,
     val accountType: String? = null,
     val categoryName: String? = null,
+    val note: String? = null,
     val dedupKey: String,
     val status: String = "PENDING",
+    val edited: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long
 )

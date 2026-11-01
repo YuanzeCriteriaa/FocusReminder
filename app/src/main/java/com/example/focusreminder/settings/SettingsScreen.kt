@@ -327,7 +327,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "FocusBook 2.0.0 · 本地优先",
+                    "FocusBook ${state.appVersion} · 本地优先",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
