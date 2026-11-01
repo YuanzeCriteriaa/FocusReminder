@@ -56,6 +56,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var showRulesDialog by remember { mutableStateOf(false) }
+    var showOverlaySettings by remember { mutableStateOf(false) }
     val ruleViewModel: NotificationRuleViewModel = viewModel()
 
     DisposableEffect(lifecycleOwner) {
@@ -135,6 +136,12 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         NotificationRulesDialog(
             viewModel = ruleViewModel,
             onDismiss = { showRulesDialog = false }
+        )
+    }
+
+    if (showOverlaySettings) {
+        FocusOverlaySettingsDialog(
+            onDismiss = { showOverlaySettings = false }
         )
     }
 
@@ -231,6 +238,21 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     onClick = { showRulesDialog = true },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("管理通知解析规则") }
+            }
+        }
+
+        item {
+            SettingsCard("强拦截") {
+                Text(
+                    "达到阈值先通知，宽限结束后仍停留在目标应用则显示全屏遮罩；" +
+                        "遮罩不能滑动关闭，倒计时后自动回桌面。现有规则默认启用，可在规则编辑中改回仅通知。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = { showOverlaySettings = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("遮罩外观与触发参数") }
             }
         }
 

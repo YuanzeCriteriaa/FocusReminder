@@ -82,6 +82,13 @@ fun RuleEditorDialog(
     var graceM by remember { mutableStateOf(((initialGrace % 3_600_000L) / 60_000L).toString()) }
     var graceS by remember { mutableStateOf(((initialGrace % 60_000L) / 1_000L).toString()) }
 
+    var strongMode by remember { mutableStateOf(initial?.strongMode ?: true) }
+    var overlayTitle by remember { mutableStateOf(initial?.overlayTitle.orEmpty()) }
+    var overlayMessage by remember { mutableStateOf(initial?.overlayMessage.orEmpty()) }
+    var overlayLeaveText by remember { mutableStateOf(initial?.overlayLeaveText.orEmpty()) }
+    var overlayDelayText by remember { mutableStateOf(initial?.overlayDelayText.orEmpty()) }
+    var overlayRestText by remember { mutableStateOf(initial?.overlayRestText.orEmpty()) }
+
     var error by remember { mutableStateOf<String?>(null) }
     var showAppPicker by remember { mutableStateOf(false) }
 
@@ -215,6 +222,71 @@ fun RuleEditorDialog(
                         onS = { graceS = it }
                     )
 
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("强拦截", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "达到阈值先通知，宽限后仍在应用则全屏遮罩；关闭后只发通知。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = strongMode,
+                            onCheckedChange = { strongMode = it }
+                        )
+                    }
+                    if (strongMode) {
+                        Text(
+                            "遮罩配色、倒计时和按钮显隐在「设置 → 强拦截」中统一调整；下面留空则使用全局默认。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = overlayTitle,
+                            onValueChange = { overlayTitle = it },
+                            label = { Text("遮罩标题（可空）") },
+                            placeholder = { Text("休息一下") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = overlayMessage,
+                            onValueChange = { overlayMessage = it },
+                            label = { Text("遮罩正文（可空）") },
+                            placeholder = { Text("支持 {app} / {elapsed} 占位符") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = overlayLeaveText,
+                            onValueChange = { overlayLeaveText = it },
+                            label = { Text("离开按钮文字（可空）") },
+                            placeholder = { Text("立即离开") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = overlayDelayText,
+                            onValueChange = { overlayDelayText = it },
+                            label = { Text("延后按钮文字（可空）") },
+                            placeholder = { Text("再坚持 5 分钟") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = overlayRestText,
+                            onValueChange = { overlayRestText = it },
+                            label = { Text("休息按钮文字（可空）") },
+                            placeholder = { Text("我去休息") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
                     error?.let {
                         Text(
                             it,
@@ -259,6 +331,16 @@ fun RuleEditorDialog(
                                             shortLeaveGraceMillis = graceMillis,
                                             notificationId = initial?.notificationId ?: 0,
                                             enabled = initial?.enabled ?: true,
+                                            interventionMode = if (strongMode) {
+                                                Rule.MODE_STRONG
+                                            } else {
+                                                Rule.MODE_NOTIFY
+                                            },
+                                            overlayTitle = overlayTitle.trim().ifBlank { null },
+                                            overlayMessage = overlayMessage.trim().ifBlank { null },
+                                            overlayLeaveText = overlayLeaveText.trim().ifBlank { null },
+                                            overlayDelayText = overlayDelayText.trim().ifBlank { null },
+                                            overlayRestText = overlayRestText.trim().ifBlank { null },
                                             createdAt = initial?.createdAt ?: 0L,
                                             updatedAt = initial?.updatedAt ?: 0L,
                                             syncId = initial?.syncId.orEmpty()

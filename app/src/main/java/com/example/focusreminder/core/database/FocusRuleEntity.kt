@@ -25,6 +25,12 @@ data class FocusRuleEntity(
     val shortLeaveGraceMillis: Long,
     val enabled: Boolean = true,
     val notificationId: Int,
+    val interventionMode: String? = null,
+    val overlayTitle: String? = null,
+    val overlayMessage: String? = null,
+    val overlayLeaveText: String? = null,
+    val overlayDelayText: String? = null,
+    val overlayRestText: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
     val syncId: String

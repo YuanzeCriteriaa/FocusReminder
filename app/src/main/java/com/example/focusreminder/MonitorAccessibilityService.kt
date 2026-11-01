@@ -10,6 +10,8 @@ import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.focus.overlay.FocusOverlayConfigStore
+import com.example.focusreminder.focus.overlay.FocusOverlayController
 import com.example.focusreminder.focus.service.HealthCheckScheduler
 import kotlinx.coroutines.launch
 
@@ -25,20 +27,23 @@ class MonitorAccessibilityService : AccessibilityService() {
     private lateinit var state: MonitorState
     private lateinit var session: SessionStore
     private var lastEventPkg: String? = null
+    private var lastAppPkg: String? = null
 
     private val repository
         get() = (application as FocusBookApplication).container.focusRuleRepository
 
     private val tickRunnable = object : Runnable {
         override fun run() {
-            doTick(lastEventPkg)
+            // 定时轮询使用最后一次非系统 UI 的应用事件包名。
+            // 通知/系统 UI 会把 lastEventPkg 留在 SystemUI，但不应影响目标应用判断。
+            doTick(lastAppPkg)
             handler.postDelayed(this, POLL_INTERVAL_MS)
         }
     }
 
     private val fallbackRunnable = object : Runnable {
         override fun run() {
-            doTick(lastEventPkg)
+            doTick(lastAppPkg)
             handler.postDelayed(this, FALLBACK_INTERVAL_MS)
         }
     }
@@ -60,16 +65,28 @@ class MonitorAccessibilityService : AccessibilityService() {
         helper = DetectionHelper(
             this,
             { repository.currentEnabledRules() },
-            session
-        ) { ruleId, packageName, startAt, endAt ->
-            (application as FocusBookApplication).container.appScope.launch {
-                (application as FocusBookApplication).container.focusStatsRepository.recordSegment(
-                    ruleId = ruleId,
-                    packageName = packageName,
-                    startAt = startAt,
-                    endAt = endAt
-                )
-            }
+            session,
+            { ruleId, packageName, startAt, endAt ->
+                (application as FocusBookApplication).container.appScope.launch {
+                    (application as FocusBookApplication).container.focusStatsRepository.recordSegment(
+                        ruleId = ruleId,
+                        packageName = packageName,
+                        startAt = startAt,
+                        endAt = endAt
+                    )
+                }
+            },
+            overlayConfigProvider = { FocusOverlayConfigStore(this).load() }
+        ).also { detection ->
+            detection.overlayController = FocusOverlayController(
+                context = this,
+                configProvider = { FocusOverlayConfigStore(this).load() },
+                onLeave = { detection.onOverlayLeave() },
+                onDelay = { detection.onOverlayDelay() },
+                onRest = { detection.onOverlayRest(it) },
+                onEmergency = { detection.onOverlayEmergency() },
+                onCountdownFinished = { detection.onOverlayAutoHome() }
+            )
         }
         (application as FocusBookApplication).container.appScope.launch {
             repository.refresh()
@@ -93,6 +110,11 @@ class MonitorAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
         lastEventPkg = pkg
+        // 遮罩事件可能来自本应用，不能把它当成离开目标应用。
+        if (pkg == packageName && helper?.isOverlayShowing() == true) return
+        if (pkg != packageName && !DetectionHelper.isTransientPackage(pkg)) {
+            lastAppPkg = pkg
+        }
         doTick(pkg)
     }
 
@@ -100,12 +122,14 @@ class MonitorAccessibilityService : AccessibilityService() {
         touchHeartbeat(this)
 
         if (!state.enabled) {
+            helper?.shutdownEnforcement()
             helper?.clearActive()
             return
         }
 
         val now = System.currentTimeMillis()
         if (state.pausedUntil > now) {
+            helper?.shutdownEnforcement()
             helper?.pauseAll(now)
             return
         }
@@ -122,6 +146,7 @@ class MonitorAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(fallbackRunnable)
+        helper?.shutdownEnforcement()
         helper = null
         instance = null
         isConnectedFlag(this, false)
@@ -131,6 +156,7 @@ class MonitorAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(fallbackRunnable)
+        helper?.shutdownEnforcement()
         instance = null
         isConnectedFlag(this, false)
         super.onDestroy()
@@ -153,6 +179,14 @@ class MonitorAccessibilityService : AccessibilityService() {
         fun goHome(): Boolean {
             val svc = instance ?: return false
             return svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        }
+
+        /** 设置页预览全屏遮罩；无障碍服务未连接时返回 false。 */
+        fun showPreviewOverlay(): Boolean {
+            val svc = instance ?: return false
+            val detection = svc.helper ?: return false
+            detection.showPreviewOverlay()
+            return true
         }
 
         /** 记录检测心跳时间戳（供 UI 和健康检查判断后台是否被冻结）。 */

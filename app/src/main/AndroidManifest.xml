@@ -13,6 +13,7 @@
         tools:ignore="ProtectedPermissions" />
     <!-- 允许请求将本应用加入“电池不优化”白名单，以保证后台检测不被系统冻结 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- 只查询有启动入口的应用，替代 QUERY_ALL_PACKAGES，保证最近应用列表能解析应用名 -->
     <queries>

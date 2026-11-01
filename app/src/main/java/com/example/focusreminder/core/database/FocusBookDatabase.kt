@@ -28,7 +28,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         NotificationRuleEntity::class,
         PaymentDraftEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -448,5 +448,16 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE payment_draft ADD COLUMN note TEXT")
         db.execSQL("ALTER TABLE payment_draft ADD COLUMN edited INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE focus_rule ADD COLUMN interventionMode TEXT")
+        db.execSQL("ALTER TABLE focus_rule ADD COLUMN overlayTitle TEXT")
+        db.execSQL("ALTER TABLE focus_rule ADD COLUMN overlayMessage TEXT")
+        db.execSQL("ALTER TABLE focus_rule ADD COLUMN overlayLeaveText TEXT")
+        db.execSQL("ALTER TABLE focus_rule ADD COLUMN overlayDelayText TEXT")
+        db.execSQL("ALTER TABLE focus_rule ADD COLUMN overlayRestText TEXT")
     }
 }

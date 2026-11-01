@@ -26,10 +26,19 @@ data class Rule(
     val shortLeaveGraceMillis: Long = DEFAULT_SHORT_LEAVE_GRACE_MS,
     val notificationId: Int = 0,
     val enabled: Boolean = true,
+    val interventionMode: String? = null,
+    val overlayTitle: String? = null,
+    val overlayMessage: String? = null,
+    val overlayLeaveText: String? = null,
+    val overlayDelayText: String? = null,
+    val overlayRestText: String? = null,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
     val syncId: String = ""
 ) {
+    val strongMode: Boolean
+        get() = interventionMode != MODE_NOTIFY
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("packageName", packageName)
@@ -42,6 +51,12 @@ data class Rule(
         put("shortLeaveGraceMillis", shortLeaveGraceMillis)
         put("notificationId", notificationId)
         put("enabled", enabled)
+        put("interventionMode", interventionMode ?: JSONObject.NULL)
+        put("overlayTitle", overlayTitle ?: JSONObject.NULL)
+        put("overlayMessage", overlayMessage ?: JSONObject.NULL)
+        put("overlayLeaveText", overlayLeaveText ?: JSONObject.NULL)
+        put("overlayDelayText", overlayDelayText ?: JSONObject.NULL)
+        put("overlayRestText", overlayRestText ?: JSONObject.NULL)
         put("createdAt", createdAt)
         put("updatedAt", updatedAt)
         put("syncId", syncId)
@@ -52,6 +67,9 @@ data class Rule(
         const val DEFAULT_SHORT_LEAVE_GRACE_MS = 10 * 60 * 1000L
         const val SHORT_LEAVE_GRACE_MIN = 0L
         const val SHORT_LEAVE_GRACE_MAX_MIN = 60L
+
+        const val MODE_STRONG = "STRONG"
+        const val MODE_NOTIFY = "NOTIFY"
 
         fun fromJson(o: JSONObject): Rule = Rule(
             id = o.getLong("id"),
@@ -70,9 +88,18 @@ data class Rule(
             ),
             notificationId = o.optInt("notificationId", 0),
             enabled = o.optBoolean("enabled", true),
+            interventionMode = o.optNullableString("interventionMode"),
+            overlayTitle = o.optNullableString("overlayTitle"),
+            overlayMessage = o.optNullableString("overlayMessage"),
+            overlayLeaveText = o.optNullableString("overlayLeaveText"),
+            overlayDelayText = o.optNullableString("overlayDelayText"),
+            overlayRestText = o.optNullableString("overlayRestText"),
             createdAt = o.optLong("createdAt", 0L),
             updatedAt = o.optLong("updatedAt", 0L),
             syncId = o.optString("syncId", "")
         )
+
+        private fun JSONObject.optNullableString(key: String): String? =
+            if (has(key) && !isNull(key)) optString(key) else null
     }
 }

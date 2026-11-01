@@ -12,6 +12,7 @@ import com.example.focusreminder.core.database.MIGRATION_3_4
 import com.example.focusreminder.core.database.MIGRATION_4_5
 import com.example.focusreminder.core.database.MIGRATION_5_6
 import com.example.focusreminder.core.database.MIGRATION_6_7
+import com.example.focusreminder.core.database.MIGRATION_7_8
 import com.example.focusreminder.focus.data.FocusRuleRepository
 import com.example.focusreminder.focus.data.FocusStatsRepository
 import com.example.focusreminder.focus.data.V1Migration
@@ -41,7 +42,8 @@ class AppContainer(context: Context) {
             MIGRATION_3_4,
             MIGRATION_4_5,
             MIGRATION_5_6,
-            MIGRATION_6_7
+            MIGRATION_6_7,
+            MIGRATION_7_8
         ).build()
     }
 
