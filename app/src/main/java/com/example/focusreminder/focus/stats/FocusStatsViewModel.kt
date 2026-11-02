@@ -44,8 +44,8 @@ data class FocusStatsUiState(
     val loading: Boolean = true,
     val range: StatsRange = StatsRange.WEEK,
     val data: FocusStatsData = FocusStatsData(),
-    val previousTotalMillis: Long = 0L,
-    val previousRangeLabel: String = "",
+    val yesterdayTotalMillis: Long = 0L,
+    val dayCount: Int = 0,
     val error: String? = null
 )
 
@@ -84,15 +84,17 @@ class FocusStatsViewModel(application: Application) : AndroidViewModel(applicati
                 val range = _state.value.range
                 val start = range.startDate(today)
                 val data = statsRepository.loadStats(start, today, rules)
-                val previousStart = range.previousStartDate(today)
-                val previousEnd = range.previousEndDate(today)
-                val previous = statsRepository.loadStats(previousStart, previousEnd, rules)
+                val yesterday = today.minusDays(1)
+                val yesterdayData = statsRepository.loadStats(yesterday, yesterday, rules)
+                val dayCount = (java.time.temporal.ChronoUnit.DAYS.between(start, today) + 1)
+                    .toInt()
+                    .coerceAtLeast(1)
                 _state.update {
                     it.copy(
                         loading = false,
                         data = data,
-                        previousTotalMillis = previous.totalMillis,
-                        previousRangeLabel = formatDay(previousStart) + "–" + formatDay(previousEnd)
+                        yesterdayTotalMillis = yesterdayData.totalMillis,
+                        dayCount = dayCount
                     )
                 }
             } catch (e: Exception) {
@@ -119,6 +121,9 @@ class FocusStatsViewModel(application: Application) : AndroidViewModel(applicati
 
     fun formatDay(date: LocalDate): String =
         date.format(DateTimeFormatter.ofPattern("M/d", Locale.getDefault()))
+
+    fun formatDate(date: LocalDate): String =
+        date.format(DateTimeFormatter.ofPattern("M 月 d 日 E", Locale.getDefault()))
 
     fun formatDateTime(epochMillis: Long): String {
         val dateTime = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())

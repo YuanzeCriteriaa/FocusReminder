@@ -346,6 +346,12 @@ class DetectionHelper(
         activeRule = rule
         activeElapsed = elapsed
         activeCanDelay = canDelay(state, now)
+        // 遮罩覆盖期间用户并没有在使用目标应用，停止累计，避免总时长虚高。
+        val sessionStart = session.getStart(rule.id)
+        if (sessionStart != 0L) {
+            session.pause(rule.id, now)
+            recordSegment(rule, sessionStart, now)
+        }
         notificationManager.cancel(rule.notificationId)
         controller.show(rule, elapsed, activeCanDelay)
         Log.d(TAG, "显示强拦截遮罩：${rule.appLabel}，已停留 ${elapsed / 1000} 秒")

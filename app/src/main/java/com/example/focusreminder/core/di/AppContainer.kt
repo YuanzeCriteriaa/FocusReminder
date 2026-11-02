@@ -16,6 +16,7 @@ import com.example.focusreminder.core.database.MIGRATION_7_8
 import com.example.focusreminder.focus.data.FocusRuleRepository
 import com.example.focusreminder.focus.data.FocusStatsRepository
 import com.example.focusreminder.focus.data.V1Migration
+import com.example.focusreminder.focus.preset.FocusPresetManager
 import com.example.focusreminder.notifications.data.NotificationDraftRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,10 @@ class AppContainer(context: Context) {
 
     val focusRuleRepository: FocusRuleRepository by lazy {
         FocusRuleRepository(database.focusRuleDao())
+    }
+
+    val focusPresetManager: FocusPresetManager by lazy {
+        FocusPresetManager(appContext, focusRuleRepository)
     }
 
     val focusStatsRepository: FocusStatsRepository by lazy {

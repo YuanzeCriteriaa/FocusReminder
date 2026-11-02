@@ -38,7 +38,15 @@ data class SessionRow(
     val label: String,
     val startAt: Long,
     val endAt: Long,
-    val durationMillis: Long
+    val durationMillis: Long,
+    val mergedCount: Int = 1
+)
+
+data class SessionDay(
+    val date: LocalDate,
+    val sessions: List<SessionRow>,
+    val shortCount: Int,
+    val shortMillis: Long
 )
 
 data class FocusStatsData(
@@ -46,6 +54,7 @@ data class FocusStatsData(
     val appTotals: List<AppTotal> = emptyList(),
     val heatmap: List<HeatCell> = emptyList(),
     val sessions: List<SessionRow> = emptyList(),
+    val sessionDays: List<SessionDay> = emptyList(),
     val totalMillis: Long = 0L,
     val sessionCount: Int = 0,
     val hasSystemData: Boolean = false
@@ -187,28 +196,83 @@ class FocusStatsRepository(
             .sortedByDescending { it.millis }
 
         val heatmap = buildHeatmap(segments, zone)
-        val sessions = segments
-            .sortedByDescending { it.startAt }
-            .take(MAX_SESSIONS)
-            .map {
-                SessionRow(
-                    packageName = it.packageName,
-                    label = labels[it.packageName] ?: it.packageName,
-                    startAt = it.startAt,
-                    endAt = it.endAt,
-                    durationMillis = it.durationMillis
+        val mergedSessions = mergeSessions(segments, labels, zone)
+        val sessionDays = mergedSessions
+            .groupBy { session ->
+                Instant.ofEpochMilli(session.startAt).atZone(zone).toLocalDate()
+            }
+            .map { (date, sessions) ->
+                val visible = sessions
+                    .filter { it.durationMillis >= SESSION_MIN_DISPLAY_MS }
+                    .sortedByDescending { it.startAt }
+                val short = sessions.filter { it.durationMillis < SESSION_MIN_DISPLAY_MS }
+                SessionDay(
+                    date = date,
+                    sessions = visible,
+                    shortCount = short.size,
+                    shortMillis = short.sumOf { it.durationMillis }
                 )
             }
+            .sortedByDescending { it.date }
 
         return FocusStatsData(
             dailyTotals = dailyTotals,
             appTotals = appTotals,
             heatmap = heatmap,
-            sessions = sessions,
+            sessions = mergedSessions,
+            sessionDays = sessionDays,
             totalMillis = effective.values.sum(),
-            sessionCount = segments.size,
+            sessionCount = mergedSessions.size,
             hasSystemData = effective.keys.any { it !in localByDatePackage }
         )
+    }
+
+    private fun mergeSessions(
+        segments: List<FocusSegmentEntity>,
+        labels: Map<String, String>,
+        zone: ZoneId
+    ): List<SessionRow> {
+        val merged = mutableListOf<SessionRow>()
+        segments.groupBy { it.packageName }.forEach { (packageName, list) ->
+            val sorted = list.sortedBy { it.startAt }
+            var startAt = 0L
+            var endAt = 0L
+            var duration = 0L
+            var count = 0
+
+            fun flush() {
+                if (count == 0) return
+                merged += SessionRow(
+                    packageName = packageName,
+                    label = labels[packageName] ?: packageName,
+                    startAt = startAt,
+                    endAt = endAt,
+                    durationMillis = duration,
+                    mergedCount = count
+                )
+            }
+
+            sorted.forEach { segment ->
+                if (count == 0) {
+                    startAt = segment.startAt
+                    endAt = segment.endAt
+                    duration = segment.durationMillis
+                    count = 1
+                } else if (segment.startAt - endAt <= SESSION_MERGE_GAP_MS) {
+                    endAt = maxOf(endAt, segment.endAt)
+                    duration += segment.durationMillis
+                    count += 1
+                } else {
+                    flush()
+                    startAt = segment.startAt
+                    endAt = segment.endAt
+                    duration = segment.durationMillis
+                    count = 1
+                }
+            }
+            flush()
+        }
+        return merged.sortedByDescending { it.startAt }
     }
 
     /** 1 年明细保留 + 更早按月聚合。 */
@@ -273,7 +337,8 @@ class FocusStatsRepository(
         const val SOURCE_LOCAL = "LOCAL"
         const val SOURCE_SYSTEM = "SYSTEM"
         private const val MIN_SEGMENT_MS = 1_000L
-        private const val MAX_SESSIONS = 100
+        private const val SESSION_MERGE_GAP_MS = 5 * 60 * 1000L
+        private const val SESSION_MIN_DISPLAY_MS = 3 * 60 * 1000L
         private const val RETAIN_DAYS = 365L
     }
 }

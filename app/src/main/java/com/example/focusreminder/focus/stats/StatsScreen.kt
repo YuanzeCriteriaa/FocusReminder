@@ -1,6 +1,7 @@
 package com.example.focusreminder.focus.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import com.example.focusreminder.focus.data.AppTotal
 import com.example.focusreminder.focus.data.DailyTotal
 import com.example.focusreminder.focus.data.FocusStatsData
 import com.example.focusreminder.focus.data.HeatCell
+import com.example.focusreminder.focus.data.SessionDay
 import com.example.focusreminder.focus.data.SessionRow
 
 @Composable
@@ -148,15 +150,15 @@ fun StatsScreen(
                 item {
                     SummaryCard(
                         data = state.data,
-                        previousTotalMillis = state.previousTotalMillis,
-                        previousRangeLabel = state.previousRangeLabel,
+                        yesterdayTotalMillis = state.yesterdayTotalMillis,
+                        dayCount = state.dayCount,
                         viewModel = viewModel
                     )
                 }
                 item { DailyTrendCard(state.data, viewModel) }
                 item { AppRankingCard(state.data.appTotals, viewModel) }
-                item { HeatmapCard(state.data.heatmap) }
-                item { SessionListCard(state.data.sessions, viewModel) }
+                item { HeatmapCard(state.data.heatmap, viewModel) }
+                item { SessionListCard(state.data.sessionDays, viewModel) }
                 if (state.data.hasSystemData) {
                     item {
                         Text(
@@ -188,8 +190,8 @@ private fun LoadingCard() {
 @Composable
 private fun SummaryCard(
     data: FocusStatsData,
-    previousTotalMillis: Long,
-    previousRangeLabel: String,
+    yesterdayTotalMillis: Long,
+    dayCount: Int,
     viewModel: FocusStatsViewModel
 ) {
     Card(Modifier.fillMaxWidth()) {
@@ -203,22 +205,27 @@ private fun SummaryCard(
                 StatItem("会话", "${data.sessionCount} 次")
                 StatItem("应用", "${data.appTotals.size} 个")
             }
-            if (previousTotalMillis > 0L) {
-                val delta = (data.totalMillis - previousTotalMillis).toFloat() /
-                    previousTotalMillis.toFloat() * 100f
+            val average = if (dayCount > 0) data.totalMillis / dayCount else 0L
+            val deltaText = if (yesterdayTotalMillis > 0L) {
+                val delta = (data.totalMillis - yesterdayTotalMillis).toFloat() /
+                    yesterdayTotalMillis.toFloat() * 100f
                 val prefix = if (delta >= 0f) "+" else ""
-                Text(
-                    "较上期（$previousRangeLabel）${prefix}${String.format(java.util.Locale.getDefault(), "%.0f", delta)}%",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (delta > 0f) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
-                )
+                "较昨日 ${prefix}${String.format(java.util.Locale.getDefault(), "%.0f", delta)}%"
             } else if (data.totalMillis > 0L) {
-                Text(
-                    "上期无记录",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                "昨日无记录"
+            } else {
+                ""
             }
+            Text(
+                "日均 ${viewModel.formatDuration(average)}" +
+                    if (deltaText.isNotEmpty()) " · $deltaText" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (yesterdayTotalMillis > 0L && data.totalMillis > yesterdayTotalMillis) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
         }
     }
 }
@@ -348,10 +355,11 @@ private fun AppRankingCard(appTotals: List<AppTotal>, viewModel: FocusStatsViewM
 }
 
 @Composable
-private fun HeatmapCard(heatmap: List<HeatCell>) {
+private fun HeatmapCard(heatmap: List<HeatCell>, viewModel: FocusStatsViewModel) {
     val maxMillis = heatmap.maxOfOrNull { it.millis } ?: 0L
     val values = heatmap.associateBy { it.dayOfWeek to it.hour }
     val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
+    val peak = heatmap.maxByOrNull { it.millis }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -374,11 +382,24 @@ private fun HeatmapCard(heatmap: List<HeatCell>) {
                                 } else {
                                     0f
                                 }
+                                val isPeak = peak != null && peak.dayOfWeek == day &&
+                                    peak.hour == hour && peak.millis > 0L
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(16.dp)
                                         .padding(1.dp)
+                                        .then(
+                                            if (isPeak) {
+                                                Modifier.border(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.onSurface,
+                                                    RoundedCornerShape(2.dp)
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .background(
                                             if (alpha > 0f) {
                                                 MaterialTheme.colorScheme.primary.copy(
@@ -394,51 +415,134 @@ private fun HeatmapCard(heatmap: List<HeatCell>) {
                         }
                     }
                 }
-                Text(
-                    "横向 0–23 时，纵向周一至周日",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.width(20.dp))
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        listOf("0时", "6时", "12时", "18时", "23时").forEach {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("低", style = MaterialTheme.typography.labelSmall)
+                    Box(
+                        Modifier
+                            .padding(horizontal = 3.dp)
+                            .size(12.dp)
+                            .background(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                RoundedCornerShape(2.dp)
+                            )
+                    )
+                    Box(
+                        Modifier
+                            .padding(horizontal = 3.dp)
+                            .size(12.dp)
+                            .background(
+                                MaterialTheme.colorScheme.primary,
+                                RoundedCornerShape(2.dp)
+                            )
+                    )
+                    Text("高", style = MaterialTheme.typography.labelSmall)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "仅本地精确会话",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (peak != null && peak.millis > 0L) {
+                    Text(
+                        "高峰：周${dayNames[peak.dayOfWeek - 1]} ${peak.hour}–${peak.hour + 1} 时 · " +
+                            viewModel.formatDuration(peak.millis),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SessionListCard(sessions: List<SessionRow>, viewModel: FocusStatsViewModel) {
+private fun SessionListCard(sessionDays: List<SessionDay>, viewModel: FocusStatsViewModel) {
+    val visibleDays = sessionDays.filter { it.sessions.isNotEmpty() }
+    val shortOnlyDays = sessionDays.filter { it.sessions.isEmpty() }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("停留会话", style = MaterialTheme.typography.titleMedium)
-            if (sessions.isEmpty()) {
+            if (sessionDays.isEmpty()) {
                 EmptyText("还没有本地会话明细")
             } else {
-                sessions.take(15).forEachIndexed { index, session ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
+                if (visibleDays.isEmpty()) {
+                    Text(
+                        "还没有 ≥3 分钟的停留会话",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                visibleDays.forEachIndexed { dayIndex, day ->
+                    Text(
+                        viewModel.formatDate(day.date),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = if (dayIndex == 0) 0.dp else 8.dp)
+                    )
+                    day.sessions.forEach { session ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    session.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    viewModel.formatTimeRange(session.startAt, session.endAt) +
+                                        if (session.mergedCount > 1) {
+                                            " · 合并 ${session.mergedCount} 段"
+                                        } else {
+                                            ""
+                                        },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             Text(
-                                session.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                viewModel.formatDateTime(session.startAt) + " · " +
-                                    viewModel.formatTimeRange(session.startAt, session.endAt),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                viewModel.formatDuration(session.durationMillis),
+                                style = MaterialTheme.typography.labelMedium
                             )
                         }
+                    }
+                    if (day.shortCount > 0) {
                         Text(
-                            viewModel.formatDuration(session.durationMillis),
-                            style = MaterialTheme.typography.labelMedium
+                            "另有 ${day.shortCount} 段短会话，共 " +
+                                viewModel.formatDuration(day.shortMillis),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (index < sessions.take(15).lastIndex) {
-                        HorizontalDivider()
+                    if (dayIndex < visibleDays.lastIndex || shortOnlyDays.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(top = 6.dp))
                     }
+                }
+                if (shortOnlyDays.isNotEmpty()) {
+                    Text(
+                        "另有 ${shortOnlyDays.size} 天只有短会话，共 " +
+                            "${shortOnlyDays.sumOf { it.shortCount }} 段，" +
+                            viewModel.formatDuration(shortOnlyDays.sumOf { it.shortMillis }),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

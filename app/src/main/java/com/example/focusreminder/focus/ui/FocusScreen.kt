@@ -76,6 +76,7 @@ fun FocusScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var showEditor by remember { mutableStateOf(false) }
+    var showPresetDialog by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<Rule?>(null) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -191,6 +192,42 @@ fun FocusScreen(
                     formatClock = viewModel::formatClock,
                     heartbeatAge = viewModel.heartbeatAge()
                 )
+            }
+
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "当前预设",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                state.activePresetName.ifBlank { "默认" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                if (state.activeUntil > 0L) {
+                                    "限时启用中 · ${state.rules.size} 条规则"
+                                } else {
+                                    "长期启用 · ${state.rules.size} 条规则"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { showPresetDialog = true }) {
+                            Text("切换")
+                        }
+                    }
+                }
             }
 
             if (state.migrationError) {
@@ -315,6 +352,20 @@ fun FocusScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp)
+        )
+    }
+
+    if (showPresetDialog) {
+        PresetSwitchDialog(
+            presets = state.presets,
+            activePresetId = state.activePresetId,
+            defaultPresetId = state.defaultPresetId,
+            activeUntil = state.activeUntil,
+            onSwitch = viewModel::switchPreset,
+            onCreate = viewModel::createPreset,
+            onRename = viewModel::renamePreset,
+            onDelete = viewModel::deletePreset,
+            onDismiss = { showPresetDialog = false }
         )
     }
 

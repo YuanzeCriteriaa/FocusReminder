@@ -28,6 +28,7 @@ class MonitorAccessibilityService : AccessibilityService() {
     private lateinit var session: SessionStore
     private var lastEventPkg: String? = null
     private var lastAppPkg: String? = null
+    private var lastPresetCheck = 0L
 
     private val repository
         get() = (application as FocusBookApplication).container.focusRuleRepository
@@ -90,6 +91,9 @@ class MonitorAccessibilityService : AccessibilityService() {
         }
         (application as FocusBookApplication).container.appScope.launch {
             repository.refresh()
+            val container = (application as FocusBookApplication).container
+            container.focusPresetManager.ensureInitialized()
+            container.focusPresetManager.checkExpiry()
         }
 
         handler.removeCallbacks(tickRunnable)
@@ -120,6 +124,7 @@ class MonitorAccessibilityService : AccessibilityService() {
 
     private fun doTick(eventPkg: String?) {
         touchHeartbeat(this)
+        maybeCheckPresetExpiry()
 
         if (!state.enabled) {
             helper?.shutdownEnforcement()
@@ -138,6 +143,16 @@ class MonitorAccessibilityService : AccessibilityService() {
             helper?.tickWithForeground(eventPkg)
         } else {
             helper?.tick()
+        }
+    }
+
+    private fun maybeCheckPresetExpiry() {
+        val now = System.currentTimeMillis()
+        if (now - lastPresetCheck < PRESET_CHECK_INTERVAL_MS) return
+        lastPresetCheck = now
+        val container = (application as FocusBookApplication).container
+        container.appScope.launch {
+            container.focusPresetManager.checkExpiry()
         }
     }
 
@@ -167,6 +182,7 @@ class MonitorAccessibilityService : AccessibilityService() {
         private const val POLL_INTERVAL_MS = 5_000L
         private const val FALLBACK_INTERVAL_MS = 30_000L
         private const val STALE_SESSION_MS = 90_000L
+        private const val PRESET_CHECK_INTERVAL_MS = 10_000L
 
         private const val PREFS_NAME = "acc_state"
         private const val KEY_CONNECTED = "actually_connected"

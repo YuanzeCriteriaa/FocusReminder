@@ -18,6 +18,7 @@ import com.example.focusreminder.Rule
 import com.example.focusreminder.SessionStore
 import com.example.focusreminder.focus.data.UpsertRuleResult
 import com.example.focusreminder.focus.data.V1Migration
+import com.example.focusreminder.focus.preset.FocusPreset
 import com.example.focusreminder.focus.service.HealthCheckScheduler
 import java.time.LocalDate
 import java.time.ZoneId
@@ -28,12 +29,18 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class FocusUiState(
     val rules: List<Rule> = emptyList(),
+    val presets: List<FocusPreset> = emptyList(),
+    val activePresetId: String = "",
+    val activePresetName: String = "",
+    val activeUntil: Long = 0L,
+    val defaultPresetId: String = "",
     val monitorEnabled: Boolean = false,
     val pausedUntil: Long = 0L,
     val heartbeat: Long = 0L,
@@ -62,6 +69,7 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
     private val context: Context = application.applicationContext
     private val container = (application as FocusBookApplication).container
     private val repository = container.focusRuleRepository
+    private val presetManager = container.focusPresetManager
     private val statsRepository = container.focusStatsRepository
     private val sessionStore = SessionStore(context)
     private val monitorState = MonitorState(context)
@@ -74,13 +82,31 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            repository.rules.collect { rules ->
-                _state.update { it.copy(rules = rules) }
+            presetManager.ensureInitialized()
+            presetManager.checkExpiry()
+        }
+        viewModelScope.launch {
+            combine(presetManager.state, repository.rules) { presetState, rules ->
+                val active = presetState.activePreset
+                val packages = active?.rules?.map { it.packageName }?.toSet().orEmpty()
+                rules.filter { it.packageName in packages } to presetState
+            }.collect { (rules, presetState) ->
+                _state.update {
+                    it.copy(
+                        rules = rules,
+                        presets = presetState.presets,
+                        activePresetId = presetState.activePresetId,
+                        activePresetName = presetState.activePreset?.name.orEmpty(),
+                        activeUntil = presetState.activeUntil,
+                        defaultPresetId = presetState.defaultPresetId
+                    )
+                }
             }
         }
         viewModelScope.launch {
             while (isActive) {
                 refreshRuntime()
+                presetManager.checkExpiry()
                 delay(2_000L)
             }
         }
@@ -195,6 +221,37 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
     fun setRuleEnabled(rule: Rule, enabled: Boolean) {
         viewModelScope.launch {
             repository.setEnabled(rule.id, enabled)
+            presetManager.setActiveRuleEnabled(rule.packageName, enabled)
+        }
+    }
+
+    fun switchPreset(id: String, durationMillis: Long) {
+        viewModelScope.launch {
+            val success = presetManager.switchPreset(id, durationMillis)
+            repository.refresh()
+            if (success) emit(FocusEvent.Message("已切换提醒预设"))
+        }
+    }
+
+    fun createPreset(name: String, copyCurrent: Boolean) {
+        viewModelScope.launch {
+            presetManager.createPreset(name, copyCurrent)
+            emit(FocusEvent.Message("已创建预设「${name.ifBlank { "新预设" }}」"))
+        }
+    }
+
+    fun renamePreset(id: String, name: String) {
+        viewModelScope.launch { presetManager.renamePreset(id, name) }
+    }
+
+    fun deletePreset(id: String) {
+        viewModelScope.launch {
+            val deleted = presetManager.deletePreset(id)
+            emit(
+                FocusEvent.Message(
+                    if (deleted) "预设已删除" else "默认预设或当前预设不能删除"
+                )
+            )
         }
     }
 
@@ -207,6 +264,7 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
                 statsRepository.recordSegment(rule.id, rule.packageName, start, now)
             }
             repository.delete(rule.id)
+            presetManager.removeActiveRule(rule.packageName)
             sessionStore.resetRule(rule.id)
             if (repository.currentRules().isEmpty() && monitorState.enabled) {
                 stopMonitoring()
@@ -219,6 +277,7 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             when (val result = repository.upsert(rule)) {
                 is UpsertRuleResult.Success -> {
+                    presetManager.upsertActiveRule(result.rule)
                     emit(FocusEvent.Message("已保存「${result.rule.appLabel}」"))
                 }
 
