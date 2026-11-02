@@ -206,26 +206,41 @@ private fun SummaryCard(
                 StatItem("应用", "${data.appTotals.size} 个")
             }
             val average = if (dayCount > 0) data.totalMillis / dayCount else 0L
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "日均 ${viewModel.formatDuration(average)}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "昨日 ${viewModel.formatDuration(yesterdayTotalMillis)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             val deltaText = if (yesterdayTotalMillis > 0L) {
-                val delta = (data.totalMillis - yesterdayTotalMillis).toFloat() /
+                val delta = (average - yesterdayTotalMillis).toFloat() /
                     yesterdayTotalMillis.toFloat() * 100f
                 val prefix = if (delta >= 0f) "+" else ""
-                "较昨日 ${prefix}${String.format(java.util.Locale.getDefault(), "%.0f", delta)}%"
+                "日均较昨日 ${prefix}${String.format(java.util.Locale.getDefault(), "%.0f", delta)}%"
             } else if (data.totalMillis > 0L) {
                 "昨日无记录"
             } else {
                 ""
             }
-            Text(
-                "日均 ${viewModel.formatDuration(average)}" +
-                    if (deltaText.isNotEmpty()) " · $deltaText" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (yesterdayTotalMillis > 0L && data.totalMillis > yesterdayTotalMillis) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
+            if (deltaText.isNotEmpty()) {
+                Text(
+                    deltaText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (yesterdayTotalMillis > 0L && average > yesterdayTotalMillis) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
             if (data.anomaly) {
                 Text(
                     "统计异常：总时长超过该范围的天数 × 24 小时，请刷新；若持续出现请反馈。",
@@ -262,31 +277,76 @@ private fun DailyTrendCard(data: FocusStatsData, viewModel: FocusStatsViewModel)
             if (maxMillis <= 0L) {
                 EmptyText("这个范围内还没有使用记录")
             } else {
-                Box(
+                Text(
+                    "柱高 = 当日总时长；纵轴为累计时长",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(140.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    Column(
+                        modifier = Modifier
+                            .width(50.dp)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.End
                     ) {
-                        data.dailyTotals.forEach { day ->
-                            val fraction = day.millis.toFloat() / maxMillis.toFloat()
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(fraction.coerceIn(0.02f, 1f))
-                                    .background(
-                                        if (day.fromSystem) {
-                                            MaterialTheme.colorScheme.tertiary
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
-                                        RoundedCornerShape(3.dp)
-                                    )
-                            )
+                        Text(
+                            viewModel.formatAxisDuration(maxMillis),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            viewModel.formatAxisDuration(maxMillis / 2),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "0",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            repeat(3) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            data.dailyTotals.forEach { day ->
+                                val fraction = day.millis.toFloat() / maxMillis.toFloat()
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(fraction.coerceIn(0.02f, 1f))
+                                        .background(
+                                            if (day.fromSystem) {
+                                                MaterialTheme.colorScheme.tertiary
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                            RoundedCornerShape(3.dp)
+                                        )
+                                )
+                            }
                         }
                     }
                 }
@@ -295,16 +355,44 @@ private fun DailyTrendCard(data: FocusStatsData, viewModel: FocusStatsViewModel)
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        val first = data.dailyTotals.first()
+                        val last = data.dailyTotals.last()
                         Text(
-                            viewModel.formatDay(data.dailyTotals.first().date),
+                            viewModel.formatDay(first.date),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (data.dailyTotals.size > 10) {
+                            Text(
+                                viewModel.formatDay(data.dailyTotals[data.dailyTotals.size / 2].date),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
-                            viewModel.formatDay(data.dailyTotals.last().date),
+                            viewModel.formatDay(last.date),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+                if (data.dailyTotals.any { it.fromSystem }) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .size(10.dp)
+                                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp))
+                        )
+                        Text("本地精确", style = MaterialTheme.typography.labelSmall)
+                        Box(
+                            Modifier
+                                .size(10.dp)
+                                .background(MaterialTheme.colorScheme.tertiary, RoundedCornerShape(2.dp))
+                        )
+                        Text("系统回填", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }

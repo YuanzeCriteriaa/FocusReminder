@@ -119,6 +119,15 @@ class FocusStatsViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun formatAxisDuration(ms: Long): String {
+        val totalMinutes = ms / 60_000L
+        return if (totalMinutes >= 60) {
+            String.format(Locale.getDefault(), "%.1f h", totalMinutes / 60.0)
+        } else {
+            "$totalMinutes m"
+        }
+    }
+
     fun formatDay(date: LocalDate): String =
         date.format(DateTimeFormatter.ofPattern("M/d", Locale.getDefault()))
 
