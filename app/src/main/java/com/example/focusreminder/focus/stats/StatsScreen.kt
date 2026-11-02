@@ -2,6 +2,7 @@ package com.example.focusreminder.focus.stats
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -60,6 +62,8 @@ fun StatsScreen(
     val bookkeepingState by bookkeepingViewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     var module by remember { mutableStateOf(0) }
+    var selectedHeat by remember { mutableStateOf<HeatCell?>(null) }
+    var selectedDay by remember { mutableStateOf<DailyTotal?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -155,9 +159,9 @@ fun StatsScreen(
                         viewModel = viewModel
                     )
                 }
-                item { DailyTrendCard(state.data, viewModel) }
+                item { DailyTrendCard(state.data, viewModel) { selectedDay = it } }
                 item { AppRankingCard(state.data.appTotals, viewModel) }
-                item { HeatmapCard(state.data.heatmap, viewModel) }
+                item { HeatmapCard(state.data.heatmap, viewModel) { selectedHeat = it } }
                 item { SessionListCard(state.data.sessionDays, viewModel) }
                 if (state.data.hasSystemData) {
                     item {
@@ -171,6 +175,50 @@ fun StatsScreen(
             }
         }
     }
+
+    selectedHeat?.let { cell ->
+        AlertDialog(
+            onDismissRequest = { selectedHeat = null },
+            title = {
+                Text("${weekdayFullName(cell.dayOfWeek)} ${cell.hour}–${cell.hour + 1} 时")
+            },
+            text = {
+                Text(
+                    "该时段累计 ${viewModel.formatDuration(cell.millis)}" +
+                        "（统计范围内所有${weekdayFullName(cell.dayOfWeek)}）"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedHeat = null }) { Text("关闭") }
+            }
+        )
+    }
+
+    selectedDay?.let { day ->
+        AlertDialog(
+            onDismissRequest = { selectedDay = null },
+            title = { Text(viewModel.formatDate(day.date)) },
+            text = {
+                Text(
+                    "总时长 ${viewModel.formatDuration(day.millis)}\n" +
+                        "来源：${if (day.fromSystem) "系统使用记录回填" else "本地精确记录"}"
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { selectedDay = null }) { Text("关闭") }
+            }
+        )
+    }
+}
+
+private fun weekdayFullName(dayOfWeek: Int): String = when (dayOfWeek) {
+    1 -> "周一"
+    2 -> "周二"
+    3 -> "周三"
+    4 -> "周四"
+    5 -> "周五"
+    6 -> "周六"
+    else -> "周日"
 }
 
 @Composable
@@ -269,7 +317,11 @@ private fun StatItem(label: String, value: String) {
 }
 
 @Composable
-private fun DailyTrendCard(data: FocusStatsData, viewModel: FocusStatsViewModel) {
+private fun DailyTrendCard(
+    data: FocusStatsData,
+    viewModel: FocusStatsViewModel,
+    onDayClick: (DailyTotal) -> Unit
+) {
     val maxMillis = data.dailyTotals.maxOfOrNull { it.millis } ?: 0L
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -337,6 +389,7 @@ private fun DailyTrendCard(data: FocusStatsData, viewModel: FocusStatsViewModel)
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight(fraction.coerceIn(0.02f, 1f))
+                                        .clickable(enabled = day.millis > 0L) { onDayClick(day) }
                                         .background(
                                             if (day.fromSystem) {
                                                 MaterialTheme.colorScheme.tertiary
@@ -450,7 +503,11 @@ private fun AppRankingCard(appTotals: List<AppTotal>, viewModel: FocusStatsViewM
 }
 
 @Composable
-private fun HeatmapCard(heatmap: List<HeatCell>, viewModel: FocusStatsViewModel) {
+private fun HeatmapCard(
+    heatmap: List<HeatCell>,
+    viewModel: FocusStatsViewModel,
+    onCellClick: (HeatCell) -> Unit
+) {
     val maxMillis = heatmap.maxOfOrNull { it.millis } ?: 0L
     val values = heatmap.associateBy { it.dayOfWeek to it.hour }
     val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
@@ -484,6 +541,9 @@ private fun HeatmapCard(heatmap: List<HeatCell>, viewModel: FocusStatsViewModel)
                                         .weight(1f)
                                         .height(16.dp)
                                         .padding(1.dp)
+                                        .clickable(enabled = millis > 0L) {
+                                            onCellClick(HeatCell(day, hour, millis))
+                                        }
                                         .then(
                                             if (isPeak) {
                                                 Modifier.border(

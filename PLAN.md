@@ -540,7 +540,7 @@
   - [ ] P1 backlog 按实际体验决定是否提前处理。
   - [ ] 已知问题记录。
 - [ ] 发布：
-  - [ ] 回填 `versionCode = 8` / `versionName = 2.3.2`。
+  - [ ] 回填 `versionCode = 9` / `versionName = 2.3.3`。
   - [ ] 固定签名策略（debug 或 release keystore）。
   - [ ] 生成 APK。
   - [ ] 覆盖安装 v1 验证迁移。
@@ -603,7 +603,7 @@
 
 ## 5. 发布检查清单
 
-- [ ] `versionCode` 已递增，`versionName = 2.3.2`。
+- [ ] `versionCode` 已递增，`versionName = 2.3.3`。
 - [ ] `applicationId` 仍为 `com.example.focusreminder`。
 - [ ] 签名与已安装版本一致（debug keystore 或固定 release keystore）。
 - [ ] 覆盖安装成功，旧规则迁移完成。
