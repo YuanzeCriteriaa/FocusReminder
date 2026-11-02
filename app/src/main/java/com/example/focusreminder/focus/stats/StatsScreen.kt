@@ -226,6 +226,13 @@ private fun SummaryCard(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
             )
+            if (data.anomaly) {
+                Text(
+                    "统计异常：总时长超过该范围的天数 × 24 小时，请刷新；若持续出现请反馈。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }
 }

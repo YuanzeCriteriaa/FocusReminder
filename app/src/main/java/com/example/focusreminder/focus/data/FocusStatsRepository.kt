@@ -57,7 +57,8 @@ data class FocusStatsData(
     val sessionDays: List<SessionDay> = emptyList(),
     val totalMillis: Long = 0L,
     val sessionCount: Int = 0,
-    val hasSystemData: Boolean = false
+    val hasSystemData: Boolean = false,
+    val anomaly: Boolean = false
 )
 
 /**
@@ -148,14 +149,25 @@ class FocusStatsRepository(
         Log.d("FocusStats", "load segments=${segments.size} daily=${daily.size}")
         val labels = rules.associate { it.packageName to it.appLabel }
 
+        // 旧版本短离开续算会把历史累计重复写进分段；先按应用合并重叠区间，
+        // 历史数据和未来数据都按“实际占用时间”统计。
+        val intervals = normalizeIntervals(segments, startAt, endAt)
         val localByDatePackage = mutableMapOf<Pair<String, String>, Long>()
-        for (segment in segments) {
-            val date = Instant.ofEpochMilli(segment.startAt)
-                .atZone(zone)
-                .toLocalDate()
-                .toString()
-            val key = date to segment.packageName
-            localByDatePackage[key] = (localByDatePackage[key] ?: 0L) + segment.durationMillis
+        intervals.forEach { interval ->
+            var cursor = Instant.ofEpochMilli(interval.startAt).atZone(zone)
+            val end = Instant.ofEpochMilli(interval.endAt).atZone(zone)
+            while (cursor.isBefore(end)) {
+                val nextMidnight = cursor.toLocalDate()
+                    .plusDays(1)
+                    .atStartOfDay(zone)
+                val sliceEnd = if (nextMidnight.isBefore(end)) nextMidnight else end
+                val millis = Duration.between(cursor, sliceEnd).toMillis()
+                if (millis > 0L) {
+                    val key = cursor.toLocalDate().toString() to interval.packageName
+                    localByDatePackage[key] = (localByDatePackage[key] ?: 0L) + millis
+                }
+                cursor = sliceEnd
+            }
         }
 
         val systemByDatePackage = daily
@@ -195,8 +207,8 @@ class FocusStatsRepository(
             .filter { it.millis > 0L }
             .sortedByDescending { it.millis }
 
-        val heatmap = buildHeatmap(segments, zone)
-        val mergedSessions = mergeSessions(segments, labels, zone)
+        val heatmap = buildHeatmap(intervals, zone)
+        val mergedSessions = mergeSessions(intervals, labels)
         val sessionDays = mergedSessions
             .groupBy { session ->
                 Instant.ofEpochMilli(session.startAt).atZone(zone).toLocalDate()
@@ -215,25 +227,64 @@ class FocusStatsRepository(
             }
             .sortedByDescending { it.date }
 
+        val totalMillis = effective.values.sum()
+        val physicalLimit = dates.size * 24L * 60L * 60L * 1000L
         return FocusStatsData(
             dailyTotals = dailyTotals,
             appTotals = appTotals,
             heatmap = heatmap,
             sessions = mergedSessions,
             sessionDays = sessionDays,
-            totalMillis = effective.values.sum(),
+            totalMillis = totalMillis,
             sessionCount = mergedSessions.size,
-            hasSystemData = effective.keys.any { it !in localByDatePackage }
+            hasSystemData = effective.keys.any { it !in localByDatePackage },
+            anomaly = totalMillis > physicalLimit
         )
     }
 
-    private fun mergeSessions(
+    private data class LocalInterval(
+        val packageName: String,
+        val startAt: Long,
+        val endAt: Long
+    )
+
+    private fun normalizeIntervals(
         segments: List<FocusSegmentEntity>,
-        labels: Map<String, String>,
-        zone: ZoneId
+        rangeStart: Long,
+        rangeEnd: Long
+    ): List<LocalInterval> {
+        val result = mutableListOf<LocalInterval>()
+        segments.groupBy { it.packageName }.forEach { (packageName, list) ->
+            val sorted = list
+                .mapNotNull { segment ->
+                    val start = maxOf(segment.startAt, rangeStart)
+                    val end = minOf(segment.endAt, rangeEnd)
+                    if (end > start) LocalInterval(packageName, start, end) else null
+                }
+                .sortedBy { it.startAt }
+            var current: LocalInterval? = null
+            sorted.forEach { interval ->
+                val existing = current
+                if (existing == null) {
+                    current = interval
+                } else if (interval.startAt <= existing.endAt) {
+                    current = existing.copy(endAt = maxOf(existing.endAt, interval.endAt))
+                } else {
+                    result += existing
+                    current = interval
+                }
+            }
+            current?.let { result += it }
+        }
+        return result
+    }
+
+    private fun mergeSessions(
+        intervals: List<LocalInterval>,
+        labels: Map<String, String>
     ): List<SessionRow> {
         val merged = mutableListOf<SessionRow>()
-        segments.groupBy { it.packageName }.forEach { (packageName, list) ->
+        intervals.groupBy { it.packageName }.forEach { (packageName, list) ->
             val sorted = list.sortedBy { it.startAt }
             var startAt = 0L
             var endAt = 0L
@@ -252,21 +303,21 @@ class FocusStatsRepository(
                 )
             }
 
-            sorted.forEach { segment ->
+            sorted.forEach { interval ->
                 if (count == 0) {
-                    startAt = segment.startAt
-                    endAt = segment.endAt
-                    duration = segment.durationMillis
+                    startAt = interval.startAt
+                    endAt = interval.endAt
+                    duration = interval.endAt - interval.startAt
                     count = 1
-                } else if (segment.startAt - endAt <= SESSION_MERGE_GAP_MS) {
-                    endAt = maxOf(endAt, segment.endAt)
-                    duration += segment.durationMillis
+                } else if (interval.startAt - endAt <= SESSION_MERGE_GAP_MS) {
+                    endAt = maxOf(endAt, interval.endAt)
+                    duration += interval.endAt - interval.startAt
                     count += 1
                 } else {
                     flush()
-                    startAt = segment.startAt
-                    endAt = segment.endAt
-                    duration = segment.durationMillis
+                    startAt = interval.startAt
+                    endAt = interval.endAt
+                    duration = interval.endAt - interval.startAt
                     count = 1
                 }
             }
@@ -310,13 +361,13 @@ class FocusStatsRepository(
     }
 
     private fun buildHeatmap(
-        segments: List<FocusSegmentEntity>,
+        intervals: List<LocalInterval>,
         zone: ZoneId
     ): List<HeatCell> {
         val values = mutableMapOf<Pair<Int, Int>, Long>()
-        for (segment in segments) {
-            var cursor = Instant.ofEpochMilli(segment.startAt).atZone(zone)
-            val end = Instant.ofEpochMilli(segment.endAt).atZone(zone)
+        for (interval in intervals) {
+            var cursor = Instant.ofEpochMilli(interval.startAt).atZone(zone)
+            val end = Instant.ofEpochMilli(interval.endAt).atZone(zone)
             while (cursor.isBefore(end)) {
                 val nextHour = cursor.truncatedTo(ChronoUnit.HOURS).plusHours(1)
                 val sliceEnd = if (nextHour.isBefore(end)) nextHour else end

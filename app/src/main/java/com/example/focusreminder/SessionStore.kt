@@ -57,14 +57,12 @@ class SessionStore(context: Context) {
             setStart(ruleId, now)
             return now
         }
-        // 短离开：续算。把累计折入起点，清 accumulated / lastLeft。
-        val pseudoStart = now - accum
-        setStart(ruleId, pseudoStart)
-        prefs.edit()
-            .remove("accum_$ruleId")
-            .remove("lastLeft_$ruleId")
-            .apply()
-        return pseudoStart
+        // 短离开：保留 accumulated，只为本次重新进入新建 start。
+        // 不能把 start 设为 now - accum，否则下次 pause 记录的分段会再次包含
+        // 已保存过的累计时间，造成统计重复（日均超过 24 小时）。
+        setStart(ruleId, now)
+        prefs.edit().remove("lastLeft_$ruleId").apply()
+        return now
     }
 
     /** 当前该规则的在场起点；不存在返回 0 */
