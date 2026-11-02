@@ -49,12 +49,17 @@ class FocusOverlayController(
 
     val isShowing: Boolean get() = root != null
 
-    fun show(rule: Rule, elapsedMillis: Long, canDelay: Boolean) {
+    fun show(
+        rule: Rule,
+        elapsedMillis: Long,
+        canDelay: Boolean,
+        countdownOverride: Int? = null
+    ) {
         hide()
         val config = configProvider().sanitized()
         val view = buildOverlay(rule, elapsedMillis, canDelay, config)
         root = view
-        remainingSeconds = config.countdownSeconds
+        remainingSeconds = countdownOverride?.coerceIn(5, 120) ?: config.countdownSeconds
         countdownView?.text = countdownText(remainingSeconds)
         try {
             windowManager.addView(view, layoutParams())
@@ -243,7 +248,11 @@ class FocusOverlayController(
 
     private fun showRestPicker() {
         val overlay = root ?: return
-        val config = configProvider().sanitized()
+        // 选择休息时长期间暂停自动回桌面，取消后从剩余时间继续。
+        countdownRunnable?.let { handler.removeCallbacks(it) }
+        countdownRunnable = null
+        countdownView?.text = "选择休息时间…"
+
         val pickerRoot = FrameLayout(context).apply {
             isClickable = true
             setBackgroundColor(Color.argb(150, 0, 0, 0))
@@ -289,15 +298,9 @@ class FocusOverlayController(
         }
         val cancel = Button(context).apply {
             text = "取消"
-            setOnClickListener { pickerRoot.removeSelf() }
         }
         val confirm = Button(context).apply {
             text = "开始休息"
-            setOnClickListener {
-                val minutes = FocusOverlayConfigStore.REST_MINUTES[picker.value]
-                hide()
-                onRest(minutes)
-            }
         }
         buttons.addView(cancel, LinearLayout.LayoutParams(0, dp(48), 1f))
         buttons.addView(confirm, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -310,12 +313,14 @@ class FocusOverlayController(
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
-        // 让取消按钮能移除整个休息选择层
-        val remove: (View) -> Unit = { view ->
-            (view.parent as? FrameLayout)?.removeView(view)
+        fun closePicker(restartCountdown: Boolean) {
+            (pickerRoot.parent as? FrameLayout)?.removeView(pickerRoot)
+            if (restartCountdown) {
+                countdownView?.text = countdownText(remainingSeconds)
+                startCountdown()
+            }
         }
-        // 重新绑定，确保移除的是 pickerRoot 而不是自身
-        cancel.setOnClickListener { remove(pickerRoot) }
+        cancel.setOnClickListener { closePicker(restartCountdown = true) }
         confirm.setOnClickListener {
             val minutes = FocusOverlayConfigStore.REST_MINUTES[picker.value]
             hide()
@@ -323,12 +328,8 @@ class FocusOverlayController(
         }
     }
 
-    private fun View.removeSelf() {
-        (parent as? FrameLayout)?.removeView(this)
-    }
-
     private fun startCountdown() {
-        val config = configProvider().sanitized()
+        countdownRunnable?.let { handler.removeCallbacks(it) }
         countdownRunnable = object : Runnable {
             override fun run() {
                 remainingSeconds -= 1
@@ -342,7 +343,6 @@ class FocusOverlayController(
             }
         }
         handler.postDelayed(countdownRunnable!!, 1_000L)
-        countdownView?.text = countdownText(config.countdownSeconds)
     }
 
     private fun countdownText(seconds: Int): String =

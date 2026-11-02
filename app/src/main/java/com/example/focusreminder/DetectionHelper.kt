@@ -78,6 +78,7 @@ class DetectionHelper(
 
     /** 监控被用户停止/暂停时清理强拦截状态。 */
     fun shutdownEnforcement() {
+        Log.d(TAG, "清理强拦截状态（监控停止/暂停/无规则）")
         overlayController?.hide()
         enforcement.clear()
         activeRule = null
@@ -162,7 +163,12 @@ class DetectionHelper(
         activeRule = previewRule
         activeElapsed = 12 * 60_000L
         activeCanDelay = true
-        overlayController?.show(previewRule, activeElapsed, true)
+        overlayController?.show(
+            rule = previewRule,
+            elapsedMillis = activeElapsed,
+            canDelay = true,
+            countdownOverride = 60
+        )
     }
 
     private fun recordSegment(rule: Rule, startAt: Long, endAt: Long) {
@@ -284,7 +290,10 @@ class DetectionHelper(
                 beginGrace(rule, state, now)
                 return
             }
-            if (now < state.graceUntil) return
+            if (now < state.graceUntil) {
+                Log.d(TAG, "强拦截宽限剩余 ${(state.graceUntil - now) / 1000} 秒")
+                return
+            }
             showOverlay(rule, state, now, elapsed)
             return
         }
@@ -317,6 +326,10 @@ class DetectionHelper(
     private fun beginGrace(rule: Rule, state: EnforcementState, now: Long) {
         val config = overlayConfigProvider().sanitized()
         state.graceUntil = now + config.graceSeconds * 1_000L
+        Log.d(
+            TAG,
+            "开始宽限：${rule.appLabel}，${config.graceSeconds} 秒后遮罩，graceUntil=${state.graceUntil}"
+        )
         notifyAlert(rule, strong = true)
         session.markNotified(rule.id, now)
     }
