@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -620,10 +621,44 @@ private fun HeatmapCard(
 private fun SessionListCard(sessionDays: List<SessionDay>, viewModel: FocusStatsViewModel) {
     val visibleDays = sessionDays.filter { it.sessions.isNotEmpty() }
     val shortOnlyDays = sessionDays.filter { it.sessions.isEmpty() }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val sessionRows = visibleDays.sumOf { it.sessions.size }
+    val shortSessions = sessionDays.sumOf { it.shortCount }
+    val summary = when {
+        sessionDays.isEmpty() -> "还没有本地会话明细"
+        sessionRows == 0 -> "还没有 ≥3 分钟的停留会话"
+        else -> buildString {
+            append("${visibleDays.size} 天 · ${sessionRows} 条")
+            if (shortSessions > 0) {
+                append("，另有 ${shortSessions} 段短会话")
+            }
+        }
+    }
+
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("停留会话", style = MaterialTheme.typography.titleMedium)
-            if (sessionDays.isEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "停留会话",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                if (sessionDays.isNotEmpty()) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) "收起" else "展开")
+                    }
+                }
+            }
+            if (!expanded) {
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else if (sessionDays.isEmpty()) {
                 EmptyText("还没有本地会话明细")
             } else {
                 if (visibleDays.isEmpty()) {
