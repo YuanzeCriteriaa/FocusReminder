@@ -68,6 +68,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.focusreminder.core.database.BookAccountEntity
 import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.database.BookTransactionEntity
+import com.example.focusreminder.core.ui.DateTimePickerField
 import com.example.focusreminder.bookkeeping.importing.BillImportDialog
 import com.example.focusreminder.bookkeeping.importing.BillImportViewModel
 import com.example.focusreminder.notifications.ui.DraftReviewDialog
@@ -744,14 +745,8 @@ private fun TransactionEditorDialog(
                 ?: categoryOptions.firstOrNull()?.id
         )
     }
-    var occurredAtText by remember(transaction?.id) {
-        mutableStateOf(
-            transaction?.occurredAt?.let {
-                java.time.Instant.ofEpochMilli(it)
-                    .atZone(ZoneId.systemDefault())
-                    .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-            } ?: LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-        )
+    var occurredAtMillis by remember(transaction?.id) {
+        mutableStateOf(transaction?.occurredAt ?: System.currentTimeMillis())
     }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -848,12 +843,10 @@ private fun TransactionEditorDialog(
                         )
                     }
 
-                    OutlinedTextField(
-                        value = occurredAtText,
-                        onValueChange = { occurredAtText = it },
-                        label = { Text("时间（yyyy-MM-dd HH:mm）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    DateTimePickerField(
+                        label = "时间",
+                        epochMillis = occurredAtMillis,
+                        onDateTimeChange = { occurredAtMillis = it }
                     )
 
                     OutlinedTextField(
@@ -895,14 +888,7 @@ private fun TransactionEditorDialog(
                                 ?.movePointRight(2)
                                 ?.setScale(0, java.math.RoundingMode.HALF_UP)
                                 ?.toLong()
-                            val occurredAt = try {
-                                LocalDateTime.parse(
-                                    occurredAtText,
-                                    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-                                ).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                            } catch (_: Exception) {
-                                null
-                            }
+                            val occurredAt = occurredAtMillis
                             when {
                                 amount == null || amount <= 0L -> error = "请输入有效金额"
                                 accountId == null -> error = "请选择账户"
@@ -910,7 +896,6 @@ private fun TransactionEditorDialog(
                                 type == "TRANSFER" && toAccountId == accountId ->
                                     error = "转出和转入账户不能相同"
 
-                                occurredAt == null -> error = "时间格式应为 yyyy-MM-dd HH:mm"
                                 else -> {
                                     if (transaction == null) {
                                         viewModel.addTransaction(

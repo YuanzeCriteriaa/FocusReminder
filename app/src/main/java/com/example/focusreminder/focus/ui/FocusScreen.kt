@@ -34,8 +34,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,6 +64,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.focusreminder.MonitorAccessibilityService
 import com.example.focusreminder.Rule
+import com.example.focusreminder.core.ui.DurationPickerDialog
+import com.example.focusreminder.core.ui.DurationSpecial
 
 @Composable
 fun FocusScreen(
@@ -395,7 +395,7 @@ private fun MonitorStatusCard(
     formatClock: (Long) -> String,
     heartbeatAge: Long
 ) {
-    var showPauseMenu by remember { mutableStateOf(false) }
+    var showPausePicker by remember { mutableStateOf(false) }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -461,40 +461,35 @@ private fun MonitorStatusCard(
                             Text("恢复")
                         }
                     } else {
-                        Box {
-                            OutlinedButton(onClick = { showPauseMenu = true }) {
-                                Icon(Icons.Outlined.Pause, contentDescription = null)
-                                Text("暂停")
-                            }
-                            DropdownMenu(
-                                expanded = showPauseMenu,
-                                onDismissRequest = { showPauseMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("暂停 30 分钟") },
-                                    onClick = {
-                                        showPauseMenu = false
-                                        onPause(30)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("暂停 1 小时") },
-                                    onClick = {
-                                        showPauseMenu = false
-                                        onPause(60)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("暂停到明天") },
-                                    onClick = {
-                                        showPauseMenu = false
-                                        onPause(null)
-                                    }
-                                )
-                            }
+                        OutlinedButton(onClick = { showPausePicker = true }) {
+                            Icon(Icons.Outlined.Pause, contentDescription = null)
+                            Text("暂停")
                         }
                     }
                 }
+            }
+
+            if (showPausePicker) {
+                DurationPickerDialog(
+                    title = "暂停监控",
+                    initialMillis = 30L * 60L * 1000L,
+                    quickOptions = listOf(
+                        30L * 60L * 1000L,
+                        60L * 60L * 1000L
+                    ),
+                    showSeconds = false,
+                    maxMillis = 24L * 60L * 60L * 1000L,
+                    specialOptions = listOf(DurationSpecial("到明天", "tomorrow")),
+                    onDismiss = { showPausePicker = false },
+                    onConfirm = { millis ->
+                        onPause((millis / 60_000L).toInt().coerceAtLeast(1))
+                        showPausePicker = false
+                    },
+                    onSpecial = {
+                        onPause(null)
+                        showPausePicker = false
+                    }
+                )
             }
 
             HorizontalDivider()

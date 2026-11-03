@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.focusreminder.MonitorAccessibilityService
+import com.example.focusreminder.core.ui.DurationPickerField
 import com.example.focusreminder.focus.overlay.FocusOverlayConfig
 import com.example.focusreminder.focus.overlay.FocusOverlayConfigStore
 import android.widget.Toast
@@ -116,25 +116,29 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(30, 60, 120).forEach { seconds ->
-                            FilterChip(
-                                selected = graceSeconds == seconds,
-                                onClick = { graceSeconds = seconds },
-                                label = { Text("$seconds 秒") }
-                            )
+                    DurationPickerField(
+                        label = "宽限时间",
+                        valueMillis = graceSeconds * 1000L,
+                        quickOptions = listOf(30_000L, 60_000L, 120_000L),
+                        quickLabels = listOf("30 秒", "60 秒", "120 秒"),
+                        showHours = false,
+                        showSeconds = true,
+                        maxMillis = 120_000L,
+                        onChange = {
+                            graceSeconds = (it / 1000L).toInt().coerceIn(30, 120)
                         }
-                    }
-
-                    Text(
-                        "遮罩倒计时：${countdownSeconds} 秒",
-                        style = MaterialTheme.typography.titleSmall
                     )
-                    Slider(
-                        value = countdownSeconds.toFloat(),
-                        onValueChange = { countdownSeconds = it.roundToInt().coerceIn(5, 60) },
-                        valueRange = 5f..60f,
-                        steps = 54
+                    DurationPickerField(
+                        label = "遮罩倒计时",
+                        valueMillis = countdownSeconds * 1000L,
+                        quickOptions = listOf(5_000L, 10_000L, 15_000L, 30_000L, 60_000L),
+                        quickLabels = listOf("5 秒", "10 秒", "15 秒", "30 秒", "60 秒"),
+                        showHours = false,
+                        showSeconds = true,
+                        maxMillis = 60_000L,
+                        onChange = {
+                            countdownSeconds = (it / 1000L).toInt().coerceIn(5, 60)
+                        }
                     )
                     OutlinedButton(
                         onClick = {
@@ -231,7 +235,7 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text("显示休息按钮", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                "休息时长可选 5/10/20/30/45/60 分钟",
+                                "休息时长 1–60 分钟，常用 5/10/20/30/45/60 分钟",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

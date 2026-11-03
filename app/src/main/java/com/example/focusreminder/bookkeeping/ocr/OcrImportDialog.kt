@@ -48,6 +48,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.focusreminder.bookkeeping.importing.BillParser
+import com.example.focusreminder.core.ui.DateTimePickerField
 
 @Composable
 fun OcrImportDialog(
@@ -62,11 +63,8 @@ fun OcrImportDialog(
         mutableStateOf(result?.let { if (it.amountCents > 0) money(it.amountCents) else "" } ?: "")
     }
     var merchant by remember(result) { mutableStateOf(result?.merchant ?: "") }
-    var timeText by remember(result) {
-        mutableStateOf(
-            result?.let { CampusCardOcrParser.formatTime(it.occurredAt) }
-                ?: CampusCardOcrParser.formatTime(System.currentTimeMillis())
-        )
+    var occurredAtMillis by remember(result) {
+        mutableStateOf(result?.occurredAt ?: System.currentTimeMillis())
     }
     var typeHint by remember(result) { mutableStateOf(result?.typeHint ?: "EXPENSE") }
     var categoryName by remember(result) { mutableStateOf(result?.categoryName ?: "") }
@@ -203,12 +201,10 @@ fun OcrImportDialog(
                                 )
                             }
                             item {
-                                OutlinedTextField(
-                                    value = timeText,
-                                    onValueChange = { timeText = it },
-                                    label = { Text("交易时间（yyyy-MM-dd HH:mm:ss）") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
+                                DateTimePickerField(
+                                    label = "交易时间",
+                                    epochMillis = occurredAtMillis,
+                                    onDateTimeChange = { occurredAtMillis = it }
                                 )
                             }
                             result.serial?.let { serial ->
@@ -294,10 +290,7 @@ fun OcrImportDialog(
                                         localError = "请输入有效金额"
                                         return@Button
                                     }
-                                    val occurredAt = BillParser.parseTime(
-                                        timeText,
-                                        java.time.ZoneId.systemDefault()
-                                    ) ?: result.occurredAt
+                                    val occurredAt = occurredAtMillis
                                     viewModel.save(
                                         typeHint = typeHint,
                                         amountCents = cents,

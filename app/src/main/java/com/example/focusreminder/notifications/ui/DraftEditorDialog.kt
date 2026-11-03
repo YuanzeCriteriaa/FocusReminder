@@ -37,9 +37,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.focusreminder.bookkeeping.importing.BillParser
 import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.database.PaymentDraftEntity
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import com.example.focusreminder.core.ui.DateTimePickerField
 import java.util.Locale
 
 @Composable
@@ -49,7 +47,6 @@ fun DraftEditorDialog(
     viewModel: NotificationDraftViewModel,
     onDismiss: () -> Unit
 ) {
-    val zone = remember { ZoneId.systemDefault() }
     var typeHint by remember(draft.id) {
         mutableStateOf(
             when (draft.typeHint) {
@@ -60,13 +57,7 @@ fun DraftEditorDialog(
     }
     var amountText by remember(draft.id) { mutableStateOf(money(draft.amountCents)) }
     var merchant by remember(draft.id) { mutableStateOf(draft.merchant) }
-    var timeText by remember(draft.id) {
-        mutableStateOf(
-            Instant.ofEpochMilli(draft.occurredAt)
-                .atZone(zone)
-                .format(TIME_FORMAT)
-        )
-    }
+    var occurredAtMillis by remember(draft.id) { mutableStateOf(draft.occurredAt) }
     var accountType by remember(draft.id) { mutableStateOf(draft.accountType) }
     var categoryName by remember(draft.id) { mutableStateOf(draft.categoryName) }
     var note by remember(draft.id) { mutableStateOf(draft.note ?: "") }
@@ -161,12 +152,10 @@ fun DraftEditorDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = timeText,
-                        onValueChange = { timeText = it },
-                        label = { Text("交易时间（yyyy-MM-dd HH:mm:ss）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    DateTimePickerField(
+                        label = "交易时间",
+                        epochMillis = occurredAtMillis,
+                        onDateTimeChange = { occurredAtMillis = it }
                     )
 
                     Text("账户", style = MaterialTheme.typography.titleSmall)
@@ -253,11 +242,7 @@ fun DraftEditorDialog(
                                     error = "请输入商户"
                                     return@Button
                                 }
-                                val occurredAt = BillParser.parseTime(timeText, zone)
-                                if (occurredAt == null) {
-                                    error = "时间格式应为 yyyy-MM-dd HH:mm:ss"
-                                    return@Button
-                                }
+                                val occurredAt = occurredAtMillis
                                 val save = { confirm: Boolean ->
                                     viewModel.saveDraft(
                                         id = draft.id,
@@ -289,11 +274,7 @@ fun DraftEditorDialog(
                                 error = "请输入商户"
                                 return@Button
                             }
-                            val occurredAt = BillParser.parseTime(timeText, zone)
-                            if (occurredAt == null) {
-                                error = "时间格式应为 yyyy-MM-dd HH:mm:ss"
-                                return@Button
-                            }
+                            val occurredAt = occurredAtMillis
                             viewModel.saveDraft(
                                 id = draft.id,
                                 typeHint = typeHint,
@@ -317,5 +298,3 @@ fun DraftEditorDialog(
 
 private fun money(cents: Long): String =
     String.format(Locale.getDefault(), "%.2f", cents / 100.0)
-
-private val TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.getDefault())

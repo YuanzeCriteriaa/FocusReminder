@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.focusreminder.focus.preset.FocusPreset
+import com.example.focusreminder.core.ui.DurationPickerDialog
+import com.example.focusreminder.core.ui.DurationSpecial
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -53,6 +55,7 @@ fun PresetSwitchDialog(
     onDismiss: () -> Unit
 ) {
     var actionPreset by remember { mutableStateOf<FocusPreset?>(null) }
+    var durationPreset by remember { mutableStateOf<FocusPreset?>(null) }
     var nameRequest by remember { mutableStateOf<NameRequest?>(null) }
     var deleteTarget by remember { mutableStateOf<FocusPreset?>(null) }
 
@@ -171,42 +174,21 @@ fun PresetSwitchDialog(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     if (!preset.isDefault) {
-                        Text(
-                            "切换并启用到：",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        listOf(
-                            "一直启用" to 0L,
-                            "30 分钟" to 30L,
-                            "1 小时" to 60L,
-                            "2 小时" to 120L
-                        ).forEach { (label, minutes) ->
-                            TextButton(
-                                onClick = {
-                                    onSwitch(
-                                        preset.id,
-                                        if (minutes > 0L) minutes * 60_000L else 0L
-                                    )
-                                    actionPreset = null
-                                    onDismiss()
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(label) }
-                        }
                         TextButton(
                             onClick = {
-                                val until = LocalDate.now()
-                                    .plusDays(1)
-                                    .atStartOfDay(ZoneId.systemDefault())
-                                    .toInstant()
-                                    .toEpochMilli()
-                                onSwitch(preset.id, (until - System.currentTimeMillis()).coerceAtLeast(0L))
+                                onSwitch(preset.id, 0L)
                                 actionPreset = null
                                 onDismiss()
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("到明天") }
+                        ) { Text("一直启用") }
+                        TextButton(
+                            onClick = {
+                                actionPreset = null
+                                durationPreset = preset
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("限时启用…") }
                     } else {
                         TextButton(
                             onClick = {
@@ -248,6 +230,45 @@ fun PresetSwitchDialog(
             },
             confirmButton = {
                 TextButton(onClick = { actionPreset = null }) { Text("取消") }
+            }
+        )
+    }
+
+    durationPreset?.let { preset ->
+        DurationPickerDialog(
+            title = "启用「${preset.name}」",
+            initialMillis = 60L * 60L * 1000L,
+            quickOptions = listOf(
+                30L * 60L * 1000L,
+                60L * 60L * 1000L,
+                120L * 60L * 1000L
+            ),
+            showSeconds = false,
+            maxMillis = 24L * 60L * 60L * 1000L,
+            specialOptions = listOf(
+                DurationSpecial("到明天", "tomorrow"),
+                DurationSpecial("一直", "forever")
+            ),
+            onDismiss = { durationPreset = null },
+            onConfirm = { millis ->
+                onSwitch(preset.id, millis)
+                durationPreset = null
+                onDismiss()
+            },
+            onSpecial = { key ->
+                val duration = if (key == "forever") {
+                    0L
+                } else {
+                    val until = LocalDate.now()
+                        .plusDays(1)
+                        .atStartOfDay(ZoneId.systemDefault())
+                        .toInstant()
+                        .toEpochMilli()
+                    (until - System.currentTimeMillis()).coerceAtLeast(0L)
+                }
+                onSwitch(preset.id, duration)
+                durationPreset = null
+                onDismiss()
             }
         )
     }

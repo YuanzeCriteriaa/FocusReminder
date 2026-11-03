@@ -45,6 +45,7 @@ import com.example.focusreminder.calendar.data.CalendarTaskInput
 import com.example.focusreminder.core.database.CalendarCategoryEntity
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
+import com.example.focusreminder.core.ui.DateTimePickerField
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -76,18 +77,8 @@ fun CalendarEventEditorDialog(
 
     var title by remember { mutableStateOf(event?.title ?: "") }
     var allDay by remember { mutableStateOf(event?.allDay ?: false) }
-    var startDate by remember { mutableStateOf(startZoned.toLocalDate().format(DATE_FORMAT)) }
-    var startTime by remember { mutableStateOf(startZoned.toLocalTime().format(TIME_FORMAT)) }
-    var endDate by remember {
-        mutableStateOf(
-            if (event?.allDay == true) {
-                endZoned.toLocalDate().minusDays(1).format(DATE_FORMAT)
-            } else {
-                endZoned.toLocalDate().format(DATE_FORMAT)
-            }
-        )
-    }
-    var endTime by remember { mutableStateOf(endZoned.toLocalTime().format(TIME_FORMAT)) }
+    var startMillis by remember { mutableStateOf(initialStart) }
+    var endMillis by remember { mutableStateOf(initialEnd) }
     var location by remember { mutableStateOf(event?.location ?: "") }
     var notes by remember { mutableStateOf(event?.notes ?: "") }
     var categoryId by remember { mutableStateOf(event?.categoryId) }
@@ -155,50 +146,53 @@ fun CalendarEventEditorDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("全天", style = MaterialTheme.typography.bodyLarge)
                         Spacer(Modifier.weight(1f))
-                        Switch(checked = allDay, onCheckedChange = { allDay = it })
+                        Switch(
+                            checked = allDay,
+                            onCheckedChange = { checked ->
+                                allDay = checked
+                                if (checked) {
+                                    val startDate = Instant.ofEpochMilli(startMillis)
+                                        .atZone(zone)
+                                        .toLocalDate()
+                                    val endDate = Instant.ofEpochMilli((endMillis - 1).coerceAtLeast(startMillis))
+                                        .atZone(zone)
+                                        .toLocalDate()
+                                    startMillis = startDate.atStartOfDay(zone)
+                                        .toInstant()
+                                        .toEpochMilli()
+                                    val inclusiveEnd = if (endDate.isBefore(startDate)) {
+                                        startDate
+                                    } else {
+                                        endDate
+                                    }
+                                    endMillis = inclusiveEnd.plusDays(1)
+                                        .atStartOfDay(zone)
+                                        .toInstant()
+                                        .toEpochMilli()
+                                }
+                            }
+                        )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = startDate,
-                            onValueChange = { startDate = it },
-                            label = { Text("开始日期") },
-                            placeholder = { Text("yyyy-MM-dd") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (!allDay) {
-                            OutlinedTextField(
-                                value = startTime,
-                                onValueChange = { startTime = it },
-                                label = { Text("开始时间") },
-                                placeholder = { Text("HH:mm") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
+                    DateTimePickerField(
+                        label = "开始",
+                        epochMillis = startMillis,
+                        allDay = allDay,
+                        onDateTimeChange = { startMillis = it }
+                    )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = endDate,
-                            onValueChange = { endDate = it },
-                            label = { Text(if (allDay) "结束日期（含）" else "结束日期") },
-                            placeholder = { Text("yyyy-MM-dd") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (!allDay) {
-                            OutlinedTextField(
-                                value = endTime,
-                                onValueChange = { endTime = it },
-                                label = { Text("结束时间") },
-                                placeholder = { Text("HH:mm") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
+                    DateTimePickerField(
+                        label = if (allDay) "结束日期（含）" else "结束",
+                        epochMillis = if (allDay) {
+                            (endMillis - 1).coerceAtLeast(startMillis)
+                        } else {
+                            endMillis
+                        },
+                        allDay = allDay,
+                        onDateTimeChange = { value ->
+                            endMillis = if (allDay) value + 24L * 60L * 60L * 1000L else value
                         }
-                    }
+                    )
 
                     ChipSection(
                         label = "分类",
@@ -270,42 +264,13 @@ fun CalendarEventEditorDialog(
                                 error = "请输入标题"
                                 return@Button
                             }
-                            val startLocalDate = viewModel.parseDate(startDate)
-                            val endLocalDate = viewModel.parseDate(endDate)
-                            if (startLocalDate == null || endLocalDate == null) {
-                                error = "日期格式应为 yyyy-MM-dd"
+                            if (endMillis <= startMillis) {
+                                error = if (allDay) {
+                                    "结束日期不能早于开始日期"
+                                } else {
+                                    "结束时间需要晚于开始时间"
+                                }
                                 return@Button
-                            }
-
-                            val startMillis: Long
-                            val endMillis: Long
-                            if (allDay) {
-                                if (endLocalDate.isBefore(startLocalDate)) {
-                                    error = "结束日期不能早于开始日期"
-                                    return@Button
-                                }
-                                startMillis = startLocalDate
-                                    .atStartOfDay(zone)
-                                    .toInstant()
-                                    .toEpochMilli()
-                                endMillis = endLocalDate
-                                    .plusDays(1)
-                                    .atStartOfDay(zone)
-                                    .toInstant()
-                                    .toEpochMilli()
-                            } else {
-                                val parsedStart = viewModel.parseDateTime(startDate, startTime)
-                                val parsedEnd = viewModel.parseDateTime(endDate, endTime)
-                                if (parsedStart == null || parsedEnd == null) {
-                                    error = "时间格式应为 HH:mm"
-                                    return@Button
-                                }
-                                if (parsedEnd <= parsedStart) {
-                                    error = "结束时间需要晚于开始时间"
-                                    return@Button
-                                }
-                                startMillis = parsedStart
-                                endMillis = parsedEnd
                             }
 
                             viewModel.saveEvent(
@@ -348,8 +313,7 @@ fun CalendarTaskEditorDialog(
 
     var title by remember { mutableStateOf(task?.title ?: "") }
     var allDay by remember { mutableStateOf(task?.allDay ?: false) }
-    var dueDate by remember { mutableStateOf(dueZoned.toLocalDate().format(DATE_FORMAT)) }
-    var dueTime by remember { mutableStateOf(dueZoned.toLocalTime().format(TIME_FORMAT)) }
+    var dueMillis by remember { mutableStateOf(initialDue) }
     var priority by remember { mutableStateOf(task?.priority ?: "MEDIUM") }
     var categoryId by remember { mutableStateOf(task?.categoryId) }
     var notes by remember { mutableStateOf(task?.notes ?: "") }
@@ -418,29 +382,28 @@ fun CalendarTaskEditorDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("全天截止", style = MaterialTheme.typography.bodyLarge)
                         Spacer(Modifier.weight(1f))
-                        Switch(checked = allDay, onCheckedChange = { allDay = it })
+                        Switch(
+                            checked = allDay,
+                            onCheckedChange = { checked ->
+                                allDay = checked
+                                if (checked) {
+                                    val date = Instant.ofEpochMilli(dueMillis)
+                                        .atZone(zone)
+                                        .toLocalDate()
+                                    dueMillis = date.atStartOfDay(zone)
+                                        .toInstant()
+                                        .toEpochMilli()
+                                }
+                            }
+                        )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = dueDate,
-                            onValueChange = { dueDate = it },
-                            label = { Text("截止日期") },
-                            placeholder = { Text("yyyy-MM-dd") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (!allDay) {
-                            OutlinedTextField(
-                                value = dueTime,
-                                onValueChange = { dueTime = it },
-                                label = { Text("截止时间") },
-                                placeholder = { Text("HH:mm") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
+                    DateTimePickerField(
+                        label = "截止",
+                        epochMillis = dueMillis,
+                        allDay = allDay,
+                        onDateTimeChange = { dueMillis = it }
+                    )
 
                     Text("优先级", style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -524,22 +487,10 @@ fun CalendarTaskEditorDialog(
                                 error = "请输入标题"
                                 return@Button
                             }
-                            val dueLocalDate = viewModel.parseDate(dueDate)
-                                ?: run {
-                                    error = "日期格式应为 yyyy-MM-dd"
-                                    return@Button
-                                }
-                            val dueMillis = if (allDay) {
-                                dueLocalDate
-                                    .atStartOfDay(zone)
-                                    .toInstant()
-                                    .toEpochMilli()
-                            } else {
-                                viewModel.parseDateTime(dueDate, dueTime)
-                                    ?: run {
-                                        error = "时间格式应为 HH:mm"
-                                        return@Button
-                                    }
+                            val dueAt = dueMillis
+                            if (dueAt <= 0L) {
+                                error = "请选择截止时间"
+                                return@Button
                             }
 
                             viewModel.saveTask(
@@ -547,7 +498,7 @@ fun CalendarTaskEditorDialog(
                                     id = task?.id ?: 0L,
                                     title = title,
                                     allDay = allDay,
-                                    dueAt = dueMillis,
+                                    dueAt = dueAt,
                                     priority = priority,
                                     notes = notes,
                                     categoryId = categoryId,

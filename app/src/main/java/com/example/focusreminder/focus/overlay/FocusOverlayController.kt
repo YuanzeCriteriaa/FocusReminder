@@ -17,6 +17,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.TextView
@@ -282,15 +283,41 @@ class FocusOverlayController(
         panel.addView(title)
 
         val picker = NumberPicker(context).apply {
-            minValue = 0
-            maxValue = FocusOverlayConfigStore.REST_MINUTES.lastIndex
-            displayedValues = FocusOverlayConfigStore.REST_MINUTES
-                .map { "$it 分钟" }
-                .toTypedArray()
-            value = 1
+            minValue = 1
+            maxValue = 60
+            displayedValues = (1..60).map { "$it 分钟" }.toTypedArray()
+            value = 10
             wrapSelectorWheel = false
         }
-        panel.addView(picker)
+
+        val quickRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        FocusOverlayConfigStore.REST_MINUTES.forEach { minutes ->
+            val chip = Button(context).apply {
+                text = "${minutes}分"
+                textSize = 13f
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(0, 0, 0, 0)
+                setOnClickListener { picker.value = minutes }
+            }
+            quickRow.addView(
+                chip,
+                LinearLayout.LayoutParams(dp(56), dp(40)).apply {
+                    marginEnd = dp(6)
+                }
+            )
+        }
+        val quickScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(quickRow)
+        }
+        panel.addView(quickScroll, matchWidthWrap(top = 8))
+        panel.addView(picker, matchWidthWrap(top = 4))
 
         val buttons = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -322,7 +349,7 @@ class FocusOverlayController(
         }
         cancel.setOnClickListener { closePicker(restartCountdown = true) }
         confirm.setOnClickListener {
-            val minutes = FocusOverlayConfigStore.REST_MINUTES[picker.value]
+            val minutes = picker.value
             hide()
             onRest(minutes)
         }

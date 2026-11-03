@@ -15,11 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -42,12 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.focusreminder.Rule
+import com.example.focusreminder.core.ui.DurationPickerField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -62,25 +62,19 @@ fun RuleEditorDialog(
     var appLabel by remember { mutableStateOf(initial?.appLabel.orEmpty()) }
 
     val initialThreshold = initial?.thresholdMillis ?: 20_000L
-    var thresholdH by remember { mutableStateOf((initialThreshold / 3_600_000L).toString()) }
-    var thresholdM by remember { mutableStateOf(((initialThreshold % 3_600_000L) / 60_000L).toString()) }
-    var thresholdS by remember { mutableStateOf(((initialThreshold % 60_000L) / 1_000L).toString()) }
+    var thresholdMillis by remember { mutableStateOf(initialThreshold) }
 
     var message by remember { mutableStateOf(initial?.message.orEmpty()) }
 
     val initialRepeat = initial?.repeatIntervalMillis ?: 0L
     var noRepeat by remember { mutableStateOf(initialRepeat <= 0L) }
-    var repeatH by remember { mutableStateOf((initialRepeat / 3_600_000L).toString()) }
-    var repeatM by remember { mutableStateOf(((initialRepeat % 3_600_000L) / 60_000L).toString()) }
-    var repeatS by remember { mutableStateOf(((initialRepeat % 60_000L) / 1_000L).toString()) }
+    var repeatMillis by remember { mutableStateOf(initialRepeat) }
 
     var ackText by remember { mutableStateOf(initial?.ackText ?: "我知道了") }
     var closeText by remember { mutableStateOf(initial?.closeText ?: "那我走？") }
 
     val initialGrace = initial?.shortLeaveGraceMillis ?: Rule.DEFAULT_SHORT_LEAVE_GRACE_MS
-    var graceH by remember { mutableStateOf((initialGrace / 3_600_000L).toString()) }
-    var graceM by remember { mutableStateOf(((initialGrace % 3_600_000L) / 60_000L).toString()) }
-    var graceS by remember { mutableStateOf(((initialGrace % 60_000L) / 1_000L).toString()) }
+    var graceMillis by remember { mutableStateOf(initialGrace) }
 
     var strongMode by remember { mutableStateOf(initial?.strongMode ?: true) }
     var overlayTitle by remember { mutableStateOf(initial?.overlayTitle.orEmpty()) }
@@ -151,13 +145,13 @@ fun RuleEditorDialog(
                     }
 
                     Text("停留时长", style = MaterialTheme.typography.titleSmall)
-                    TimeFields(
-                        h = thresholdH,
-                        m = thresholdM,
-                        s = thresholdS,
-                        onH = { thresholdH = it },
-                        onM = { thresholdM = it },
-                        onS = { thresholdS = it }
+                    DurationPickerField(
+                        label = "停留时长",
+                        valueMillis = thresholdMillis,
+                        quickOptions = listOf(20_000L, 30_000L, 60_000L, 300_000L, 600_000L, 1_800_000L, 3_600_000L),
+                        showSeconds = true,
+                        maxMillis = 24L * 60L * 60L * 1000L,
+                        onChange = { thresholdMillis = it }
                     )
 
                     OutlinedTextField(
@@ -181,13 +175,13 @@ fun RuleEditorDialog(
                     }
                     if (!noRepeat) {
                         Text("未确认时的重复间隔", style = MaterialTheme.typography.bodySmall)
-                        TimeFields(
-                            h = repeatH,
-                            m = repeatM,
-                            s = repeatS,
-                            onH = { repeatH = it },
-                            onM = { repeatM = it },
-                            onS = { repeatS = it }
+                        DurationPickerField(
+                            label = "重复间隔",
+                            valueMillis = repeatMillis,
+                            quickOptions = listOf(20_000L, 30_000L, 60_000L, 300_000L, 600_000L, 1_800_000L, 3_600_000L),
+                            showSeconds = true,
+                            maxMillis = 24L * 60L * 60L * 1000L,
+                            onChange = { repeatMillis = it }
                         )
                     }
 
@@ -213,13 +207,13 @@ fun RuleEditorDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    TimeFields(
-                        h = graceH,
-                        m = graceM,
-                        s = graceS,
-                        onH = { graceH = it },
-                        onM = { graceM = it },
-                        onS = { graceS = it }
+                    DurationPickerField(
+                        label = "短离开宽限",
+                        valueMillis = graceMillis,
+                        quickOptions = listOf(300_000L, 600_000L, 1_800_000L, 3_600_000L),
+                        showSeconds = false,
+                        maxMillis = 60L * 60L * 1000L,
+                        onChange = { graceMillis = it }
                     )
 
                     HorizontalDivider()
@@ -308,9 +302,9 @@ fun RuleEditorDialog(
                     }
                     Button(
                         onClick = {
-                            val thresholdMillis = toMillis(thresholdH, thresholdM, thresholdS)
-                            val repeatMillis = if (noRepeat) 0L else toMillis(repeatH, repeatM, repeatS)
-                            val graceMillis = toMillis(graceH, graceM, graceS)
+                            val thresholdMillis = thresholdMillis
+                            val repeatMillis = if (noRepeat) 0L else repeatMillis
+                            val graceMillis = graceMillis
                             when {
                                 packageName.isBlank() -> error = "请先选择目标应用"
                                 thresholdMillis <= 0L -> error = "停留时长必须大于 0"
@@ -358,53 +352,6 @@ fun RuleEditorDialog(
             }
         }
     }
-}
-
-@Composable
-private fun TimeFields(
-    h: String,
-    m: String,
-    s: String,
-    onH: (String) -> Unit,
-    onM: (String) -> Unit,
-    onS: (String) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        NumberField("时", h, onH, Modifier.weight(1f))
-        NumberField("分", m, onM, Modifier.weight(1f))
-        NumberField("秒", s, onS, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun NumberField(
-    label: String,
-    value: String,
-    onChange: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { input ->
-            if (input.length <= 3 && input.all { it.isDigit() }) {
-                onChange(input)
-            }
-        },
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = modifier
-    )
-}
-
-private fun toMillis(h: String, m: String, s: String): Long {
-    val hours = h.toLongOrNull() ?: 0L
-    val minutes = m.toLongOrNull() ?: 0L
-    val seconds = s.toLongOrNull() ?: 0L
-    return (hours * 3600L + minutes * 60L + seconds) * 1000L
 }
 
 private data class AppInfo(
