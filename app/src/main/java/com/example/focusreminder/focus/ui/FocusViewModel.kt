@@ -282,7 +282,39 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 is UpsertRuleResult.DuplicatePackage -> {
-                    emit(FocusEvent.Message("「${result.existing.appLabel}」已有规则，请直接编辑"))
+                    val existing = result.existing
+                    val alreadyInActivePreset = _state.value.rules
+                        .any { it.packageName == existing.packageName }
+                    if (alreadyInActivePreset) {
+                        emit(FocusEvent.Message("「${existing.appLabel}」在当前预设已有规则，请直接编辑"))
+                    } else {
+                        // 同一应用在不同预设中使用同一 canonical ruleId，但各自保存不同设置。
+                        val attached = rule.copy(
+                            id = existing.id,
+                            notificationId = existing.notificationId,
+                            createdAt = existing.createdAt,
+                            syncId = existing.syncId
+                        )
+                        when (val retry = repository.upsert(attached)) {
+                            is UpsertRuleResult.Success -> {
+                                presetManager.upsertActiveRule(retry.rule)
+                                emit(
+                                    FocusEvent.Message(
+                                        "已把「${retry.rule.appLabel}」添加到当前预设"
+                                    )
+                                )
+                            }
+
+                            UpsertRuleResult.NotificationIdExhausted ->
+                                emit(FocusEvent.Message("通知 ID 已用尽，请先删除旧规则"))
+
+                            UpsertRuleResult.InvalidRule ->
+                                emit(FocusEvent.Message("请检查应用、停留时长和宽限"))
+
+                            is UpsertRuleResult.DuplicatePackage ->
+                                emit(FocusEvent.Message("「${existing.appLabel}」已有规则，请直接编辑"))
+                        }
+                    }
                 }
 
                 UpsertRuleResult.NotificationIdExhausted -> {

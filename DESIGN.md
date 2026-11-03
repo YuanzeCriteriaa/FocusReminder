@@ -68,7 +68,7 @@ Windows 版（C#/WinForms）功能更简单，本次**不改动**，仅作为功
 | 17 | 转账 | 单独展示，不计收支 |
 | 18 | 分类 | 内置常用 + 自定义；内置商户库 + 用户规则 + 学习 |
 | 19 | 主题 | 动态取色（Android 12+）+ 品牌色回退 |
-| 20 | 版本 | versionCode 10 / versionName 2.3.4；保留 applicationId 以覆盖安装 |
+| 20 | 版本 | versionCode 11 / versionName 2.3.5；保留 applicationId 以覆盖安装 |
 | 21 | 顺序 | 先专注重构（含统计），再记账 |
 | 22 | 服务号通知 | 不支持直接读取服务号数据；消费类通知走「自定义通知解析规则」生成草稿；优先寻找账单导出 |
 | 23 | 校园卡数据源 | 小富宝 H5 无导出，采用截图 OCR（本地、不联网），不引入 INTERNET |
@@ -1022,7 +1022,7 @@ App 内提供同样的图文引导，并说明「微信/支付宝没有对第三
 {
   "schemaVersion": 1,
   "exportedAt": "2026-10-24T12:00:00+08:00",
-  "appVersion": "2.3.4",
+  "appVersion": "2.3.5",
   "focusRules": [],
   "focusSegments": [],
   "focusDailyUsage": [],
@@ -1278,10 +1278,10 @@ OCR 使用 bundled 离线模型，不依赖网络或 Google Play 服务。
 
 ### 13.1 版本号
 
-- `versionCode = 10`
-- `versionName = "2.3.4"`
-- 开发期每次安装递增 `versionCode`（11、12…），发布前回填正式值。
-- 理由：2.3.4 将统计点击详情改为图表内联显示，按补丁版本升级。
+- `versionCode = 11`
+- `versionName = "2.3.5"`
+- 开发期每次安装递增 `versionCode`（12、13…），发布前回填正式值。
+- 理由：2.3.5 修复同一应用无法加入多个预设的问题，按补丁版本升级。
 
 ### 13.2 包名与升级
 
