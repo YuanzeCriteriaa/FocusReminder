@@ -14,6 +14,9 @@ object NotificationIds {
     const val BOOKKEEPING_START = 20_000
     const val BOOKKEEPING_END = 29_999
 
+    const val REMINDER_START = 30_000
+    const val REMINDER_END = 39_999
+
     const val HEALTH = 90_001
     const val DAILY_SUMMARY = 90_002
     const val BOOK_DRAFT = 90_003

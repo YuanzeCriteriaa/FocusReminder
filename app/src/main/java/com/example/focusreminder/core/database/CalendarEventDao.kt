@@ -42,6 +42,9 @@ interface CalendarEventDao {
     @Query("SELECT * FROM calendar_event ORDER BY id")
     suspend fun loadAllBackup(): List<CalendarEventEntity>
 
+    @Query("SELECT * FROM calendar_event ORDER BY startAt DESC")
+    suspend fun loadAll(): List<CalendarEventEntity>
+
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun insertAllBackup(rows: List<CalendarEventEntity>)
 

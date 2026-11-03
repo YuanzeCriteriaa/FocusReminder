@@ -285,6 +285,10 @@ class DetectionHelper(
             return
         }
 
+        if (!rule.strongMode && now < session.getSnoozeUntil(rule.id)) {
+            return
+        }
+
         if (rule.strongMode) {
             if (state.graceUntil == 0L) {
                 beginGrace(rule, state, now)
@@ -497,6 +501,23 @@ class DetectionHelper(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val swipeSnoozePi = if (!strong && !rule.notificationSticky) {
+            val snoozeIntent = Intent(AckReceiver.ACTION_SNOOZE).apply {
+                setPackage(context.packageName)
+                putExtra(AckReceiver.EXTRA_RULE_ID, rule.id)
+                putExtra(AckReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+                putExtra(AckReceiver.EXTRA_SNOOZE_MINUTES, rule.swipeSnoozeMinutes)
+            }
+            PendingIntent.getBroadcast(
+                context,
+                notificationId * 10 + 3,
+                snoozeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            null
+        }
+
         val ackText = rule.ackText?.trim()
         val closeText = rule.closeText?.trim()
 
@@ -516,8 +537,11 @@ class DetectionHelper(
             .setContentText(finalContent)
             .setStyle(Notification.BigTextStyle().bigText(finalContent))
             .setContentIntent(pi)
-            .setOngoing(strong)
-            .setAutoCancel(!strong)
+            .setOngoing(strong || rule.notificationSticky)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(false)
+
+        swipeSnoozePi?.let(builder::setDeleteIntent)
 
         if (!strong && !ackText.isNullOrBlank()) {
             builder.addAction(0, ackText, ackPi)

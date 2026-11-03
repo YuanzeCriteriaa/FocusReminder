@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.example.focusreminder.bookkeeping.data.BookkeepingRepository
 import com.example.focusreminder.calendar.data.CalendarRepository
+import com.example.focusreminder.calendar.data.ReminderRepository
 import com.example.focusreminder.core.backup.BackupRepository
 import com.example.focusreminder.core.database.FocusBookDatabase
 import com.example.focusreminder.core.database.MIGRATION_1_2
@@ -13,6 +14,7 @@ import com.example.focusreminder.core.database.MIGRATION_4_5
 import com.example.focusreminder.core.database.MIGRATION_5_6
 import com.example.focusreminder.core.database.MIGRATION_6_7
 import com.example.focusreminder.core.database.MIGRATION_7_8
+import com.example.focusreminder.core.database.MIGRATION_8_9
 import com.example.focusreminder.focus.data.FocusRuleRepository
 import com.example.focusreminder.focus.data.FocusStatsRepository
 import com.example.focusreminder.focus.data.V1Migration
@@ -44,7 +46,8 @@ class AppContainer(context: Context) {
             MIGRATION_4_5,
             MIGRATION_5_6,
             MIGRATION_6_7,
-            MIGRATION_7_8
+            MIGRATION_7_8,
+            MIGRATION_8_9
         ).build()
     }
 
@@ -77,6 +80,14 @@ class AppContainer(context: Context) {
             taskDao = database.calendarTaskDao(),
             reminderDao = database.calendarReminderDao(),
             categoryDao = database.calendarCategoryDao()
+        )
+    }
+
+    val reminderRepository: ReminderRepository by lazy {
+        ReminderRepository(
+            context = appContext,
+            itemDao = database.reminderItemDao(),
+            occurrenceDao = database.reminderOccurrenceDao()
         )
     }
 

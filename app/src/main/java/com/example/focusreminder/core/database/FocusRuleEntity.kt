@@ -31,6 +31,8 @@ data class FocusRuleEntity(
     val overlayLeaveText: String? = null,
     val overlayDelayText: String? = null,
     val overlayRestText: String? = null,
+    val notificationSticky: Boolean = true,
+    val swipeSnoozeMinutes: Int = 10,
     val createdAt: Long,
     val updatedAt: Long,
     val syncId: String

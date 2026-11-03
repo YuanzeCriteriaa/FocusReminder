@@ -22,6 +22,7 @@ class StartupReceiver : BroadcastReceiver() {
         if (app != null) {
             app.container.appScope.launch {
                 app.container.calendarRepository.rescheduleAll(context)
+                app.container.reminderRepository.rescheduleAll()
             }
         }
 

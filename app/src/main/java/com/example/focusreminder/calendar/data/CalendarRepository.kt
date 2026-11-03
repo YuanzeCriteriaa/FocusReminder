@@ -179,6 +179,10 @@ class CalendarRepository(
 
     suspend fun loadTask(id: Long): CalendarTaskEntity? = taskDao.findById(id)
 
+    suspend fun allEvents(): List<CalendarEventEntity> = eventDao.loadAll()
+
+    suspend fun allTasks(): List<CalendarTaskEntity> = taskDao.loadAll()
+
     suspend fun loadReminder(id: Long): CalendarReminderEntity? = reminderDao.findById(id)
 
     suspend fun reminderOffset(itemType: String, itemId: Long): Int? =

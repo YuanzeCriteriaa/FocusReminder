@@ -25,10 +25,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CalendarTagEntity::class,
         CalendarEventTagCrossRef::class,
         CalendarTaskTagCrossRef::class,
+        ReminderItemEntity::class,
+        ReminderOccurrenceEntity::class,
         NotificationRuleEntity::class,
         PaymentDraftEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -44,6 +46,8 @@ abstract class FocusBookDatabase : RoomDatabase() {
     abstract fun calendarReminderDao(): CalendarReminderDao
     abstract fun calendarCategoryDao(): CalendarCategoryDao
     abstract fun calendarCompletionLogDao(): CalendarCompletionLogDao
+    abstract fun reminderItemDao(): ReminderItemDao
+    abstract fun reminderOccurrenceDao(): ReminderOccurrenceDao
     abstract fun notificationRuleDao(): NotificationRuleDao
     abstract fun paymentDraftDao(): PaymentDraftDao
 }
@@ -459,5 +463,67 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         db.execSQL("ALTER TABLE focus_rule ADD COLUMN overlayLeaveText TEXT")
         db.execSQL("ALTER TABLE focus_rule ADD COLUMN overlayDelayText TEXT")
         db.execSQL("ALTER TABLE focus_rule ADD COLUMN overlayRestText TEXT")
+    }
+}
+
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE focus_rule ADD COLUMN notificationSticky INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE focus_rule ADD COLUMN swipeSnoozeMinutes INTEGER NOT NULL DEFAULT 10")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS reminder_item (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                title TEXT,
+                notes TEXT,
+                dateMode TEXT NOT NULL,
+                startDate TEXT NOT NULL,
+                endDate TEXT,
+                recurrenceType TEXT,
+                recurrenceWeekdays TEXT,
+                intervalValue INTEGER NOT NULL,
+                timeMode TEXT NOT NULL,
+                timeMinutes TEXT,
+                intervalStartMinute INTEGER,
+                intervalEndMinute INTEGER,
+                intervalMinutes INTEGER,
+                advanceMinutes INTEGER NOT NULL,
+                snoozeMinutes INTEGER NOT NULL,
+                maxSnooze INTEGER NOT NULL,
+                dismissMode TEXT NOT NULL,
+                enabled INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL,
+                syncId TEXT NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_reminder_item_enabled ON reminder_item (enabled)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_reminder_item_startDate ON reminder_item (startDate)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_reminder_item_syncId ON reminder_item (syncId)")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS reminder_occurrence (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                reminderId INTEGER NOT NULL,
+                scheduledAt INTEGER NOT NULL,
+                phase TEXT NOT NULL,
+                status TEXT NOT NULL,
+                repeatCount INTEGER NOT NULL,
+                nextAlertAt INTEGER,
+                lastAlertAt INTEGER,
+                completedAt INTEGER,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_reminder_occurrence_reminderId ON reminder_occurrence (reminderId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_reminder_occurrence_scheduledAt ON reminder_occurrence (scheduledAt)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_reminder_occurrence_status ON reminder_occurrence (status)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_reminder_occurrence_nextAlertAt ON reminder_occurrence (nextAlertAt)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_reminder_occurrence_reminderId_scheduledAt ON reminder_occurrence (reminderId, scheduledAt)")
     }
 }

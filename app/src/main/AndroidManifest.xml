@@ -65,6 +65,18 @@
         </receiver>
 
         <receiver
+            android:name=".calendar.notify.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.focusreminder.reminder.ACTION_FIRE" />
+                <action android:name="com.example.focusreminder.reminder.ACTION_COMPLETE" />
+                <action android:name="com.example.focusreminder.reminder.ACTION_SNOOZE" />
+                <action android:name="com.example.focusreminder.reminder.ACTION_SKIP" />
+                <action android:name="com.example.focusreminder.reminder.ACTION_DISMISS" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".notifications.DraftActionReceiver"
             android:exported="false">
             <intent-filter>
@@ -87,6 +99,7 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="com.example.focusreminder.ACTION_ACK" />
+                <action android:name="com.example.focusreminder.ACTION_SNOOZE" />
             </intent-filter>
         </receiver>
 

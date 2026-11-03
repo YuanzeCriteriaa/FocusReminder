@@ -6,10 +6,20 @@ import androidx.lifecycle.viewModelScope
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.calendar.data.CalendarEventInput
 import com.example.focusreminder.calendar.data.CalendarRepository
+import com.example.focusreminder.calendar.data.CalendarSearchEngine
+import com.example.focusreminder.calendar.data.CalendarSearchFilters
+import com.example.focusreminder.calendar.data.CalendarSearchResult
 import com.example.focusreminder.calendar.data.CalendarTaskInput
+import com.example.focusreminder.calendar.data.ReminderInput
+import com.example.focusreminder.calendar.data.ReminderOverviewItem
+import com.example.focusreminder.calendar.data.ReminderRules
+import com.example.focusreminder.calendar.data.ReminderScheduleCalculator
+import com.example.focusreminder.calendar.data.ReminderSlot
 import com.example.focusreminder.core.database.CalendarCategoryEntity
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
+import com.example.focusreminder.core.database.ReminderItemEntity
+import com.example.focusreminder.core.database.ReminderOccurrenceEntity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -18,6 +28,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,19 +36,32 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class CalendarUiState(
     val month: YearMonth = YearMonth.now(),
     val selectedDate: LocalDate = LocalDate.now(),
     val events: List<CalendarEventEntity> = emptyList(),
     val tasks: List<CalendarTaskEntity> = emptyList(),
-    val categories: List<CalendarCategoryEntity> = emptyList()
+    val categories: List<CalendarCategoryEntity> = emptyList(),
+    val reminders: List<ReminderItemEntity> = emptyList(),
+    val reminderOccurrences: List<ReminderOccurrenceEntity> = emptyList(),
+    val pendingReminderOccurrences: List<ReminderOccurrenceEntity> = emptyList()
+)
+
+data class DayReminderItem(
+    val reminder: ReminderItemEntity,
+    val times: List<Int>,
+    val status: String,
+    val allDay: Boolean,
+    val nextAlertAt: Long?
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = (application as FocusBookApplication).container.calendarRepository
+    private val reminderRepository = (application as FocusBookApplication).container.reminderRepository
     private val zone = ZoneId.systemDefault()
 
     private val _month = MutableStateFlow(YearMonth.now())
@@ -61,15 +85,34 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 val (start, end) = monthRange(month)
                 combine(
                     repository.eventsBetween(start, end),
-                    repository.tasksBetween(start, end)
-                ) { events, tasks -> events to tasks }
-            }.collect { (events, tasks) ->
-                _state.update { it.copy(events = events, tasks = tasks) }
+                    repository.tasksBetween(start, end),
+                    reminderRepository.occurrencesBetween(start, end)
+                ) { events, tasks, occurrences ->
+                    Triple(events, tasks, occurrences)
+                }
+            }.collect { (events, tasks, occurrences) ->
+                _state.update {
+                    it.copy(
+                        events = events,
+                        tasks = tasks,
+                        reminderOccurrences = occurrences
+                    )
+                }
             }
         }
         viewModelScope.launch {
             repository.categories.collect { categories ->
                 _state.update { it.copy(categories = categories) }
+            }
+        }
+        viewModelScope.launch {
+            reminderRepository.items.collect { reminders ->
+                _state.update { it.copy(reminders = reminders) }
+            }
+        }
+        viewModelScope.launch {
+            reminderRepository.pendingOccurrences.collect { occurrences ->
+                _state.update { it.copy(pendingReminderOccurrences = occurrences) }
             }
         }
     }
@@ -110,6 +153,159 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     fun setTaskCompleted(id: Long, completed: Boolean) {
         viewModelScope.launch { repository.setTaskCompleted(id, completed) }
+    }
+
+    fun saveReminder(input: ReminderInput) {
+        viewModelScope.launch { reminderRepository.save(input) }
+    }
+
+    fun deleteReminder(id: Long) {
+        viewModelScope.launch { reminderRepository.delete(id) }
+    }
+
+    fun setReminderEnabled(id: Long, enabled: Boolean) {
+        viewModelScope.launch { reminderRepository.setEnabled(id, enabled) }
+    }
+
+    fun reminderInput(item: ReminderItemEntity): ReminderInput = reminderRepository.toInput(item)
+
+    fun reminderTitle(item: ReminderItemEntity): String =
+        item.title?.takeIf { it.isNotBlank() } ?: "提醒"
+
+    fun reminderSummary(item: ReminderItemEntity): String =
+        ReminderScheduleCalculator.summary(item)
+
+    fun reminderTimeSummary(item: ReminderItemEntity): String =
+        ReminderScheduleCalculator.timeSummary(item)
+
+    fun dayReminders(date: LocalDate): List<DayReminderItem> {
+        val today = LocalDate.now()
+        return _state.value.reminders
+            .filter { it.enabled }
+            .mapNotNull { item ->
+                if (!ReminderScheduleCalculator.matchesDate(item, date)) return@mapNotNull null
+                val slots = ReminderScheduleCalculator.slotsOnDate(item, date, zone)
+                val displayOnly = item.timeMode == ReminderRules.TIME_DISPLAY_ONLY
+                if (!displayOnly && slots.isEmpty()) return@mapNotNull null
+                val rows = slots.mapNotNull { slot ->
+                    occurrenceFor(item.id, slot.scheduledAt)
+                }
+                val status = when {
+                    displayOnly -> "仅显示"
+                    rows.any { it.status == ReminderOccurrenceEntity.STATUS_PENDING } -> "待确认"
+                    rows.any { it.status == ReminderOccurrenceEntity.STATUS_MISSED } -> "未确认"
+                    rows.isNotEmpty() && rows.all { it.status == ReminderOccurrenceEntity.STATUS_DONE } -> "已完成"
+                    rows.any { it.status == ReminderOccurrenceEntity.STATUS_SKIPPED } -> "已跳过"
+                    date.isBefore(today) -> "未确认"
+                    else -> "计划"
+                }
+                val pending = _state.value.pendingReminderOccurrences
+                    .firstOrNull { it.reminderId == item.id }
+                DayReminderItem(
+                    reminder = item,
+                    times = slots.map { it.minuteOfDay },
+                    status = status,
+                    allDay = displayOnly,
+                    nextAlertAt = pending?.nextAlertAt
+                )
+            }
+            .sortedWith(
+                compareBy<DayReminderItem>(
+                    { if (it.allDay) 0 else 1 },
+                    { it.times.firstOrNull() ?: 0 }
+                )
+            )
+    }
+
+    fun reminderDatesInVisibleRange(): Set<LocalDate> {
+        val start = _state.value.month.atDay(1).minusDays(7)
+        val end = _state.value.month.plusMonths(1).atDay(1).plusDays(6)
+        val result = mutableSetOf<LocalDate>()
+        _state.value.reminders.filter { it.enabled }.forEach { item ->
+            val hasTime = item.timeMode == ReminderRules.TIME_DISPLAY_ONLY ||
+                ReminderScheduleCalculator.timesOfDay(item).isNotEmpty()
+            if (!hasTime) return@forEach
+            var date = start
+            while (!date.isAfter(end)) {
+                if (ReminderScheduleCalculator.matchesDate(item, date)) {
+                    result += date
+                }
+                date = date.plusDays(1)
+            }
+        }
+        return result
+    }
+
+    fun reminderOverview(): List<ReminderOverviewItem> {
+        val now = System.currentTimeMillis()
+        val today = LocalDate.now()
+        return _state.value.reminders.map { item ->
+            val pending = _state.value.pendingReminderOccurrences
+                .firstOrNull { it.reminderId == item.id }
+            val latest = (_state.value.reminderOccurrences +
+                _state.value.pendingReminderOccurrences)
+                .filter { it.reminderId == item.id }
+                .maxByOrNull { it.scheduledAt }
+            val next = ReminderScheduleCalculator.nextSlot(item, now, zone)
+            val nextDisplayDate = if (item.timeMode == ReminderRules.TIME_DISPLAY_ONLY) {
+                ReminderScheduleCalculator.nextDisplayDate(item, LocalDate.now())
+            } else {
+                null
+            }
+            val nextAt = pending?.nextAlertAt
+                ?: next?.scheduledAt
+                ?: nextDisplayDate?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
+                ?: latest?.scheduledAt
+            val nextDate = nextAt?.let {
+                Instant.ofEpochMilli(it).atZone(zone).toLocalDate()
+            }
+            val status = when {
+                !item.enabled -> "已停用"
+                pending != null -> "待确认"
+                item.timeMode == ReminderRules.TIME_DISPLAY_ONLY -> "仅显示"
+                next != null -> "计划"
+                latest?.status == ReminderOccurrenceEntity.STATUS_DONE -> "已完成"
+                latest?.status == ReminderOccurrenceEntity.STATUS_MISSED -> "未确认"
+                latest?.status == ReminderOccurrenceEntity.STATUS_SKIPPED -> "已跳过"
+                else -> "已结束"
+            }
+            ReminderOverviewItem(
+                reminderId = item.id,
+                title = reminderTitle(item),
+                notes = item.notes,
+                enabled = item.enabled,
+                status = status,
+                nextTriggerAt = nextAt,
+                isToday = nextDate == today,
+                isPast = nextDate?.isBefore(today)
+                    ?: (status in setOf("已完成", "未确认", "已跳过", "已结束"))
+            )
+        }.sortedWith(compareBy({ !it.enabled }, { it.nextTriggerAt ?: Long.MAX_VALUE }))
+    }
+
+    suspend fun search(filters: CalendarSearchFilters): List<CalendarSearchResult> =
+        withContext(Dispatchers.IO) {
+            CalendarSearchEngine.search(
+                events = repository.allEvents(),
+                tasks = repository.allTasks(),
+                reminders = reminderRepository.loadAll(),
+                occurrences = reminderRepository.allOccurrences(),
+                categories = _state.value.categories,
+                filters = filters,
+                zone = zone
+            )
+        }
+
+    private fun occurrenceFor(
+        reminderId: Long,
+        scheduledAt: Long
+    ): ReminderOccurrenceEntity? {
+        val state = _state.value
+        return state.reminderOccurrences.firstOrNull {
+            it.reminderId == reminderId && it.scheduledAt == scheduledAt
+        } ?: state.pendingReminderOccurrences.firstOrNull {
+            it.reminderId == reminderId && it.scheduledAt == scheduledAt
+        }
     }
 
     suspend fun reminderOffset(itemType: String, itemId: Long): Int? =

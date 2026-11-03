@@ -17,7 +17,10 @@ import com.example.focusreminder.core.database.FocusDailyUsageEntity
 import com.example.focusreminder.core.database.FocusMonthlyAggEntity
 import com.example.focusreminder.core.database.FocusRuleEntity
 import com.example.focusreminder.core.database.FocusSegmentEntity
+import com.example.focusreminder.core.database.ReminderItemEntity
+import com.example.focusreminder.core.database.ReminderOccurrenceEntity
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonObject
 import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.time.ZoneId
@@ -45,7 +48,9 @@ data class BackupPayload(
     val calendarEvents: List<CalendarEventEntity>? = null,
     val calendarTasks: List<CalendarTaskEntity>? = null,
     val calendarReminders: List<CalendarReminderEntity>? = null,
-    val calendarCompletionLogs: List<CalendarCompletionLogEntity>? = null
+    val calendarCompletionLogs: List<CalendarCompletionLogEntity>? = null,
+    val reminderItems: List<ReminderItemEntity>? = null,
+    val reminderOccurrences: List<ReminderOccurrenceEntity>? = null
 )
 
 data class BackupImportResult(
@@ -54,7 +59,8 @@ data class BackupImportResult(
     val bookTransactions: Int,
     val bookAccounts: Int,
     val calendarEvents: Int,
-    val calendarTasks: Int
+    val calendarTasks: Int,
+    val reminderItems: Int = 0
 )
 
 class BackupFormatException(message: String) : Exception(message)
@@ -85,7 +91,9 @@ class BackupRepository(
             calendarEvents = database.calendarEventDao().loadAllBackup(),
             calendarTasks = database.calendarTaskDao().loadAllBackup(),
             calendarReminders = database.calendarReminderDao().loadAllBackup(),
-            calendarCompletionLogs = database.calendarCompletionLogDao().loadAllBackup()
+            calendarCompletionLogs = database.calendarCompletionLogDao().loadAllBackup(),
+            reminderItems = database.reminderItemDao().loadAllBackup(),
+            reminderOccurrences = database.reminderOccurrenceDao().loadAllBackup()
         )
         gson.toJson(payload)
     }
@@ -149,7 +157,7 @@ class BackupRepository(
             )
         }
 
-        val focusRules = payload.focusRules.orEmpty()
+        val focusRules = normalizeFocusRules(payload, text)
         val focusSegments = payload.focusSegments.orEmpty()
         val focusDaily = payload.focusDaily.orEmpty()
         val focusMonthly = payload.focusMonthly.orEmpty()
@@ -163,6 +171,8 @@ class BackupRepository(
         val calendarTasks = payload.calendarTasks.orEmpty()
         val calendarReminders = payload.calendarReminders.orEmpty()
         val calendarCompletionLogs = payload.calendarCompletionLogs.orEmpty()
+        val reminderItems = payload.reminderItems.orEmpty()
+        val reminderOccurrences = payload.reminderOccurrences.orEmpty()
 
         database.withTransaction {
             database.focusRuleDao().deleteAll()
@@ -187,6 +197,8 @@ class BackupRepository(
 
             database.calendarReminderDao().deleteAll()
             database.calendarCompletionLogDao().deleteAll()
+            database.reminderOccurrenceDao().deleteAll()
+            database.reminderItemDao().deleteAll()
             database.calendarTaskDao().deleteAll()
             database.calendarEventDao().deleteAll()
             database.calendarCategoryDao().deleteAll()
@@ -195,6 +207,8 @@ class BackupRepository(
             database.calendarTaskDao().insertAllBackup(calendarTasks)
             database.calendarReminderDao().insertAllBackup(calendarReminders)
             database.calendarCompletionLogDao().insertAllBackup(calendarCompletionLogs)
+            database.reminderItemDao().insertAllBackup(reminderItems)
+            database.reminderOccurrenceDao().insertAllBackup(reminderOccurrences)
         }
 
         BackupImportResult(
@@ -203,8 +217,36 @@ class BackupRepository(
             bookTransactions = bookTransactions.size,
             bookAccounts = bookAccounts.size,
             calendarEvents = calendarEvents.size,
-            calendarTasks = calendarTasks.size
+            calendarTasks = calendarTasks.size,
+            reminderItems = reminderItems.size
         )
+    }
+
+    private fun normalizeFocusRules(
+        payload: BackupPayload,
+        rawText: String
+    ): List<FocusRuleEntity> {
+        val rawById = runCatching {
+            gson.fromJson(rawText, JsonObject::class.java)
+                ?.getAsJsonArray("focusRules")
+                ?.mapNotNull { it.asJsonObject }
+                ?.associateBy { it.get("id")?.asLong ?: -1L }
+        }.getOrNull().orEmpty()
+        return payload.focusRules.orEmpty().map { rule ->
+            val raw = rawById[rule.id]
+            rule.copy(
+                notificationSticky = if (raw?.has("notificationSticky") == true) {
+                    rule.notificationSticky
+                } else {
+                    true
+                },
+                swipeSnoozeMinutes = if (raw?.has("swipeSnoozeMinutes") == true) {
+                    rule.swipeSnoozeMinutes.coerceAtLeast(1)
+                } else {
+                    10
+                }
+            )
+        }
     }
 
     private fun appVersion(): String = runCatching {

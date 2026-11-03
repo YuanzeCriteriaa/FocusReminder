@@ -23,7 +23,8 @@ data class FocusPresetState(
     val presets: List<FocusPreset> = emptyList(),
     val activePresetId: String = "",
     val activeUntil: Long = 0L,
-    val defaultPresetId: String = ""
+    val defaultPresetId: String = "",
+    val schemaVersion: Int = 1
 ) {
     val activePreset: FocusPreset?
         get() = presets.firstOrNull { it.id == activePresetId }
@@ -241,8 +242,24 @@ class FocusPresetManager(
 
     private fun load(): FocusPresetState {
         val raw = prefs.getString(KEY_STATE, null) ?: return FocusPresetState()
-        return runCatching { gson.fromJson(raw, FocusPresetState::class.java) }
-            .getOrNull() ?: FocusPresetState()
+        val state = runCatching { gson.fromJson(raw, FocusPresetState::class.java) }
+            .getOrNull() ?: return FocusPresetState()
+        if (state.schemaVersion >= STATE_SCHEMA_VERSION) return state
+        val upgraded = state.copy(
+            schemaVersion = STATE_SCHEMA_VERSION,
+            presets = state.presets.map { preset ->
+                preset.copy(
+                    rules = preset.rules.map { rule ->
+                        rule.copy(
+                            notificationSticky = true,
+                            swipeSnoozeMinutes = Rule.DEFAULT_SWIPE_SNOOZE_MINUTES
+                        )
+                    }
+                )
+            }
+        )
+        prefs.edit().putString(KEY_STATE, gson.toJson(upgraded)).apply()
+        return upgraded
     }
 
     private fun Rule.snapshot(): Rule = copy(
@@ -256,5 +273,6 @@ class FocusPresetManager(
     companion object {
         private const val PREFS_NAME = "focusbook_prefs"
         private const val KEY_STATE = "focus_preset_state"
+        private const val STATE_SCHEMA_VERSION = 1
     }
 }

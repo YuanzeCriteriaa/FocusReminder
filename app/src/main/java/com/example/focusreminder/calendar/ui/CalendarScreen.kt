@@ -15,27 +15,36 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,10 +64,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.core.app.NotificationManagerCompat
 import com.example.focusreminder.calendar.data.CalendarReminderScheduler
+import com.example.focusreminder.calendar.data.ReminderOverviewItem
+import com.example.focusreminder.calendar.data.ReminderRules
+import com.example.focusreminder.calendar.data.ReminderScheduleCalculator
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
+import com.example.focusreminder.core.database.ReminderItemEntity
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
@@ -69,10 +87,15 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     var exactAllowed by remember {
         mutableStateOf(CalendarReminderScheduler.canScheduleExact(context))
     }
+    var notificationsAllowed by remember {
+        mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 exactAllowed = CalendarReminderScheduler.canScheduleExact(context)
+                notificationsAllowed = NotificationManagerCompat.from(context)
+                    .areNotificationsEnabled()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -82,9 +105,21 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     var showNewTypeDialog by remember { mutableStateOf(false) }
     var showEventEditor by remember { mutableStateOf(false) }
     var showTaskEditor by remember { mutableStateOf(false) }
+    var showReminderEditor by remember { mutableStateOf(false) }
+    var showSearch by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<CalendarEventEntity?>(null) }
     var editingTask by remember { mutableStateOf<CalendarTaskEntity?>(null) }
+    var editingReminder by remember { mutableStateOf<ReminderItemEntity?>(null) }
     var calendarExpanded by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        CalendarNavigation.requestedDate.collect { date ->
+            if (date != null) {
+                viewModel.selectDate(date)
+                CalendarNavigation.consume()
+            }
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -99,6 +134,10 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                SearchEntry(
+                    modifier = Modifier.padding(top = 10.dp),
+                    onClick = { showSearch = true }
+                )
             }
 
             if (!exactAllowed) {
@@ -108,6 +147,15 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                             Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                             Uri.parse("package:${context.packageName}")
                         )
+                        runCatching { context.startActivity(intent) }
+                    }
+                )
+            }
+            if (!notificationsAllowed) {
+                NotificationPermissionBanner(
+                    onOpenSettings = {
+                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                         runCatching { context.startActivity(intent) }
                     }
                 )
@@ -131,10 +179,22 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                 onSelect = viewModel::selectDate
             )
 
+            ReminderOverviewCard(
+                items = viewModel.reminderOverview(),
+                onEdit = { id ->
+                    viewModel.state.value.reminders.firstOrNull { it.id == id }?.let {
+                        editingReminder = it
+                        showReminderEditor = true
+                    }
+                },
+                onToggle = viewModel::setReminderEnabled
+            )
+
             HorizontalDivider(Modifier.padding(top = 4.dp))
 
             val dayEvents = viewModel.dayEvents(state.selectedDate)
             val dayTasks = viewModel.dayTasks(state.selectedDate)
+            val dayReminders = viewModel.dayReminders(state.selectedDate)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -147,7 +207,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    "${dayEvents.size} 日程 · ${dayTasks.size} 任务",
+                    "${dayEvents.size} 日程 · ${dayTasks.size} 任务 · ${dayReminders.size} 提醒",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -158,7 +218,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                 contentPadding = PaddingValues(bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (dayEvents.isEmpty() && dayTasks.isEmpty()) {
+                if (dayEvents.isEmpty() && dayTasks.isEmpty() && dayReminders.isEmpty()) {
                     item {
                         Card(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(24.dp)) {
@@ -167,7 +227,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    "点右下角「新建」添加日程或截止任务。",
+                                    "点右下角「新建」添加日程、任务或提醒。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -175,6 +235,20 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                         }
                     }
                 } else {
+                    if (dayReminders.isNotEmpty()) {
+                        item {
+                            SectionLabel("提醒")
+                        }
+                        items(dayReminders, key = { "reminder-${it.reminder.id}" }) { reminder ->
+                            ReminderRow(
+                                item = reminder,
+                                onClick = {
+                                    editingReminder = reminder.reminder
+                                    showReminderEditor = true
+                                }
+                            )
+                        }
+                    }
                     if (dayEvents.isNotEmpty()) {
                         item {
                             SectionLabel("日程")
@@ -249,6 +323,14 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("任务（有截止时间）") }
+                    TextButton(
+                        onClick = {
+                            editingReminder = null
+                            showNewTypeDialog = false
+                            showReminderEditor = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("提醒（到点持续通知）") }
                 }
             },
             confirmButton = {
@@ -282,6 +364,40 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             }
         )
     }
+
+    if (showReminderEditor) {
+        ReminderEditorDialog(
+            reminder = editingReminder,
+            initialDate = state.selectedDate,
+            viewModel = viewModel,
+            onDismiss = {
+                showReminderEditor = false
+                editingReminder = null
+            }
+        )
+    }
+
+    if (showSearch) {
+        CalendarSearchDialog(
+            viewModel = viewModel,
+            onDismiss = { showSearch = false },
+            onSelectEvent = {
+                showSearch = false
+                editingEvent = it
+                showEventEditor = true
+            },
+            onSelectTask = {
+                showSearch = false
+                editingTask = it
+                showTaskEditor = true
+            },
+            onSelectReminder = {
+                showSearch = false
+                editingReminder = it
+                showReminderEditor = true
+            }
+        )
+    }
 }
 
 @Composable
@@ -300,6 +416,31 @@ private fun ExactAlarmBanner(onOpenSettings: () -> Unit) {
         ) {
             Text(
                 "提醒可能延迟，需开启「闹钟和提醒」权限。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onOpenSettings) { Text("去开启") }
+        }
+    }
+}
+
+@Composable
+private fun NotificationPermissionBanner(onOpenSettings: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "通知权限未开启，提醒无法弹出通知。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.weight(1f)
@@ -374,6 +515,7 @@ private fun MonthGrid(
     }
     val eventDates = viewModel.eventDates()
     val taskDates = viewModel.taskDates()
+    val reminderDates = viewModel.reminderDatesInVisibleRange()
     val today = LocalDate.now()
 
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
@@ -388,6 +530,7 @@ private fun MonthGrid(
                         today = date == today,
                         hasEvent = date in eventDates,
                         hasTask = date in taskDates,
+                        hasReminder = date in reminderDates,
                         onClick = { onSelect(date) }
                     )
                 }
@@ -405,6 +548,7 @@ private fun DayCell(
     today: Boolean,
     hasEvent: Boolean,
     hasTask: Boolean,
+    hasReminder: Boolean,
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(10.dp)
@@ -458,6 +602,14 @@ private fun DayCell(
                             .size(4.dp)
                             .clip(CircleShape)
                             .background(Color(0xFFF9A825))
+                    )
+                }
+                if (hasReminder) {
+                    Box(
+                        Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF7B1FA2))
                     )
                 }
             }
@@ -585,5 +737,220 @@ private fun categoryColor(hex: String?): Color {
         Color(android.graphics.Color.parseColor(hex))
     } catch (_: IllegalArgumentException) {
         MaterialTheme.colorScheme.primary
+    }
+}
+
+@Composable
+private fun SearchEntry(modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Outlined.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "搜索日程、任务、提醒",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 10.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReminderOverviewCard(
+    items: List<ReminderOverviewItem>,
+    onEdit: (Long) -> Unit,
+    onToggle: (Long, Boolean) -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val pending = items.filter { it.status == "待确认" }
+    val today = items.filter { it.enabled && it.status != "待确认" && it.isToday }
+    val future = items.filter {
+        it.enabled && it.status != "待确认" && !it.isToday && !it.isPast
+    }
+    val past = items.filter {
+        it.enabled && it.status != "待确认" && it.isPast
+    }
+    val disabled = items.filter { !it.enabled }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("提醒总览", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        if (items.isEmpty()) {
+                            "还没有提醒"
+                        } else {
+                            "共 ${items.size} 条 · ${pending.size} 条待确认"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "收起" else "展开")
+                }
+            }
+            if (expanded) {
+                if (items.isEmpty()) {
+                    Text(
+                        "新建提醒后会显示在这里。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 260.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OverviewGroup("待确认", pending, onEdit, onToggle)
+                        OverviewGroup("今天", today, onEdit, onToggle)
+                        OverviewGroup("未来", future, onEdit, onToggle)
+                        OverviewGroup("历史", past, onEdit, onToggle)
+                        OverviewGroup("已停用", disabled, onEdit, onToggle)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverviewGroup(
+    label: String,
+    items: List<ReminderOverviewItem>,
+    onEdit: (Long) -> Unit,
+    onToggle: (Long, Boolean) -> Unit
+) {
+    if (items.isEmpty()) return
+    Text(
+        label,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+    items.forEach { item ->
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onEdit(item.reminderId) }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Outlined.Notifications,
+                contentDescription = null,
+                tint = Color(0xFF7B1FA2),
+                modifier = Modifier.size(18.dp)
+            )
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                Text(
+                    item.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    buildString {
+                        append(item.status)
+                        item.nextTriggerAt?.let {
+                            append(" · ")
+                            append(overviewTimeText(it))
+                        }
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Switch(
+                checked = item.enabled,
+                onCheckedChange = { onToggle(item.reminderId, it) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReminderRow(item: DayReminderItem, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xFF7B1FA2))
+            )
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    reminderTitle(item.reminder),
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                item.reminder.notes?.takeIf { it.isNotBlank() }?.let { note ->
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    buildString {
+                        append(ReminderScheduleCalculator.summary(item.reminder))
+                        append(" · ")
+                        append(item.status)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (item.status == "待确认" || item.status == "未确认") {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+private fun reminderTitle(item: ReminderItemEntity): String =
+    item.title?.takeIf { it.isNotBlank() } ?: "提醒"
+
+private fun overviewTimeText(millis: Long): String {
+    val value = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+    val today = LocalDate.now()
+    return if (value.toLocalDate() == today) {
+        "今天 " + value.format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
+    } else {
+        value.format(DateTimeFormatter.ofPattern("M 月 d 日 HH:mm", Locale.getDefault()))
     }
 }

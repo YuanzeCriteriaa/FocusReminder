@@ -203,6 +203,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 container.bookkeepingRepository.ensureSeeded()
                 container.calendarRepository.ensureSeeded()
                 container.calendarRepository.rescheduleAll(app)
+                container.reminderRepository.rescheduleAll()
                 importResult
             }
             result.onSuccess { restored ->
@@ -212,7 +213,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         message = "恢复完成：规则 ${restored.focusRules} 条、" +
                             "流水 ${restored.bookTransactions} 笔、" +
                             "日程 ${restored.calendarEvents} 个、" +
-                            "任务 ${restored.calendarTasks} 个"
+                            "任务 ${restored.calendarTasks} 个、" +
+                            "提醒 ${restored.reminderItems} 条"
                     )
                 }
                 refresh()

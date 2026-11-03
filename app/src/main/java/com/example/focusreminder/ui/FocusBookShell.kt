@@ -18,6 +18,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,6 +54,21 @@ fun FocusBookShell(startRoute: String = "focus") {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+
+    LaunchedEffect(Unit) {
+        ShellNavigation.requestedRoute.collect { route ->
+            if (route != null) {
+                navController.navigate(route) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                ShellNavigation.consume()
+            }
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -120,7 +136,7 @@ private fun PlaceholderScreen(title: String, body: String) {
         )
         HorizontalDivider()
         Text(
-            text = "FocusBook 2.4.2 · 本地优先",
+            text = "FocusBook 2.5.0 · 本地优先",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

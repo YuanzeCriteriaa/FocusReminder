@@ -24,6 +24,7 @@ class FocusBookApplication : Application() {
             container.bookkeepingRepository.ensureSeeded()
             container.calendarRepository.ensureSeeded()
             container.notificationDraftRepository.ensureSeeded()
+            container.reminderRepository.rescheduleAll()
         }
         DailySummaryScheduler.schedule(this)
     }

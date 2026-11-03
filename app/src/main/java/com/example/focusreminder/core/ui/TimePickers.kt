@@ -346,6 +346,83 @@ fun DurationPickerField(
 }
 
 /**
+ * 只读时刻字段（24 小时制，分钟精度），点击打开时间盘。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimeOfDayField(
+    label: String,
+    minuteOfDay: Int,
+    modifier: Modifier = Modifier,
+    onTimeChange: (Int) -> Unit
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        OutlinedTextField(
+            value = formatMinuteOfDay(minuteOfDay),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = {
+                Icon(Icons.Outlined.Schedule, contentDescription = "选择$label")
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable { showPicker = true }
+        )
+    }
+    if (showPicker) {
+        TimeOfDayPickerDialog(
+            title = label,
+            initialMinute = minuteOfDay,
+            onDismiss = { showPicker = false },
+            onConfirm = {
+                onTimeChange(it)
+                showPicker = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TimeOfDayPickerDialog(
+    title: String,
+    initialMinute: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    val safe = initialMinute.coerceIn(0, 24 * 60 - 1)
+    val state = rememberTimePickerState(
+        initialHour = safe / 60,
+        initialMinute = safe % 60,
+        is24Hour = true
+    )
+    TimePickerDialog(
+        title = { Text(title) },
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) {
+                Text("确定")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    ) {
+        TimePicker(state = state)
+    }
+}
+
+fun formatMinuteOfDay(minuteOfDay: Int): String {
+    val safe = minuteOfDay.coerceIn(0, 24 * 60 - 1)
+    return String.format(Locale.US, "%02d:%02d", safe / 60, safe % 60)
+}
+
+/**
  * 只读日期时间字段：点击先选日期，再选时间；allDay 只选日期。
  * 统一 24 小时制、分钟精度，显示 yyyy-MM-dd HH:mm。
  */

@@ -105,6 +105,7 @@ class SessionStore(context: Context) {
             remove("lastLeft_$ruleId")
             remove("notified_$ruleId")
             remove("ack_$ruleId")
+            remove("snoozeUntil_$ruleId")
         }.apply()
     }
 
@@ -114,6 +115,7 @@ class SessionStore(context: Context) {
             remove("start_$ruleId")
             remove("accum_$ruleId")
             remove("lastLeft_$ruleId")
+            remove("snoozeUntil_$ruleId")
         }.apply()
     }
 
@@ -124,6 +126,16 @@ class SessionStore(context: Context) {
 
     fun markNotified(ruleId: Long, now: Long) {
         prefs.edit().putLong("notified_$ruleId", now).apply()
+    }
+
+    fun clearNotified(ruleId: Long) {
+        prefs.edit().remove("notified_$ruleId").apply()
+    }
+
+    fun getSnoozeUntil(ruleId: Long): Long = prefs.getLong("snoozeUntil_$ruleId", 0L)
+
+    fun setSnoozeUntil(ruleId: Long, until: Long) {
+        prefs.edit().putLong("snoozeUntil_$ruleId", until).apply()
     }
 
     /** 记录并读取“已确认”状态（点了“我知道了”后置为 true） */
@@ -147,7 +159,8 @@ class SessionStore(context: Context) {
                 it.startsWith("accum_") ||
                 it.startsWith("lastLeft_") ||
                 it.startsWith("notified_") ||
-                it.startsWith("ack_")
+                it.startsWith("ack_") ||
+                it.startsWith("snoozeUntil_")
         }
         if (keys.isNotEmpty()) {
             val e = prefs.edit()

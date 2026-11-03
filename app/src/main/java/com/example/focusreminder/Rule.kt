@@ -26,6 +26,8 @@ data class Rule(
     val shortLeaveGraceMillis: Long = DEFAULT_SHORT_LEAVE_GRACE_MS,
     val notificationId: Int = 0,
     val enabled: Boolean = true,
+    val notificationSticky: Boolean = true,
+    val swipeSnoozeMinutes: Int = DEFAULT_SWIPE_SNOOZE_MINUTES,
     val interventionMode: String? = null,
     val overlayTitle: String? = null,
     val overlayMessage: String? = null,
@@ -51,6 +53,8 @@ data class Rule(
         put("shortLeaveGraceMillis", shortLeaveGraceMillis)
         put("notificationId", notificationId)
         put("enabled", enabled)
+        put("notificationSticky", notificationSticky)
+        put("swipeSnoozeMinutes", swipeSnoozeMinutes)
         put("interventionMode", interventionMode ?: JSONObject.NULL)
         put("overlayTitle", overlayTitle ?: JSONObject.NULL)
         put("overlayMessage", overlayMessage ?: JSONObject.NULL)
@@ -70,6 +74,7 @@ data class Rule(
 
         const val MODE_STRONG = "STRONG"
         const val MODE_NOTIFY = "NOTIFY"
+        const val DEFAULT_SWIPE_SNOOZE_MINUTES = 10
 
         fun fromJson(o: JSONObject): Rule = Rule(
             id = o.getLong("id"),
@@ -88,6 +93,11 @@ data class Rule(
             ),
             notificationId = o.optInt("notificationId", 0),
             enabled = o.optBoolean("enabled", true),
+            notificationSticky = o.optBoolean("notificationSticky", true),
+            swipeSnoozeMinutes = o.optInt(
+                "swipeSnoozeMinutes",
+                DEFAULT_SWIPE_SNOOZE_MINUTES
+            ).coerceAtLeast(1),
             interventionMode = o.optNullableString("interventionMode"),
             overlayTitle = o.optNullableString("overlayTitle"),
             overlayMessage = o.optNullableString("overlayMessage"),

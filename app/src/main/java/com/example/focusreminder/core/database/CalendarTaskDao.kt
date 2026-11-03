@@ -45,6 +45,9 @@ interface CalendarTaskDao {
     @Query("SELECT * FROM calendar_task ORDER BY id")
     suspend fun loadAllBackup(): List<CalendarTaskEntity>
 
+    @Query("SELECT * FROM calendar_task ORDER BY dueAt DESC")
+    suspend fun loadAll(): List<CalendarTaskEntity>
+
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun insertAllBackup(rows: List<CalendarTaskEntity>)
 

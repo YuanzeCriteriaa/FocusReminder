@@ -55,5 +55,28 @@ class RuleJsonTest {
         assertEquals("", rule.syncId)
         assertEquals("我知道了", rule.ackText)
         assertEquals("那我走？", rule.closeText)
+        assertTrue(rule.notificationSticky)
+        assertEquals(10, rule.swipeSnoozeMinutes)
+    }
+
+    @Test
+    fun notificationDismissModeRoundTrips() {
+        val rule = Rule(
+            id = 7L,
+            packageName = "com.example.target",
+            appLabel = "目标",
+            thresholdMillis = 20_000L,
+            message = "",
+            notificationId = 8,
+            notificationSticky = false,
+            swipeSnoozeMinutes = 30,
+            createdAt = 1L,
+            updatedAt = 2L,
+            syncId = "s"
+        )
+        val restored = Rule.fromJson(rule.toJson())
+        assertFalse(restored.notificationSticky)
+        assertEquals(30, restored.swipeSnoozeMinutes)
+        assertEquals(rule, restored)
     }
 }
