@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -34,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +47,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -359,6 +360,14 @@ fun DateTimePickerField(
 ) {
     val zone = ZoneId.systemDefault()
     val current = Instant.ofEpochMilli(epochMillis).atZone(zone)
+    val cfgLocale = LocalConfiguration.current.locales[0]
+    val pickerLocale = remember(cfgLocale) {
+        if (cfgLocale.language == "zh") {
+            Locale.TAIWAN
+        } else {
+            cfgLocale
+        }
+    }
     var showDate by remember { mutableStateOf(false) }
     var showTime by remember { mutableStateOf(false) }
     var pickedDate by remember { mutableStateOf(current.toLocalDate()) }
@@ -388,12 +397,16 @@ fun DateTimePickerField(
     }
 
     if (showDate) {
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = current.toLocalDate()
-                .atStartOfDay(ZoneOffset.UTC)
-                .toInstant()
-                .toEpochMilli()
-        )
+        val initialSelectedMillis = current.toLocalDate()
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+        val state = remember(pickerLocale, initialSelectedMillis) {
+            DatePickerState(
+                locale = pickerLocale,
+                initialSelectedDateMillis = initialSelectedMillis
+            )
+        }
         DatePickerDialog(
             onDismissRequest = { showDate = false },
             confirmButton = {
