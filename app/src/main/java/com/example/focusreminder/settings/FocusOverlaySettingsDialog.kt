@@ -56,7 +56,6 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
     val store = remember { FocusOverlayConfigStore(context) }
     val initial = remember { store.load() }
 
-    var graceSeconds by remember { mutableStateOf(initial.graceSeconds) }
     var countdownSeconds by remember { mutableStateOf(initial.countdownSeconds) }
     var backgroundHex by remember { mutableStateOf(initial.backgroundHex) }
     var backgroundOpacity by remember { mutableStateOf(initial.backgroundOpacity) }
@@ -67,11 +66,8 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
     var buttonTextHex by remember { mutableStateOf(initial.buttonTextHex) }
     var defaultTitle by remember { mutableStateOf(initial.defaultTitle) }
     var defaultBody by remember { mutableStateOf(initial.defaultBody) }
-    var leaveText by remember { mutableStateOf(initial.leaveText) }
     var delayText by remember { mutableStateOf(initial.delayText) }
-    var restText by remember { mutableStateOf(initial.restText) }
     var showDelay by remember { mutableStateOf(initial.showDelayButton) }
-    var showRest by remember { mutableStateOf(initial.showRestButton) }
     var vibration by remember { mutableStateOf(initial.vibrationEnabled) }
     var sound by remember { mutableStateOf(initial.soundEnabled) }
 
@@ -112,21 +108,11 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
                 ) {
                     Text("触发节奏", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "达到阈值先发通知；宽限结束仍在目标应用才显示遮罩。",
+                        "达到阈值先发通知；宽限固定 10 秒（当日每违规 1 次减半：10→5→0 秒），" +
+                            "宽限结束仍在目标应用才显示遮罩。遮罩上没有立即离开和休息按钮，" +
+                            "只能等倒计时、延后（若开启）或长按 5 秒紧急使用（计违规）。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    DurationPickerField(
-                        label = "宽限时间",
-                        valueMillis = graceSeconds * 1000L,
-                        quickOptions = listOf(30_000L, 60_000L, 120_000L),
-                        quickLabels = listOf("30 秒", "60 秒", "120 秒"),
-                        showHours = false,
-                        showSeconds = true,
-                        maxMillis = 120_000L,
-                        onChange = {
-                            graceSeconds = (it / 1000L).toInt().coerceIn(30, 120)
-                        }
                     )
                     DurationPickerField(
                         label = "遮罩倒计时",
@@ -193,23 +179,9 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
-                        value = leaveText,
-                        onValueChange = { leaveText = it },
-                        label = { Text("离开按钮文字") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
                         value = delayText,
                         onValueChange = { delayText = it },
                         label = { Text("延后按钮文字") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = restText,
-                        onValueChange = { restText = it },
-                        label = { Text("休息按钮文字") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -227,20 +199,6 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
                             )
                         }
                         Switch(checked = showDelay, onCheckedChange = { showDelay = it })
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("显示休息按钮", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "休息时长 1–60 分钟，常用 5/10/20/30/45/60 分钟",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(checked = showRest, onCheckedChange = { showRest = it })
                     }
 
                     HorizontalDivider()
@@ -271,7 +229,6 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
                     onClick = {
                         store.save(
                             FocusOverlayConfig(
-                                graceSeconds = graceSeconds,
                                 countdownSeconds = countdownSeconds,
                                 backgroundHex = backgroundHex,
                                 backgroundOpacity = backgroundOpacity,
@@ -282,11 +239,8 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
                                 buttonTextHex = buttonTextHex,
                                 defaultTitle = defaultTitle,
                                 defaultBody = defaultBody,
-                                leaveText = leaveText,
                                 delayText = delayText,
-                                restText = restText,
                                 showDelayButton = showDelay,
-                                showRestButton = showRest,
                                 vibrationEnabled = vibration,
                                 soundEnabled = sound
                             )

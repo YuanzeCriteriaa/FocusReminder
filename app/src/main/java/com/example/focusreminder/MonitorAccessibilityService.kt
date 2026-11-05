@@ -82,9 +82,7 @@ class MonitorAccessibilityService : AccessibilityService() {
             detection.overlayController = FocusOverlayController(
                 context = this,
                 configProvider = { FocusOverlayConfigStore(this).load() },
-                onLeave = { detection.onOverlayLeave() },
                 onDelay = { detection.onOverlayDelay() },
-                onRest = { detection.onOverlayRest(it) },
                 onEmergency = { detection.onOverlayEmergency() },
                 onCountdownFinished = { detection.onOverlayAutoHome() }
             )

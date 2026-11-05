@@ -15,11 +15,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.NumberPicker
 import android.widget.TextView
 import com.example.focusreminder.Rule
 import java.util.Locale
@@ -31,9 +28,7 @@ import java.util.Locale
 class FocusOverlayController(
     private val context: Context,
     private val configProvider: () -> FocusOverlayConfig,
-    private val onLeave: () -> Unit,
     private val onDelay: () -> Unit,
-    private val onRest: (minutes: Int) -> Unit,
     private val onEmergency: () -> Unit,
     private val onCountdownFinished: () -> Unit
 ) {
@@ -54,11 +49,13 @@ class FocusOverlayController(
         rule: Rule,
         elapsedMillis: Long,
         canDelay: Boolean,
-        countdownOverride: Int? = null
+        countdownOverride: Int? = null,
+        violationsToday: Int = 0,
+        graceSeconds: Int = FocusOverlayPolicy.BASE_GRACE_SECONDS
     ) {
         hide()
         val config = configProvider().sanitized()
-        val view = buildOverlay(rule, elapsedMillis, canDelay, config)
+        val view = buildOverlay(rule, elapsedMillis, canDelay, config, violationsToday, graceSeconds)
         root = view
         remainingSeconds = countdownOverride?.coerceIn(5, 120) ?: config.countdownSeconds
         countdownView?.text = countdownText(remainingSeconds)
@@ -91,7 +88,9 @@ class FocusOverlayController(
         rule: Rule,
         elapsedMillis: Long,
         canDelay: Boolean,
-        config: FocusOverlayConfig
+        config: FocusOverlayConfig,
+        violationsToday: Int,
+        graceSeconds: Int
     ): FrameLayout {
         val overlay = FrameLayout(context).apply {
             isClickable = true
@@ -163,15 +162,15 @@ class FocusOverlayController(
         }
         countdownView?.let { card.addView(it, matchWidthWrap()) }
 
-        val leave = makeButton(
-            rule.overlayLeaveText?.takeIf { it.isNotBlank() } ?: config.leaveText,
-            config,
-            filled = true
-        ) {
-            hide()
-            onLeave()
+        // 违规状态行：让用户明确知道宽限正在随违规收紧。
+        val violationLine = TextView(context).apply {
+            text = "今日违规 $violationsToday 次 · 本次宽限 ${graceSeconds.coerceAtLeast(0)} 秒"
+            textSize = 13f
+            setTextColor(parseColor(config.bodyHex, Color.GRAY))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
         }
-        card.addView(leave, matchWidthWrap(top = 20))
+        card.addView(violationLine, matchWidthWrap())
 
         val secondary = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -192,26 +191,12 @@ class FocusOverlayController(
                     .apply { rightMargin = dp(6) }
             )
         }
-        if (config.showRestButton) {
-            val rest = makeButton(
-                rule.overlayRestText?.takeIf { it.isNotBlank() } ?: config.restText,
-                config,
-                filled = false
-            ) {
-                showRestPicker()
-            }
-            secondary.addView(
-                rest,
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    .apply { leftMargin = dp(6) }
-            )
-        }
         if (secondary.childCount > 0) {
             card.addView(secondary, matchWidthWrap(top = 10))
         }
 
         val emergency = TextView(context).apply {
-            text = "长按此处紧急使用"
+            text = "长按 5 秒紧急使用（计违规）"
             textSize = 12f
             alpha = 0.45f
             setTextColor(parseColor(config.bodyHex, Color.LTGRAY))
@@ -231,7 +216,7 @@ class FocusOverlayController(
                     MotionEvent.ACTION_CANCEL -> return true
                     MotionEvent.ACTION_UP -> {
                         val held = System.currentTimeMillis() - downAt
-                        if (held >= 2_000L) {
+                        if (held >= 5_000L) {
                             hide()
                             onEmergency()
                         }
@@ -247,113 +232,6 @@ class FocusOverlayController(
         return overlay
     }
 
-    private fun showRestPicker() {
-        val overlay = root ?: return
-        // 选择休息时长期间暂停自动回桌面，取消后从剩余时间继续。
-        countdownRunnable?.let { handler.removeCallbacks(it) }
-        countdownRunnable = null
-        countdownView?.text = "选择休息时间…"
-
-        val pickerRoot = FrameLayout(context).apply {
-            isClickable = true
-            setBackgroundColor(Color.argb(150, 0, 0, 0))
-        }
-        val panel = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(20), dp(20), dp(20), dp(16))
-            background = rounded(Color.WHITE, 22f)
-        }
-        val panelParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
-        ).apply {
-            leftMargin = dp(32)
-            rightMargin = dp(32)
-        }
-        pickerRoot.addView(panel, panelParams)
-
-        val title = TextView(context).apply {
-            text = "休息多久？"
-            textSize = 20f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(Color.rgb(33, 33, 33))
-        }
-        panel.addView(title)
-
-        val picker = NumberPicker(context).apply {
-            minValue = 1
-            maxValue = 60
-            displayedValues = (1..60).map { "$it 分钟" }.toTypedArray()
-            value = 10
-            wrapSelectorWheel = false
-        }
-
-        val quickRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        FocusOverlayConfigStore.REST_MINUTES.forEach { minutes ->
-            val chip = Button(context).apply {
-                text = "${minutes}分"
-                textSize = 13f
-                minWidth = 0
-                minimumWidth = 0
-                minHeight = 0
-                minimumHeight = 0
-                setPadding(0, 0, 0, 0)
-                setOnClickListener { picker.value = minutes }
-            }
-            quickRow.addView(
-                chip,
-                LinearLayout.LayoutParams(dp(56), dp(40)).apply {
-                    marginEnd = dp(6)
-                }
-            )
-        }
-        val quickScroll = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(quickRow)
-        }
-        panel.addView(quickScroll, matchWidthWrap(top = 8))
-        panel.addView(picker, matchWidthWrap(top = 4))
-
-        val buttons = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        val cancel = Button(context).apply {
-            text = "取消"
-        }
-        val confirm = Button(context).apply {
-            text = "开始休息"
-        }
-        buttons.addView(cancel, LinearLayout.LayoutParams(0, dp(48), 1f))
-        buttons.addView(confirm, LinearLayout.LayoutParams(0, dp(48), 1f))
-        panel.addView(buttons, matchWidthWrap(top = 8))
-
-        overlay.addView(
-            pickerRoot,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-        )
-        fun closePicker(restartCountdown: Boolean) {
-            (pickerRoot.parent as? FrameLayout)?.removeView(pickerRoot)
-            if (restartCountdown) {
-                countdownView?.text = countdownText(remainingSeconds)
-                startCountdown()
-            }
-        }
-        cancel.setOnClickListener { closePicker(restartCountdown = true) }
-        confirm.setOnClickListener {
-            val minutes = picker.value
-            hide()
-            onRest(minutes)
-        }
-    }
 
     private fun startCountdown() {
         countdownRunnable?.let { handler.removeCallbacks(it) }

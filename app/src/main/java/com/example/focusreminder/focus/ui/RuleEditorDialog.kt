@@ -76,9 +76,7 @@ fun RuleEditorDialog(
     var strongMode by remember { mutableStateOf(initial?.strongMode ?: true) }
     var overlayTitle by remember { mutableStateOf(initial?.overlayTitle.orEmpty()) }
     var overlayMessage by remember { mutableStateOf(initial?.overlayMessage.orEmpty()) }
-    var overlayLeaveText by remember { mutableStateOf(initial?.overlayLeaveText.orEmpty()) }
     var overlayDelayText by remember { mutableStateOf(initial?.overlayDelayText.orEmpty()) }
-    var overlayRestText by remember { mutableStateOf(initial?.overlayRestText.orEmpty()) }
 
     var error by remember { mutableStateOf<String?>(null) }
     var showAppPicker by remember { mutableStateOf(false) }
@@ -244,26 +242,10 @@ fun RuleEditorDialog(
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
-                            value = overlayLeaveText,
-                            onValueChange = { overlayLeaveText = it },
-                            label = { Text("离开按钮文字（可空）") },
-                            placeholder = { Text("立即离开") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
                             value = overlayDelayText,
                             onValueChange = { overlayDelayText = it },
                             label = { Text("延后按钮文字（可空）") },
                             placeholder = { Text("再坚持 5 分钟") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = overlayRestText,
-                            onValueChange = { overlayRestText = it },
-                            label = { Text("休息按钮文字（可空）") },
-                            placeholder = { Text("我去休息") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -323,9 +305,9 @@ fun RuleEditorDialog(
                                             },
                                             overlayTitle = overlayTitle.trim().ifBlank { null },
                                             overlayMessage = overlayMessage.trim().ifBlank { null },
-                                            overlayLeaveText = overlayLeaveText.trim().ifBlank { null },
+                                            overlayLeaveText = initial?.overlayLeaveText,
                                             overlayDelayText = overlayDelayText.trim().ifBlank { null },
-                                            overlayRestText = overlayRestText.trim().ifBlank { null },
+                                            overlayRestText = initial?.overlayRestText,
                                             createdAt = initial?.createdAt ?: 0L,
                                             updatedAt = initial?.updatedAt ?: 0L,
                                             syncId = initial?.syncId.orEmpty()

@@ -14,6 +14,8 @@ import android.util.Log
 import com.example.focusreminder.focus.overlay.FocusOverlayConfig
 import com.example.focusreminder.focus.overlay.FocusOverlayConfigStore
 import com.example.focusreminder.focus.overlay.FocusOverlayController
+import com.example.focusreminder.focus.overlay.FocusOverlayPolicy
+import com.example.focusreminder.focus.overlay.FocusViolationStore
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 
 /**
@@ -40,11 +42,12 @@ class DetectionHelper(
     private data class EnforcementState(
         var graceUntil: Long = 0L,
         var snoozeUntil: Long = 0L,
-        var restUntil: Long = 0L,
         var emergencyUntil: Long = 0L,
         var overlayShowing: Boolean = false,
         var lastExtensionAt: Long = 0L
     )
+
+    private val violations = FocusViolationStore(context)
 
     private val enforcement = mutableMapOf<Long, EnforcementState>()
     private var activeRule: Rule? = null
@@ -88,11 +91,12 @@ class DetectionHelper(
 
     fun onOverlayLeave() {
         val rule = activeRule
-        Log.d(TAG, "遮罩操作：立即离开")
+        Log.d(TAG, "遮罩操作：倒计时结束，强制回桌面")
         overlayController?.hide()
         rule?.let {
             session.resetRule(it.id)
             notificationManager.cancel(it.notificationId)
+            violations.markKicked(it.packageName)
         }
         MonitorAccessibilityService.goHome()
         clearActiveEnforcement()
@@ -116,32 +120,19 @@ class DetectionHelper(
         clearActiveEnforcement()
     }
 
-    fun onOverlayRest(minutes: Int) {
-        val rule = activeRule ?: return
-        val now = System.currentTimeMillis()
-        val state = enforcement.getOrPut(rule.id) { EnforcementState() }
-        Log.d(TAG, "遮罩操作：休息 $minutes 分钟")
-        overlayController?.hide()
-        state.overlayShowing = false
-        state.graceUntil = 0L
-        state.snoozeUntil = 0L
-        state.restUntil = now + minutes.coerceIn(1, 180) * 60_000L
-        notificationManager.cancel(rule.notificationId)
-        session.resetRule(rule.id)
-        clearActiveEnforcement()
-    }
-
     fun onOverlayEmergency() {
         val rule = activeRule ?: return
         val now = System.currentTimeMillis()
         val state = enforcement.getOrPut(rule.id) { EnforcementState() }
-        Log.d(TAG, "遮罩操作：紧急使用 60 秒")
+        Log.d(TAG, "遮罩操作：紧急使用 60 秒（计违规）")
         overlayController?.hide()
         state.overlayShowing = false
         state.graceUntil = 0L
         state.emergencyUntil = now + EMERGENCY_MILLIS
         notificationManager.cancel(rule.notificationId)
         session.resetRule(rule.id)
+        violations.recordViolation(now)
+        violations.markKicked(rule.packageName, now)
         clearActiveEnforcement()
     }
 
@@ -168,7 +159,9 @@ class DetectionHelper(
             rule = previewRule,
             elapsedMillis = activeElapsed,
             canDelay = true,
-            countdownOverride = 60
+            countdownOverride = 60,
+            violationsToday = 0,
+            graceSeconds = FocusOverlayPolicy.BASE_GRACE_SECONDS
         )
     }
 
@@ -237,15 +230,9 @@ class DetectionHelper(
             return
         }
 
-        if (state.restUntil > now) {
-            pauseAllExcept(rules, rule.id, now)
-            return
-        }
-        if (state.restUntil != 0L) {
-            state.restUntil = 0L
-            session.resetRule(rule.id)
-            beginGrace(rule, state, now)
-            return
+        // 被踢出后 5 分钟内回到同一目标应用：加计违规，加速宽限收紧。
+        if (violations.consumeQuickReturn(rule.packageName, now)) {
+            Log.d(TAG, "快速回归：${rule.appLabel} 被踢出后 5 分钟内返回，加计 1 次违规")
         }
 
         if (state.emergencyUntil > now) {
@@ -293,6 +280,10 @@ class DetectionHelper(
         if (rule.strongMode) {
             if (state.graceUntil == 0L) {
                 beginGrace(rule, state, now)
+                // 三档宽限的 0 秒档：通知照发，遮罩立即弹出，不给收尾时间。
+                if (FocusOverlayPolicy.graceSeconds(violations.todaysViolations(now)) == 0) {
+                    showOverlay(rule, state, now, elapsed)
+                }
                 return
             }
             if (now < state.graceUntil) {
@@ -329,13 +320,14 @@ class DetectionHelper(
     }
 
     private fun beginGrace(rule: Rule, state: EnforcementState, now: Long) {
-        val config = overlayConfigProvider().sanitized()
-        state.graceUntil = now + config.graceSeconds * 1_000L
+        val violationCount = violations.todaysViolations(now)
+        val graceSeconds = FocusOverlayPolicy.graceSeconds(violationCount)
+        state.graceUntil = now + graceSeconds * 1_000L
         Log.d(
             TAG,
-            "开始宽限：${rule.appLabel}，${config.graceSeconds} 秒后遮罩，graceUntil=${state.graceUntil}"
+            "开始宽限：${rule.appLabel}，今日违规 $violationCount 次，$graceSeconds 秒后遮罩，graceUntil=${state.graceUntil}"
         )
-        notifyAlert(rule, strong = true)
+        notifyAlert(rule, strong = true, graceSeconds = graceSeconds)
         session.markNotified(rule.id, now)
     }
 
@@ -358,7 +350,14 @@ class DetectionHelper(
             recordSegment(rule, sessionStart, now)
         }
         notificationManager.cancel(rule.notificationId)
-        controller.show(rule, elapsed, activeCanDelay)
+        val violationCount = violations.todaysViolations(now)
+        controller.show(
+            rule = rule,
+            elapsedMillis = elapsed,
+            canDelay = activeCanDelay,
+            violationsToday = violationCount,
+            graceSeconds = FocusOverlayPolicy.graceSeconds(violationCount)
+        )
         Log.d(TAG, "显示强拦截遮罩：${rule.appLabel}，已停留 ${elapsed / 1000} 秒")
         if (!controller.isShowing) {
             state.overlayShowing = false
@@ -374,10 +373,12 @@ class DetectionHelper(
                 overlayController?.hide()
                 state.overlayShowing = false
                 state.graceUntil = 0L
-                // 按用户选择：遮罩期间按 Home/切走视为一次 60 秒紧急使用
+                // 按用户选择：遮罩期间按 Home/切走视为一次紧急使用，并计违规
                 state.emergencyUntil = now + EMERGENCY_MILLIS
                 session.resetRule(rule.id)
                 notificationManager.cancel(rule.notificationId)
+                violations.recordViolation(now)
+                violations.markKicked(rule.packageName, now)
             } else if (state.graceUntil != 0L) {
                 state.graceUntil = 0L
                 session.resetRule(rule.id)
@@ -459,11 +460,10 @@ class DetectionHelper(
     private fun isTransientOverlay(packageName: String): Boolean =
         isTransientPackage(packageName)
 
-    private fun notifyAlert(rule: Rule, strong: Boolean) {
+    private fun notifyAlert(rule: Rule, strong: Boolean, graceSeconds: Int = -1) {
         val content = rule.message.ifBlank { "你已在「${rule.appLabel}」停留超过阈值，注意休息！" }
         val finalContent = if (strong) {
-            val grace = overlayConfigProvider().sanitized().graceSeconds
-            "$content；$grace 秒后将全屏强制休息"
+            if (graceSeconds <= 0) "$content；即将全屏强制休息" else "$content；$graceSeconds 秒后将全屏强制休息"
         } else {
             content
         }
