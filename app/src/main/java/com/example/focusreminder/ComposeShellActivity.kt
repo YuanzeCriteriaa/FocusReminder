@@ -5,11 +5,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.app.NotificationManagerCompat
 import com.example.focusreminder.calendar.ui.CalendarNavigation
+import com.example.focusreminder.core.notification.NotificationIds
 import com.example.focusreminder.core.ui.theme.FocusBookTheme
 import com.example.focusreminder.ui.FocusBookShell
 import com.example.focusreminder.ui.ShellNavigation
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /**
  * v2 Compose 壳。阶段 0 只用于验证导航与主题；
@@ -32,6 +35,33 @@ class ComposeShellActivity : ComponentActivity() {
         setIntent(intent)
         val route = handleIntent(intent)
         ShellNavigation.request(route)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        dismissStrongReminders()
+    }
+
+    /**
+     * 强提醒的唯一结束入口：进入 APP 即取消所有提醒类通知。
+     * 专注超时提醒同时视同“确认”，重置计时，避免回到目标应用后立刻再次弹出。
+     */
+    private fun dismissStrongReminders() {
+        val nm = NotificationManagerCompat.from(this)
+        nm.activeNotifications
+            .filter { NotificationIds.isStrongReminderId(it.id) }
+            .forEach { nm.cancel(it.id) }
+
+        val app = application as? FocusBookApplication ?: return
+        app.container.appScope.launch {
+            val store = SessionStore(applicationContext)
+            app.container.focusRuleRepository.currentRules().forEach { rule ->
+                if (store.getLastNotified(rule.id) != null && !store.isAcknowledged(rule.id)) {
+                    store.markAcknowledged(rule.id)
+                    store.resetTiming(rule.id)
+                }
+            }
+        }
     }
 
     private fun handleIntent(intent: Intent?): String {

@@ -20,4 +20,15 @@ object NotificationIds {
     const val HEALTH = 90_001
     const val DAILY_SUMMARY = 90_002
     const val BOOK_DRAFT = 90_003
+
+    /**
+     * 强提醒覆盖的 ID 段：专注规则提醒、日历事件提醒、定时条目提醒与健康告警。
+     * 这些通知不可划掉，进入 APP 时统一定点清理；每日汇总（90_002）、
+     * 支付草稿（90_003）等信息类通知不在其列。
+     */
+    fun isStrongReminderId(id: Int): Boolean =
+        id == HEALTH ||
+            id in FOCUS_RULE_START..FOCUS_RULE_END ||
+            id in CALENDAR_START..CALENDAR_END ||
+            id in REMINDER_START..REMINDER_END
 }

@@ -95,6 +95,14 @@
         </service>
 
         <receiver
+            android:name=".core.notification.StickyRepostReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.focusreminder.ACTION_STICKY_REPOST" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".AckReceiver"
             android:exported="false">
             <intent-filter>

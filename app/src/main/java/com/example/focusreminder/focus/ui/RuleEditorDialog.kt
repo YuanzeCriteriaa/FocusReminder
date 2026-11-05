@@ -70,17 +70,10 @@ fun RuleEditorDialog(
     var noRepeat by remember { mutableStateOf(initialRepeat <= 0L) }
     var repeatMillis by remember { mutableStateOf(initialRepeat) }
 
-    var ackText by remember { mutableStateOf(initial?.ackText ?: "我知道了") }
-    var closeText by remember { mutableStateOf(initial?.closeText ?: "那我走？") }
-
     val initialGrace = initial?.shortLeaveGraceMillis ?: Rule.DEFAULT_SHORT_LEAVE_GRACE_MS
     var graceMillis by remember { mutableStateOf(initialGrace) }
 
     var strongMode by remember { mutableStateOf(initial?.strongMode ?: true) }
-    var notificationSticky by remember { mutableStateOf(initial?.notificationSticky ?: true) }
-    var swipeSnoozeMillis by remember {
-        mutableStateOf((initial?.swipeSnoozeMinutes ?: Rule.DEFAULT_SWIPE_SNOOZE_MINUTES) * 60_000L)
-    }
     var overlayTitle by remember { mutableStateOf(initial?.overlayTitle.orEmpty()) }
     var overlayMessage by remember { mutableStateOf(initial?.overlayMessage.orEmpty()) }
     var overlayLeaveText by remember { mutableStateOf(initial?.overlayLeaveText.orEmpty()) }
@@ -190,62 +183,10 @@ fun RuleEditorDialog(
                     }
 
                     HorizontalDivider()
-                    if (strongMode) {
-                        Text(
-                            "强拦截模式下通知固定不可划掉；关闭强拦截后才能选择「划掉=延后」。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text("通知不可划掉", style = MaterialTheme.typography.titleSmall)
-                                Text(
-                                    "默认必须点「我知道了」或关闭应用才能移除通知；关闭后可以划掉，划掉视为延后。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = notificationSticky,
-                                onCheckedChange = { notificationSticky = it }
-                            )
-                        }
-                        if (!notificationSticky) {
-                            DurationPickerField(
-                                label = "划掉后延后",
-                                valueMillis = swipeSnoozeMillis,
-                                quickOptions = listOf(
-                                    300_000L,
-                                    600_000L,
-                                    900_000L,
-                                    1_800_000L,
-                                    3_600_000L
-                                ),
-                                showSeconds = false,
-                                maxMillis = 24L * 60L * 60L * 1000L,
-                                onChange = { swipeSnoozeMillis = it.coerceAtLeast(60_000L) }
-                            )
-                        }
-                    }
-
-                    Text("通知按钮文字", style = MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(
-                        value = ackText,
-                        onValueChange = { ackText = it },
-                        label = { Text("按钮 1（确认/停止）") },
-                        placeholder = { Text("留空则不显示") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = closeText,
-                        onValueChange = { closeText = it },
-                        label = { Text("按钮 2（确认并回桌面）") },
-                        placeholder = { Text("留空则不显示") },
-                        modifier = Modifier.fillMaxWidth()
+                    Text(
+                        "通知为强提醒：不可划掉、无快捷按钮，进入 APP 后自动确认并结束通知。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Text("短离开宽限", style = MaterialTheme.typography.titleSmall)
@@ -352,18 +293,11 @@ fun RuleEditorDialog(
                             val thresholdMillis = thresholdMillis
                             val repeatMillis = if (noRepeat) 0L else repeatMillis
                             val graceMillis = graceMillis
-                            val swipeSnoozeMinutes =
-                                (swipeSnoozeMillis / 60_000L).toInt().coerceAtLeast(1)
                             when {
                                 packageName.isBlank() -> error = "请先选择目标应用"
                                 thresholdMillis <= 0L -> error = "停留时长必须大于 0"
                                 graceMillis > Rule.SHORT_LEAVE_GRACE_MAX_MIN * 60_000L ->
                                     error = "短离开宽限需在 0–60 分钟之间"
-                                !strongMode &&
-                                    notificationSticky &&
-                                    ackText.trim().isBlank() &&
-                                    closeText.trim().isBlank() ->
-                                    error = "通知不可划掉时，至少保留一个确认按钮"
 
                                 else -> {
                                     onSave(
@@ -374,13 +308,14 @@ fun RuleEditorDialog(
                                             thresholdMillis = thresholdMillis,
                                             message = message.trim(),
                                             repeatIntervalMillis = repeatMillis,
-                                            ackText = ackText.trim().ifBlank { null },
-                                            closeText = closeText.trim().ifBlank { null },
+                                            ackText = initial?.ackText,
+                                            closeText = initial?.closeText,
                                             shortLeaveGraceMillis = graceMillis,
                                             notificationId = initial?.notificationId ?: 0,
                                             enabled = initial?.enabled ?: true,
-                                            notificationSticky = notificationSticky,
-                                            swipeSnoozeMinutes = swipeSnoozeMinutes,
+                                            notificationSticky = true,
+                                            swipeSnoozeMinutes = initial?.swipeSnoozeMinutes
+                                                ?: Rule.DEFAULT_SWIPE_SNOOZE_MINUTES,
                                             interventionMode = if (strongMode) {
                                                 Rule.MODE_STRONG
                                             } else {

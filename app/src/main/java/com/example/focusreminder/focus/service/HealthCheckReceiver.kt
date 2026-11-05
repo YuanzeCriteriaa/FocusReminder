@@ -12,6 +12,7 @@ import com.example.focusreminder.ComposeShellActivity
 import com.example.focusreminder.MonitorAccessibilityService
 import com.example.focusreminder.MonitorState
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.StickyRepostReceiver
 
 /**
  * 无障碍服务被系统杀掉时，只发健康告警，不做 UsageStats 自动检测。
@@ -65,17 +66,22 @@ class HealthCheckReceiver : BroadcastReceiver() {
             Notification.Builder(context)
         }
 
-        nm.notify(
+        val notification = builder
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle("专注提醒检测已停止")
+            .setContentText("点此重新开启无障碍服务")
+            .setStyle(Notification.BigTextStyle().bigText("检测心跳已超过 70 秒未更新。请点此进入权限页，重新开启无障碍服务。"))
+            .setContentIntent(pi)
+            // 强提醒：不可划掉，只能进入 APP 结束
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .build()
+        notification.deleteIntent = StickyRepostReceiver.deleteIntent(
+            context,
             NotificationIds.HEALTH,
-            builder
-                .setSmallIcon(android.R.drawable.stat_notify_error)
-                .setContentTitle("专注提醒检测已停止")
-                .setContentText("点此重新开启无障碍服务")
-                .setStyle(Notification.BigTextStyle().bigText("检测心跳已超过 70 秒未更新。请点此进入权限页，重新开启无障碍服务。"))
-                .setContentIntent(pi)
-                .setAutoCancel(true)
-                .build()
+            notification
         )
+        nm.notify(NotificationIds.HEALTH, notification)
     }
 
     companion object {

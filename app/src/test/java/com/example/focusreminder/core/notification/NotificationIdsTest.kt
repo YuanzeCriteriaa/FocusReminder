@@ -1,5 +1,6 @@
 package com.example.focusreminder.core.notification
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,5 +14,26 @@ class NotificationIdsTest {
         assertTrue(NotificationIds.BOOKKEEPING_END < NotificationIds.HEALTH)
         assertTrue(NotificationIds.HEALTH < NotificationIds.DAILY_SUMMARY)
         assertTrue(NotificationIds.DAILY_SUMMARY < NotificationIds.BOOK_DRAFT)
+    }
+
+    @Test
+    fun strongReminderCoversReminderRangesAndHealth() {
+        assertTrue(NotificationIds.isStrongReminderId(NotificationIds.FOCUS_RULE_START))
+        assertTrue(NotificationIds.isStrongReminderId(NotificationIds.FOCUS_RULE_END))
+        assertTrue(NotificationIds.isStrongReminderId(NotificationIds.CALENDAR_START))
+        assertTrue(NotificationIds.isStrongReminderId(NotificationIds.CALENDAR_END))
+        assertTrue(NotificationIds.isStrongReminderId(NotificationIds.REMINDER_START))
+        assertTrue(NotificationIds.isStrongReminderId(NotificationIds.REMINDER_END))
+        assertTrue(NotificationIds.isStrongReminderId(NotificationIds.HEALTH))
+    }
+
+    @Test
+    fun strongReminderExcludesInfoNotificationsAndBookkeeping() {
+        assertFalse(NotificationIds.isStrongReminderId(NotificationIds.BOOKKEEPING_START))
+        assertFalse(NotificationIds.isStrongReminderId(NotificationIds.BOOKKEEPING_END))
+        assertFalse(NotificationIds.isStrongReminderId(NotificationIds.DAILY_SUMMARY))
+        assertFalse(NotificationIds.isStrongReminderId(NotificationIds.BOOK_DRAFT))
+        assertFalse(NotificationIds.isStrongReminderId(0))
+        assertFalse(NotificationIds.isStrongReminderId(-1))
     }
 }

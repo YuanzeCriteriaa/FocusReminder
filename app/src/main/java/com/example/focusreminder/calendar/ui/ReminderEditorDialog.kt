@@ -504,25 +504,11 @@ fun ReminderEditorDialog(
                             )
                         }
 
-                        Text("通知防误划", style = MaterialTheme.typography.titleSmall)
-                        ChipRow {
-                            FilterChip(
-                                selected = input.dismissMode == ReminderRules.DISMISS_STICKY,
-                                onClick = {
-                                    input = input.copy(dismissMode = ReminderRules.DISMISS_STICKY)
-                                },
-                                label = { Text("不可划掉") }
-                            )
-                            FilterChip(
-                                selected = input.dismissMode == ReminderRules.DISMISS_SWIPE_SNOOZE,
-                                onClick = {
-                                    input = input.copy(
-                                        dismissMode = ReminderRules.DISMISS_SWIPE_SNOOZE
-                                    )
-                                },
-                                label = { Text("可划掉=延后") }
-                            )
-                        }
+                        Text(
+                            "通知为强提醒：不可划掉，进入 APP 后才会结束",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {

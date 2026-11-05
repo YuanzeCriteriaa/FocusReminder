@@ -14,6 +14,7 @@ import android.util.Log
 import com.example.focusreminder.focus.overlay.FocusOverlayConfig
 import com.example.focusreminder.focus.overlay.FocusOverlayConfigStore
 import com.example.focusreminder.focus.overlay.FocusOverlayController
+import com.example.focusreminder.core.notification.StickyRepostReceiver
 
 /**
  * 检测核心逻辑：判断当前前台应用、累计停留时长、触发通知和强拦截。
@@ -476,51 +477,6 @@ class DetectionHelper(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val ackIntent = Intent(AckReceiver.ACTION_ACK).apply {
-            setPackage(context.packageName)
-            putExtra(AckReceiver.EXTRA_RULE_ID, rule.id)
-            putExtra(AckReceiver.EXTRA_NOTIFICATION_ID, notificationId)
-        }
-        val ackPi = PendingIntent.getBroadcast(
-            context,
-            notificationId * 10 + 1,
-            ackIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val closeIntent = Intent(AckReceiver.ACTION_ACK).apply {
-            setPackage(context.packageName)
-            putExtra(AckReceiver.EXTRA_RULE_ID, rule.id)
-            putExtra(AckReceiver.EXTRA_NOTIFICATION_ID, notificationId)
-            putExtra(AckReceiver.EXTRA_CLOSE_APP, true)
-        }
-        val closePi = PendingIntent.getBroadcast(
-            context,
-            notificationId * 10 + 2,
-            closeIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val swipeSnoozePi = if (!strong && !rule.notificationSticky) {
-            val snoozeIntent = Intent(AckReceiver.ACTION_SNOOZE).apply {
-                setPackage(context.packageName)
-                putExtra(AckReceiver.EXTRA_RULE_ID, rule.id)
-                putExtra(AckReceiver.EXTRA_NOTIFICATION_ID, notificationId)
-                putExtra(AckReceiver.EXTRA_SNOOZE_MINUTES, rule.swipeSnoozeMinutes)
-            }
-            PendingIntent.getBroadcast(
-                context,
-                notificationId * 10 + 3,
-                snoozeIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        } else {
-            null
-        }
-
-        val ackText = rule.ackText?.trim()
-        val closeText = rule.closeText?.trim()
-
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notificationManager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "专注提醒", NotificationManager.IMPORTANCE_HIGH)
@@ -537,20 +493,18 @@ class DetectionHelper(
             .setContentText(finalContent)
             .setStyle(Notification.BigTextStyle().bigText(finalContent))
             .setContentIntent(pi)
-            .setOngoing(strong || rule.notificationSticky)
+            // 强提醒：不可划掉，只能进入 APP 结束（onResume 统一确认并清理）
+            .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(false)
 
-        swipeSnoozePi?.let(builder::setDeleteIntent)
-
-        if (!strong && !ackText.isNullOrBlank()) {
-            builder.addAction(0, ackText, ackPi)
-        }
-        if (!closeText.isNullOrBlank()) {
-            builder.addAction(0, closeText, closePi)
-        }
-
-        notificationManager.notify(notificationId, builder.build())
+        val notification = builder.build()
+        notification.deleteIntent = StickyRepostReceiver.deleteIntent(
+            context,
+            notificationId,
+            notification
+        )
+        notificationManager.notify(notificationId, notification)
     }
 
     companion object {

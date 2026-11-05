@@ -14,6 +14,7 @@ import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.calendar.data.CalendarRepository
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
+import com.example.focusreminder.core.notification.StickyRepostReceiver
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -122,10 +123,7 @@ class CalendarReminderReceiver : BroadcastReceiver() {
             context = context,
             reminderId = reminderId,
             title = event.title,
-            text = detail,
-            itemType = CalendarRepository.ITEM_EVENT,
-            itemId = event.id,
-            taskId = null
+            text = detail
         )
     }
 
@@ -150,10 +148,7 @@ class CalendarReminderReceiver : BroadcastReceiver() {
             context = context,
             reminderId = reminderId,
             title = task.title,
-            text = "$timeText · $priorityText",
-            itemType = CalendarRepository.ITEM_TASK,
-            itemId = task.id,
-            taskId = task.id
+            text = "$timeText · $priorityText"
         )
     }
 
@@ -161,10 +156,7 @@ class CalendarReminderReceiver : BroadcastReceiver() {
         context: Context,
         reminderId: Long,
         title: String,
-        text: String,
-        itemType: String,
-        itemId: Long,
-        taskId: Long?
+        text: String
     ) {
         ensureChannel(context)
         val notificationId = CalendarRepository.notificationId(reminderId)
@@ -186,41 +178,21 @@ class CalendarReminderReceiver : BroadcastReceiver() {
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openPi)
-            .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            // 强提醒：不可划掉，只能进入 APP 结束
+            .setOngoing(true)
+            .setAutoCancel(false)
 
-        if (taskId != null) {
-            val completeIntent = Intent(context, CalendarReminderReceiver::class.java).apply {
-                action = ACTION_COMPLETE
-                putExtra(EXTRA_TASK_ID, taskId)
-                putExtra(EXTRA_NOTIFICATION_ID, notificationId)
-            }
-            val completePi = PendingIntent.getBroadcast(
-                context,
-                notificationId * 10 + 1,
-                completeIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            builder.addAction(0, "完成", completePi)
-        }
-
-        val snoozeIntent = Intent(context, CalendarReminderReceiver::class.java).apply {
-            action = ACTION_SNOOZE
-            putExtra(EXTRA_ITEM_TYPE, itemType)
-            putExtra(EXTRA_ITEM_ID, itemId)
-            putExtra(EXTRA_NOTIFICATION_ID, notificationId)
-        }
-        val snoozePi = PendingIntent.getBroadcast(
+        val notification = builder.build()
+        notification.deleteIntent = StickyRepostReceiver.deleteIntent(
             context,
-            notificationId * 10 + 2,
-            snoozeIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            notificationId,
+            notification
         )
-        builder.addAction(0, "稍后 $SNOOZE_MINUTES 分钟", snoozePi)
 
         try {
-            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
         } catch (_: SecurityException) {
             // 用户未授予通知权限时静默失败，不影响闹钟与数据
         }

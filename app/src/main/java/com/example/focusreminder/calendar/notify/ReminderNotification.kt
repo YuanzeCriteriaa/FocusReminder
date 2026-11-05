@@ -12,10 +12,10 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.focusreminder.ComposeShellActivity
-import com.example.focusreminder.calendar.data.ReminderRules
 import com.example.focusreminder.core.database.ReminderItemEntity
 import com.example.focusreminder.core.database.ReminderOccurrenceEntity
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.StickyRepostReceiver
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -80,75 +80,29 @@ object ReminderNotification {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOnlyAlertOnce(false)
+            // 强提醒：不可划掉，只能进入 APP 结束（onResume 统一清理）
+            .setOngoing(true)
+            .setAutoCancel(false)
 
         if (final) {
-            builder.setOngoing(false)
-                .setAutoCancel(true)
-                .setSilent(true)
-                .setOnlyAlertOnce(true)
-        } else if (item.dismissMode == ReminderRules.DISMISS_STICKY) {
-            builder.setOngoing(true)
-                .setAutoCancel(false)
-        } else {
-            builder.setOngoing(false)
-                .setAutoCancel(false)
-            val dismissIntent = Intent(context, ReminderReceiver::class.java).apply {
-                action = ReminderReceiver.ACTION_DISMISS
-                putExtra(ReminderReceiver.EXTRA_REMINDER_ID, item.id)
-                putExtra(ReminderReceiver.EXTRA_SCHEDULED_AT, occurrence.scheduledAt)
-                putExtra(ReminderReceiver.EXTRA_NOTIFICATION_ID, notificationId)
-            }
-            builder.setDeleteIntent(
-                PendingIntent.getBroadcast(
-                    context,
-                    notificationId * 10 + 4,
-                    dismissIntent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                )
-            )
+            builder.setSilent(true).setOnlyAlertOnce(true)
         }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             builder.setDefaults(Notification.DEFAULT_ALL)
         }
 
-        addAction(
-            context = context,
-            builder = builder,
-            action = ReminderReceiver.ACTION_COMPLETE,
-            label = "完成",
-            item = item,
-            occurrence = occurrence,
-            notificationId = notificationId,
-            offset = 1
-        )
-        if (!final) {
-            addAction(
-                context = context,
-                builder = builder,
-                action = ReminderReceiver.ACTION_SNOOZE,
-                label = "延后 ${item.snoozeMinutes} 分钟",
-                item = item,
-                occurrence = occurrence,
-                notificationId = notificationId,
-                offset = 2
-            )
-        }
-        addAction(
-            context = context,
-            builder = builder,
-            action = ReminderReceiver.ACTION_SKIP,
-            label = "跳过本次",
-            item = item,
-            occurrence = occurrence,
-            notificationId = notificationId,
-            offset = 3
+        val notification = builder.build()
+        notification.deleteIntent = StickyRepostReceiver.deleteIntent(
+            context,
+            notificationId,
+            notification
         )
 
         try {
             val manager = NotificationManagerCompat.from(context)
             manager.cancel(notificationId)
-            manager.notify(notificationId, builder.build())
+            manager.notify(notificationId, notification)
         } catch (_: SecurityException) {
             // 未授予通知权限时静默失败；闹钟状态仍会推进。
         }
@@ -164,31 +118,6 @@ object ReminderNotification {
     fun notificationId(itemId: Long): Int {
         val offset = ((itemId % 9_000L) + 9_000L) % 9_000L
         return NotificationIds.REMINDER_START + offset.toInt()
-    }
-
-    private fun addAction(
-        context: Context,
-        builder: NotificationCompat.Builder,
-        action: String,
-        label: String,
-        item: ReminderItemEntity,
-        occurrence: ReminderOccurrenceEntity,
-        notificationId: Int,
-        offset: Int
-    ) {
-        val intent = Intent(context, ReminderReceiver::class.java).apply {
-            this.action = action
-            putExtra(ReminderReceiver.EXTRA_REMINDER_ID, item.id)
-            putExtra(ReminderReceiver.EXTRA_SCHEDULED_AT, occurrence.scheduledAt)
-            putExtra(ReminderReceiver.EXTRA_NOTIFICATION_ID, notificationId)
-        }
-        val pi = PendingIntent.getBroadcast(
-            context,
-            notificationId * 10 + offset,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        builder.addAction(0, label, pi)
     }
 
     private fun ensureChannel(context: Context) {
