@@ -15,6 +15,9 @@ import com.example.focusreminder.core.database.MIGRATION_5_6
 import com.example.focusreminder.core.database.MIGRATION_6_7
 import com.example.focusreminder.core.database.MIGRATION_7_8
 import com.example.focusreminder.core.database.MIGRATION_8_9
+import com.example.focusreminder.core.database.MIGRATION_9_10
+import com.example.focusreminder.core.database.TodoDao
+import com.example.focusreminder.todo.data.TodoRepository
 import com.example.focusreminder.focus.data.FocusRuleRepository
 import com.example.focusreminder.focus.data.FocusStatsRepository
 import com.example.focusreminder.focus.data.V1Migration
@@ -47,8 +50,13 @@ class AppContainer(context: Context) {
             MIGRATION_5_6,
             MIGRATION_6_7,
             MIGRATION_7_8,
-            MIGRATION_8_9
+            MIGRATION_8_9,
+            MIGRATION_9_10
         ).build()
+    }
+
+    val todoRepository: TodoRepository by lazy {
+        TodoRepository(appContext, database.todoDao())
     }
 
     val focusRuleRepository: FocusRuleRepository by lazy {

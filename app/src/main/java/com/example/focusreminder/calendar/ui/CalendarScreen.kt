@@ -72,6 +72,7 @@ import com.example.focusreminder.calendar.data.ReminderScheduleCalculator
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
 import com.example.focusreminder.core.database.ReminderItemEntity
+import com.example.focusreminder.core.database.TodoEntity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -81,6 +82,7 @@ import java.util.Locale
 @Composable
 fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val activeTodos by viewModel.activeTodos.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -106,10 +108,12 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     var showEventEditor by remember { mutableStateOf(false) }
     var showTaskEditor by remember { mutableStateOf(false) }
     var showReminderEditor by remember { mutableStateOf(false) }
+    var showTodoEditor by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<CalendarEventEntity?>(null) }
     var editingTask by remember { mutableStateOf<CalendarTaskEntity?>(null) }
     var editingReminder by remember { mutableStateOf<ReminderItemEntity?>(null) }
+    var editingTodo by remember { mutableStateOf<TodoEntity?>(null) }
     var calendarExpanded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -130,7 +134,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             Column(Modifier.padding(top = 12.dp)) {
                 Text("日历", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "本地日程、截止任务与提醒",
+                    "本地日程、截止与代办",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -210,7 +214,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    "${dayEvents.size} 日程 · ${dayTasks.size} 任务 · ${dayReminders.size} 提醒",
+                    "${dayEvents.size} 日程 · ${dayTasks.size} 截止 · ${dayReminders.size} 提醒",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -230,7 +234,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    "点右下角「新建」添加日程、任务或提醒。",
+                                    "点右下角「新建」添加日程、截止、代办或提醒。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -273,7 +277,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                     }
                     if (dayTasks.isNotEmpty()) {
                         item {
-                            SectionLabel("任务")
+                            SectionLabel("截止")
                         }
                         items(dayTasks, key = { "task-${it.id}" }) { task ->
                             TaskRow(
@@ -286,6 +290,24 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                                 onClick = {
                                     editingTask = task
                                     showTaskEditor = true
+                                }
+                            )
+                        }
+                    }
+                    if (activeTodos.isNotEmpty()) {
+                        item {
+                            SectionLabel("代办")
+                        }
+                        items(activeTodos, key = { "todo-${it.id}" }) { todo ->
+                            TodoRow(
+                                todo = todo,
+                                onToggle = {
+                                    viewModel.setTodoEnabled(todo.id, !todo.enabled)
+                                },
+                                onComplete = { viewModel.completeTodo(todo.id) },
+                                onClick = {
+                                    editingTodo = todo
+                                    showTodoEditor = true
                                 }
                             )
                         }
@@ -325,7 +347,15 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                             showTaskEditor = true
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("任务（有截止时间）") }
+                    ) { Text("截止（有截止时间）") }
+                    TextButton(
+                        onClick = {
+                            editingTodo = null
+                            showNewTypeDialog = false
+                            showTodoEditor = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("代办（做完即止的一次性待办）") }
                     TextButton(
                         onClick = {
                             editingReminder = null
@@ -377,6 +407,18 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                 showReminderEditor = false
                 editingReminder = null
             }
+        )
+    }
+
+    if (showTodoEditor) {
+        TodoEditorDialog(
+            initial = editingTodo,
+            onDismiss = {
+                showTodoEditor = false
+                editingTodo = null
+            },
+            onSave = viewModel::saveTodo,
+            onDelete = viewModel::deleteTodo
         )
     }
 
@@ -760,7 +802,7 @@ private fun SearchEntry(modifier: Modifier = Modifier, onClick: () -> Unit) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "搜索日程、任务、提醒",
+                "搜索日程、截止、代办、提醒",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 10.dp)

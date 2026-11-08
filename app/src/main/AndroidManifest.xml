@@ -103,6 +103,15 @@
         </receiver>
 
         <receiver
+            android:name=".todo.notify.TodoReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.focusreminder.todo.ACTION_FIRE" />
+                <action android:name="com.example.focusreminder.todo.ACTION_END" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".AckReceiver"
             android:exported="false">
             <intent-filter>

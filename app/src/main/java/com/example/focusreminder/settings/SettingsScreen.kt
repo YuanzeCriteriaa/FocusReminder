@@ -45,6 +45,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.focusreminder.core.notification.QuietHours
+import com.example.focusreminder.core.ui.TimeOfDayField
 import com.example.focusreminder.MonitorAccessibilityService
 import com.example.focusreminder.notifications.ui.NotificationRuleViewModel
 import com.example.focusreminder.notifications.ui.NotificationRulesDialog
@@ -257,6 +259,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
+            QuietHoursCard(context)
+        }
+
+        item {
             SettingsCard("数据与备份") {
                 Text(
                     "备份包含专注规则与统计、记账账户/分类/流水/预算/导入批次、" +
@@ -438,5 +444,61 @@ private fun openNotificationSettings(context: android.content.Context) {
 private fun openNotificationListenerSettings(context: android.content.Context) {
     runCatching {
         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+}
+
+/** 免扰时段设置：时段内到点的提醒类通知顺延到时段结束再发。 */
+@Composable
+private fun QuietHoursCard(context: android.content.Context) {
+    var config by remember {
+        mutableStateOf(QuietHours.load(context))
+    }
+    fun persist(updated: QuietHours.Config) {
+        config = updated
+        QuietHours.save(context, updated)
+    }
+    SettingsCard("免扰时段") {
+        Text(
+            "时段内到点的提醒类通知（代办、提醒、截止、专注通知）会顺延到时段结束再发；" +
+                "专注遮罩等已在进行的强拦截不受影响。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("启用免扰时段", modifier = Modifier.weight(1f))
+            Switch(
+                checked = config.enabled,
+                onCheckedChange = { persist(config.copy(enabled = it)) }
+            )
+        }
+        if (config.enabled) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TimeOfDayField(
+                    label = "开始",
+                    minuteOfDay = config.startMinutes,
+                    modifier = Modifier.weight(1f),
+                    onTimeChange = { persist(config.copy(startMinutes = it)) }
+                )
+                TimeOfDayField(
+                    label = "结束",
+                    minuteOfDay = config.endMinutes,
+                    modifier = Modifier.weight(1f),
+                    onTimeChange = { persist(config.copy(endMinutes = it)) }
+                )
+            }
+            if (config.startMinutes == config.endMinutes) {
+                Text(
+                    "开始与结束相同视为未配置。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
     }
 }

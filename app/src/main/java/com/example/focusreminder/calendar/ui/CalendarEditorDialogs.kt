@@ -331,7 +331,7 @@ fun CalendarTaskEditorDialog(
     if (showDeleteConfirm && task != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("删除这个任务？") },
+            title = { Text("删除这个截止？") },
             text = { Text("删除后无法恢复。") },
             confirmButton = {
                 TextButton(onClick = {
@@ -366,7 +366,7 @@ fun CalendarTaskEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        if (task == null) "新建任务" else "编辑任务",
+                        if (task == null) "新建截止" else "编辑截止",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold
                     )

@@ -17,18 +17,34 @@ object NotificationIds {
     const val REMINDER_START = 30_000
     const val REMINDER_END = 39_999
 
+    const val TODO_STRONG_START = 40_000
+    const val TODO_STRONG_END = 40_999
+    const val TODO_NORMAL_START = 41_000
+    const val TODO_NORMAL_END = 41_999
+
     const val HEALTH = 90_001
     const val DAILY_SUMMARY = 90_002
     const val BOOK_DRAFT = 90_003
 
     /**
-     * 强提醒覆盖的 ID 段：专注规则提醒、日历事件提醒、定时条目提醒与健康告警。
-     * 这些通知不可划掉，进入 APP 时统一定点清理；每日汇总（90_002）、
-     * 支付草稿（90_003）等信息类通知不在其列。
+     * 强提醒覆盖的 ID 段：专注规则提醒、日历事件提醒、定时条目提醒、
+     * 健康告警与强提醒代办。这些通知不可划掉，进入 APP 时统一定点清理；
+     * 每日汇总（90_002）、支付草稿（90_003）与普通代办不在其列。
      */
     fun isStrongReminderId(id: Int): Boolean =
         id == HEALTH ||
             id in FOCUS_RULE_START..FOCUS_RULE_END ||
             id in CALENDAR_START..CALENDAR_END ||
-            id in REMINDER_START..REMINDER_END
+            id in REMINDER_START..REMINDER_END ||
+            id in TODO_STRONG_START..TODO_STRONG_END
+
+    /** 代办通知 ID：强提醒与普通分开，避免互相覆盖。 */
+    fun todoNotificationId(todoId: Long, strong: Boolean): Int {
+        val offset = ((todoId % 999L) + 999L) % 999L
+        return if (strong) {
+            TODO_STRONG_START + offset.toInt()
+        } else {
+            TODO_NORMAL_START + offset.toInt()
+        }
+    }
 }

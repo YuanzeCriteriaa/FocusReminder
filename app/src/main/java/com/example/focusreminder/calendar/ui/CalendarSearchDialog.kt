@@ -148,7 +148,7 @@ fun CalendarSearchDialog(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        label = { Text("搜索日程、任务、提醒") },
+                        label = { Text("搜索日程、截止、代办、提醒") },
                         leadingIcon = {
                             Icon(Icons.Outlined.Search, contentDescription = null)
                         },
@@ -160,7 +160,7 @@ fun CalendarSearchDialog(
                         listOf(
                             CalendarSearchEngine.TYPE_ALL to "全部",
                             CalendarSearchEngine.TYPE_EVENT to "日程",
-                            CalendarSearchEngine.TYPE_TASK to "任务",
+                            CalendarSearchEngine.TYPE_TASK to "截止",
                             CalendarSearchEngine.TYPE_REMINDER to "提醒"
                         ).forEach { (value, label) ->
                             FilterChip(
@@ -254,7 +254,7 @@ fun CalendarSearchDialog(
                         if (results.isEmpty()) {
                             item {
                                 Text(
-                                    "没有匹配的日程、任务或提醒。",
+                                    "没有匹配的日程、截止、代办或提醒。",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp)

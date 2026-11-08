@@ -20,6 +20,7 @@ import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
 import com.example.focusreminder.core.database.ReminderItemEntity
 import com.example.focusreminder.core.database.ReminderOccurrenceEntity
+import com.example.focusreminder.core.database.TodoEntity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -30,10 +31,12 @@ import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,7 +65,28 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
 
     private val repository = (application as FocusBookApplication).container.calendarRepository
     private val reminderRepository = (application as FocusBookApplication).container.reminderRepository
+    private val todoRepository = (application as FocusBookApplication).container.todoRepository
     private val zone = ZoneId.systemDefault()
+
+    /** 活跃代办（未完成、未停用），日视图"代办"区块直接展示。 */
+    val activeTodos: StateFlow<List<TodoEntity>> = todoRepository.observeActive()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun saveTodo(todo: TodoEntity) {
+        viewModelScope.launch { todoRepository.save(todo) }
+    }
+
+    fun completeTodo(id: Long) {
+        viewModelScope.launch { todoRepository.complete(id) }
+    }
+
+    fun deleteTodo(id: Long) {
+        viewModelScope.launch { todoRepository.delete(id) }
+    }
+
+    fun setTodoEnabled(id: Long, enabled: Boolean) {
+        viewModelScope.launch { todoRepository.setEnabled(id, enabled) }
+    }
 
     private val _month = MutableStateFlow(YearMonth.now())
     private val _selectedDate = MutableStateFlow(LocalDate.now())

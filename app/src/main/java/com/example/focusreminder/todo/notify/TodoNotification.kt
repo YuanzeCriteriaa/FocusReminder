@@ -1,0 +1,131 @@
+package com.example.focusreminder.todo.notify
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.example.focusreminder.ComposeShellActivity
+import com.example.focusreminder.core.database.TodoEntity
+import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.StickyRepostReceiver
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * 代办通知。普通：到点响一次、可划掉；强提醒：常驻不可划掉（划掉重发），
+ * 进入 APP 统一清理。窗口策略恒为常驻、只响一次。
+ */
+object TodoNotification {
+
+    const val CHANNEL_NORMAL = "todo_normal"
+    const val CHANNEL_STRONG = "todo_strong"
+
+    fun post(context: Context, todo: TodoEntity) {
+        ensureChannels(context)
+        val strong = todo.notifyMode == TodoEntity.NOTIFY_STRONG ||
+            todo.strategy == TodoEntity.STRATEGY_WINDOW
+        val notificationId = NotificationIds.todoNotificationId(todo.id, strong)
+        val builder = baseBuilder(context, todo)
+            .setContentIntent(openIntent(context))
+
+        if (strong) {
+            builder.setChannelId(CHANNEL_STRONG)
+                .setOngoing(true)
+                .setAutoCancel(false)
+        } else {
+            builder.setChannelId(CHANNEL_NORMAL)
+                .setOngoing(false)
+                .setAutoCancel(false)
+        }
+
+        val notification = builder.build()
+        if (strong) {
+            notification.deleteIntent = StickyRepostReceiver.deleteIntent(
+                context,
+                notificationId,
+                notification
+            )
+        }
+
+        try {
+            val manager = NotificationManagerCompat.from(context)
+            manager.cancel(notificationId)
+            manager.notify(notificationId, notification)
+        } catch (_: SecurityException) {
+            // 未授予通知权限时静默失败
+        }
+    }
+
+    fun cancel(context: Context, todoId: Long) {
+        NotificationManagerCompat.from(context).run {
+            cancel(NotificationIds.todoNotificationId(todoId, strong = true))
+            cancel(NotificationIds.todoNotificationId(todoId, strong = false))
+        }
+    }
+
+    fun strategyText(todo: TodoEntity): String = when (todo.strategy) {
+        TodoEntity.STRATEGY_TIME_POINT ->
+            "时间点 · ${TIME_FORMAT.format(Instant.ofEpochMilli(todo.startAt))}"
+        TodoEntity.STRATEGY_WINDOW -> {
+            val end = todo.endAt?.let { " – ${TIME_FORMAT.format(Instant.ofEpochMilli(it))}" } ?: ""
+            "时间段 · ${TIME_FORMAT.format(Instant.ofEpochMilli(todo.startAt))}$end"
+        }
+        else -> {
+            val count = todo.intervalCount ?: 1
+            val unit = if (todo.intervalUnit == TodoEntity.UNIT_DAY) "天" else "小时"
+            val start = TIME_FORMAT.format(Instant.ofEpochMilli(todo.startAt))
+            "每 $count $unit · ${start}起"
+        }
+    }
+
+    private fun baseBuilder(context: Context, todo: TodoEntity): NotificationCompat.Builder {
+        val text = buildString {
+            append(strategyText(todo))
+            todo.notes?.trim()?.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
+        }
+        return NotificationCompat.Builder(context, CHANNEL_NORMAL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(todo.title.ifBlank { "代办" })
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(todo.strategy == TodoEntity.STRATEGY_WINDOW)
+    }
+
+    private fun openIntent(context: Context): PendingIntent =
+        PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, ComposeShellActivity::class.java).apply {
+                putExtra(ComposeShellActivity.EXTRA_ROUTE, "calendar")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+    private fun ensureChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_NORMAL, "代办提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "代办事项到点提醒"
+            }
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_STRONG, "代办强提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "代办强提醒：通知常驻，进入 APP 后结束"
+            }
+        )
+    }
+
+    private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+        .withZone(ZoneId.systemDefault())
+}

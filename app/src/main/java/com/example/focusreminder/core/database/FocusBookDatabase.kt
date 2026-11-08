@@ -28,9 +28,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReminderItemEntity::class,
         ReminderOccurrenceEntity::class,
         NotificationRuleEntity::class,
-        PaymentDraftEntity::class
+        PaymentDraftEntity::class,
+        TodoEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -50,6 +51,7 @@ abstract class FocusBookDatabase : RoomDatabase() {
     abstract fun reminderOccurrenceDao(): ReminderOccurrenceDao
     abstract fun notificationRuleDao(): NotificationRuleDao
     abstract fun paymentDraftDao(): PaymentDraftDao
+    abstract fun todoDao(): TodoDao
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -525,5 +527,28 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         db.execSQL("CREATE INDEX IF NOT EXISTS index_reminder_occurrence_status ON reminder_occurrence (status)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_reminder_occurrence_nextAlertAt ON reminder_occurrence (nextAlertAt)")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_reminder_occurrence_reminderId_scheduledAt ON reminder_occurrence (reminderId, scheduledAt)")
+    }
+}
+
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS todo (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                title TEXT NOT NULL,
+                notes TEXT,
+                strategy TEXT NOT NULL,
+                startAt INTEGER NOT NULL,
+                endAt INTEGER,
+                intervalCount INTEGER,
+                intervalUnit TEXT,
+                notifyMode TEXT NOT NULL,
+                completedAt INTEGER,
+                enabled INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
     }
 }

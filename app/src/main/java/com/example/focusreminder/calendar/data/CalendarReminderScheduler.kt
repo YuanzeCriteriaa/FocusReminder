@@ -7,12 +7,15 @@ import android.content.Intent
 import android.os.Build
 import com.example.focusreminder.calendar.notify.CalendarReminderReceiver
 import com.example.focusreminder.core.database.CalendarReminderEntity
+import com.example.focusreminder.core.notification.QuietHours
 
 object CalendarReminderScheduler {
 
     fun schedule(context: Context, reminder: CalendarReminderEntity) {
-        val triggerAt = reminder.absoluteAt ?: return
-        if (triggerAt <= System.currentTimeMillis()) return
+        val desiredAt = reminder.absoluteAt ?: return
+        if (desiredAt <= System.currentTimeMillis()) return
+        // 免扰时段内到点的提醒顺延到时段结束再发。
+        val triggerAt = QuietHours.adjustFireAt(QuietHours.load(context), desiredAt)
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pendingIntent = firePendingIntent(context, reminder)
