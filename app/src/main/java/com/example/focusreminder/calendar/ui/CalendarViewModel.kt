@@ -167,6 +167,33 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { reminderRepository.setEnabled(id, enabled) }
     }
 
+    /** 确认（完成）当前待确认的提醒周期；找不到待确认周期时静默忽略。 */
+    fun completePendingReminder(id: Long) {
+        viewModelScope.launch {
+            reminderRepository.findPending(id)?.let {
+                reminderRepository.complete(id, it.scheduledAt)
+            }
+        }
+    }
+
+    /** 延后当前待确认的提醒周期（按条目设置的延后分钟数）。 */
+    fun snoozePendingReminder(id: Long) {
+        viewModelScope.launch {
+            reminderRepository.findPending(id)?.let {
+                reminderRepository.snooze(id, it.scheduledAt)
+            }
+        }
+    }
+
+    /** 跳过当前待确认的提醒周期。 */
+    fun skipPendingReminder(id: Long) {
+        viewModelScope.launch {
+            reminderRepository.findPending(id)?.let {
+                reminderRepository.skip(id, it.scheduledAt)
+            }
+        }
+    }
+
     fun reminderInput(item: ReminderItemEntity): ReminderInput = reminderRepository.toInput(item)
 
     fun reminderTitle(item: ReminderItemEntity): String =

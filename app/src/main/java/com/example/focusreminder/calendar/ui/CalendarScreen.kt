@@ -187,7 +187,10 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                         showReminderEditor = true
                     }
                 },
-                onToggle = viewModel::setReminderEnabled
+                onToggle = viewModel::setReminderEnabled,
+                onComplete = viewModel::completePendingReminder,
+                onSnooze = viewModel::snoozePendingReminder,
+                onSkip = viewModel::skipPendingReminder
             )
 
             HorizontalDivider(Modifier.padding(top = 4.dp))
@@ -770,7 +773,10 @@ private fun SearchEntry(modifier: Modifier = Modifier, onClick: () -> Unit) {
 private fun ReminderOverviewCard(
     items: List<ReminderOverviewItem>,
     onEdit: (Long) -> Unit,
-    onToggle: (Long, Boolean) -> Unit
+    onToggle: (Long, Boolean) -> Unit,
+    onComplete: (Long) -> Unit,
+    onSnooze: (Long) -> Unit,
+    onSkip: (Long) -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val pending = items.filter { it.status == "待确认" }
@@ -819,7 +825,7 @@ private fun ReminderOverviewCard(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        OverviewGroup("待确认", pending, onEdit, onToggle)
+                        OverviewGroup("待确认", pending, onEdit, onToggle, onComplete, onSnooze, onSkip)
                         OverviewGroup("今天", today, onEdit, onToggle)
                         OverviewGroup("未来", future, onEdit, onToggle)
                         OverviewGroup("历史", past, onEdit, onToggle)
@@ -836,7 +842,10 @@ private fun OverviewGroup(
     label: String,
     items: List<ReminderOverviewItem>,
     onEdit: (Long) -> Unit,
-    onToggle: (Long, Boolean) -> Unit
+    onToggle: (Long, Boolean) -> Unit,
+    onComplete: ((Long) -> Unit)? = null,
+    onSnooze: ((Long) -> Unit)? = null,
+    onSkip: ((Long) -> Unit)? = null
 ) {
     if (items.isEmpty()) return
     Text(
@@ -846,44 +855,66 @@ private fun OverviewGroup(
         modifier = Modifier.padding(top = 4.dp)
     )
     items.forEach { item ->
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { onEdit(item.reminderId) }
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(vertical = 4.dp)
         ) {
-            Icon(
-                Icons.Outlined.Notifications,
-                contentDescription = null,
-                tint = Color(0xFF7B1FA2),
-                modifier = Modifier.size(18.dp)
-            )
-            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEdit(item.reminderId) },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Outlined.Notifications,
+                    contentDescription = null,
+                    tint = Color(0xFF7B1FA2),
+                    modifier = Modifier.size(18.dp)
                 )
-                Text(
-                    buildString {
-                        append(item.status)
-                        item.nextTriggerAt?.let {
-                            append(" · ")
-                            append(overviewTimeText(it))
-                        }
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    Text(
+                        item.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        buildString {
+                            append(item.status)
+                            item.nextTriggerAt?.let {
+                                append(" · ")
+                                append(overviewTimeText(it))
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Switch(
+                    checked = item.enabled,
+                    onCheckedChange = { onToggle(item.reminderId, it) }
                 )
             }
-            Switch(
-                checked = item.enabled,
-                onCheckedChange = { onToggle(item.reminderId, it) }
-            )
+            // 强提醒后通知上没有操作按钮，待确认条目在这里完成/延后/跳过。
+            if (onComplete != null && onSnooze != null && onSkip != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = { onComplete(item.reminderId) }) {
+                        Text("完成", style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(onClick = { onSnooze(item.reminderId) }) {
+                        Text("延后", style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(onClick = { onSkip(item.reminderId) }) {
+                        Text("跳过", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
         }
     }
 }
