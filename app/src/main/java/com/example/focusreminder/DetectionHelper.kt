@@ -94,6 +94,7 @@ class DetectionHelper(
         Log.d(TAG, "遮罩操作：倒计时结束，强制回桌面")
         overlayController?.hide()
         rule?.let {
+            enforcement[it.id]?.overlayShowing = false
             session.resetRule(it.id)
             notificationManager.cancel(it.notificationId)
             violations.markKicked(it.packageName)
