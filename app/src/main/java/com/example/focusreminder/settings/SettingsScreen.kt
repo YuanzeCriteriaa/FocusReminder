@@ -47,9 +47,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.focusreminder.core.notification.QuietHours
 import com.example.focusreminder.core.ui.TimeOfDayField
+import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.MonitorAccessibilityService
 import com.example.focusreminder.notifications.ui.NotificationRuleViewModel
 import com.example.focusreminder.notifications.ui.NotificationRulesDialog
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
@@ -116,7 +118,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             text = {
                 Text(
                     "将用备份文件替换当前全部专注规则、统计、记账流水、预算、导入批次、" +
-                        "日历日程、任务和提醒。此操作不可撤销。"
+                        "日历日程、截止和提醒。此操作不可撤销。"
                 )
             },
             confirmButton = {
@@ -266,7 +268,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             SettingsCard("数据与备份") {
                 Text(
                     "备份包含专注规则与统计、记账账户/分类/流水/预算/导入批次、" +
-                        "日历日程/任务/提醒。文件只写入你选择的位置。",
+                        "日历日程/截止/提醒/代办。文件只写入你选择的位置。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -308,7 +310,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             SettingsCard("诊断") {
                 Text(
                     "专注规则 ${state.focusRuleCount} 条 · 流水 ${state.transactionCount} 笔 · " +
-                        "日程 ${state.eventCount} 个 · 任务 ${state.taskCount} 个",
+                        "日程 ${state.eventCount} 个 · 截止 ${state.taskCount} 个 · " +
+                        "代办 ${state.todoCount} 条",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -456,10 +459,17 @@ private fun QuietHoursCard(context: android.content.Context) {
     fun persist(updated: QuietHours.Config) {
         config = updated
         QuietHours.save(context, updated)
+        // 免扰配置变化后立即按新时段重排已有的提醒类闹钟，不必等下次启动。
+        val app = context.applicationContext as? FocusBookApplication ?: return
+        app.container.appScope.launch {
+            app.container.calendarRepository.rescheduleAll(context)
+            app.container.reminderRepository.rescheduleAll()
+            app.container.todoRepository.rescheduleAll()
+        }
     }
     SettingsCard("免扰时段") {
         Text(
-            "时段内到点的提醒类通知（代办、提醒、截止、专注通知）会顺延到时段结束再发；" +
+            "时段内到点的提醒类通知（代办、提醒、截止）会顺延到时段结束再发；" +
                 "专注遮罩等已在进行的强拦截不受影响。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant

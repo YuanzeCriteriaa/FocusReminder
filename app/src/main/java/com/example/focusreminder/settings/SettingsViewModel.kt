@@ -55,6 +55,7 @@ data class SettingsUiState(
     val transactionCount: Int = 0,
     val eventCount: Int = 0,
     val taskCount: Int = 0,
+    val todoCount: Int = 0,
     val appVersion: String = "",
     val busy: Boolean = false,
     val pendingExport: PendingExport? = null,
@@ -92,6 +93,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     transactionCount = container.database.bookTransactionDao().count(),
                     eventCount = container.database.calendarEventDao().count(),
                     taskCount = container.database.calendarTaskDao().count(),
+                    todoCount = container.database.todoDao().countActive(),
                     appVersion = appVersion()
                 )
             }
@@ -108,6 +110,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     transactionCount = snapshot.transactionCount,
                     eventCount = snapshot.eventCount,
                     taskCount = snapshot.taskCount,
+                    todoCount = snapshot.todoCount,
                     appVersion = snapshot.appVersion
                 )
             }
@@ -204,6 +207,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 container.calendarRepository.ensureSeeded()
                 container.calendarRepository.rescheduleAll(app)
                 container.reminderRepository.rescheduleAll()
+                container.todoRepository.rescheduleAll()
                 importResult
             }
             result.onSuccess { restored ->
@@ -213,8 +217,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         message = "恢复完成：规则 ${restored.focusRules} 条、" +
                             "流水 ${restored.bookTransactions} 笔、" +
                             "日程 ${restored.calendarEvents} 个、" +
-                            "任务 ${restored.calendarTasks} 个、" +
-                            "提醒 ${restored.reminderItems} 条"
+                            "截止 ${restored.calendarTasks} 个、" +
+                            "提醒 ${restored.reminderItems} 条、" +
+                            "代办 ${restored.todoItems} 条"
                     )
                 }
                 refresh()

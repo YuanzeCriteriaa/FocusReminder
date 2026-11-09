@@ -36,4 +36,31 @@ class NotificationIdsTest {
         assertFalse(NotificationIds.isStrongReminderId(0))
         assertFalse(NotificationIds.isStrongReminderId(-1))
     }
+
+    @Test
+    fun windowTodoNotificationSurvivesEnterAppCleanup() {
+        val windowId = NotificationIds.todoNotificationId(
+            todoId = 1,
+            strong = true,
+            window = true
+        )
+        assertTrue(windowId in NotificationIds.TODO_WINDOW_START..NotificationIds.TODO_WINDOW_END)
+        assertFalse(NotificationIds.isStrongReminderId(windowId))
+        assertFalse(
+            NotificationIds.isStrongReminderId(
+                NotificationIds.todoNotificationId(todoId = 1, strong = false, window = true)
+            )
+        )
+    }
+
+    @Test
+    fun todoIdRangesAreSeparated() {
+        val strong = NotificationIds.todoNotificationId(todoId = 7, strong = true)
+        val normal = NotificationIds.todoNotificationId(todoId = 7, strong = false)
+        val window = NotificationIds.todoNotificationId(todoId = 7, strong = true, window = true)
+        assertTrue(strong in NotificationIds.TODO_STRONG_START..NotificationIds.TODO_STRONG_END)
+        assertTrue(normal in NotificationIds.TODO_NORMAL_START..NotificationIds.TODO_NORMAL_END)
+        assertTrue(window in NotificationIds.TODO_WINDOW_START..NotificationIds.TODO_WINDOW_END)
+        assertTrue(strong != normal && normal != window && strong != window)
+    }
 }

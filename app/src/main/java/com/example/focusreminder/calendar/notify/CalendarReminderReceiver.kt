@@ -207,7 +207,7 @@ class CalendarReminderReceiver : BroadcastReceiver() {
                 "日历提醒",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "日程开始和任务截止提醒"
+                description = "日程开始和截止时间提醒"
             }
         )
     }

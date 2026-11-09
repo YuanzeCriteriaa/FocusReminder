@@ -7,7 +7,7 @@ import com.example.focusreminder.focus.service.HealthCheckScheduler
 import kotlinx.coroutines.launch
 
 /**
- * 开机/重启或应用更新后恢复监控状态、健康检查和日历提醒，不启动设置页或 Activity。
+ * 开机/重启或应用更新后恢复监控状态、健康检查、日历提醒和代办，不启动设置页或 Activity。
  */
 class StartupReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -23,6 +23,7 @@ class StartupReceiver : BroadcastReceiver() {
             app.container.appScope.launch {
                 app.container.calendarRepository.rescheduleAll(context)
                 app.container.reminderRepository.rescheduleAll()
+                app.container.todoRepository.rescheduleAll()
             }
         }
 

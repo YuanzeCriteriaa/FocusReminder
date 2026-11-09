@@ -2,7 +2,9 @@ package com.example.focusreminder.todo.data
 
 import com.example.focusreminder.core.database.TodoEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.TimeUnit
 
@@ -84,5 +86,21 @@ class TodoPolicyTest {
         assertEquals(anchor, TodoPolicy.nextFireAt(todo, now = anchor - 1))
         assertNull(TodoPolicy.nextFireAt(todo, now = anchor))
         assertNull(TodoPolicy.nextFireAt(todo, now = anchor + 3 * hour))
+    }
+
+    @Test
+    fun windowExpiresAtEnd() {
+        val todo = TodoEntity(
+            id = 1, title = "t", strategy = TodoEntity.STRATEGY_WINDOW,
+            startAt = anchor, endAt = anchor + 4 * hour
+        )
+        assertFalse(TodoPolicy.windowExpired(todo, anchor + 4 * hour - 1))
+        assertTrue(TodoPolicy.windowExpired(todo, anchor + 4 * hour))
+        assertFalse(
+            TodoPolicy.windowExpired(
+                todo.copy(strategy = TodoEntity.STRATEGY_INTERVAL),
+                anchor + 10 * hour
+            )
+        )
     }
 }

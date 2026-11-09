@@ -83,6 +83,7 @@ import java.util.Locale
 fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activeTodos by viewModel.activeTodos.collectAsStateWithLifecycle()
+    val disabledTodos by viewModel.disabledTodos.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -312,6 +313,24 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                             )
                         }
                     }
+                    if (disabledTodos.isNotEmpty()) {
+                        item {
+                            SectionLabel("已停用")
+                        }
+                        items(disabledTodos, key = { "todo-disabled-${it.id}" }) { todo ->
+                            TodoRow(
+                                todo = todo,
+                                onToggle = {
+                                    viewModel.setTodoEnabled(todo.id, !todo.enabled)
+                                },
+                                onComplete = { viewModel.completeTodo(todo.id) },
+                                onClick = {
+                                    editingTodo = todo
+                                    showTodoEditor = true
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -440,6 +459,11 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                 showSearch = false
                 editingReminder = it
                 showReminderEditor = true
+            },
+            onSelectTodo = {
+                showSearch = false
+                editingTodo = it
+                showTodoEditor = true
             }
         )
     }

@@ -221,7 +221,7 @@ fun DurationPickerDialog(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun WheelColumn(
+internal fun WheelColumn(
     values: List<String>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
@@ -339,6 +339,169 @@ fun DurationPickerField(
             onDismiss = { showPicker = false },
             onConfirm = {
                 onChange(it)
+                showPicker = false
+            }
+        )
+    }
+}
+
+/**
+ * 统一的间隔选择：常用快捷芯片 + 数值滚轮（随单位收窄）+ 单位滚轮，用于「每 N 单位」类配置。
+ *
+ * @param unitMaxCounts 与 [unitLabels] 一一对应的滚轮上限（如小时最多 48、天最多 30）。
+ * @param quickOptions 常用快捷项，元素为 (count, unitIndex)，标签自动生成为「每 N 单位」。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun IntervalPickerDialog(
+    title: String,
+    initialCount: Int,
+    initialUnitIndex: Int,
+    unitLabels: List<String>,
+    unitMaxCounts: List<Int> = List(unitLabels.size) { 999 },
+    quickOptions: List<Pair<Int, Int>> = emptyList(),
+    onDismiss: () -> Unit,
+    onConfirm: (count: Int, unitIndex: Int) -> Unit
+) {
+    fun maxCountOf(unitIndex: Int): Int =
+        unitMaxCounts.getOrElse(unitIndex) { 999 }.coerceAtLeast(1)
+
+    var count by remember {
+        mutableIntStateOf(initialCount.coerceIn(1, maxCountOf(initialUnitIndex)))
+    }
+    var unitIndex by remember { mutableIntStateOf(initialUnitIndex.coerceIn(unitLabels.indices)) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = true)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            tonalElevation = 6.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (quickOptions.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        quickOptions.forEach { (optionCount, optionUnit) ->
+                            FilterChip(
+                                selected = count == optionCount && unitIndex == optionUnit,
+                                onClick = {
+                                    count = optionCount.coerceIn(1, maxCountOf(optionUnit))
+                                    unitIndex = optionUnit
+                                },
+                                label = {
+                                    Text("每 $optionCount ${unitLabels.getOrElse(optionUnit) { "" }}")
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(170.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        WheelColumn(
+                            values = (1..maxCountOf(unitIndex)).map(Int::toString),
+                            selectedIndex = count - 1,
+                            onSelected = { count = it + 1 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        WheelSeparator()
+                        WheelColumn(
+                            values = unitLabels,
+                            selectedIndex = unitIndex,
+                            onSelected = { selected ->
+                                unitIndex = selected
+                                count = count.coerceAtMost(maxCountOf(selected))
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) { Text("取消") }
+                    TextButton(onClick = { onConfirm(count, unitIndex) }) { Text("确定") }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 只读间隔字段：点击打开统一滚轮；显示「每 N 单位」。
+ */
+@Composable
+fun IntervalPickerField(
+    label: String,
+    count: Int,
+    unitLabels: List<String>,
+    unitIndex: Int,
+    unitMaxCounts: List<Int> = List(unitLabels.size) { 999 },
+    quickOptions: List<Pair<Int, Int>> = emptyList(),
+    modifier: Modifier = Modifier,
+    onChange: (count: Int, unitIndex: Int) -> Unit
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    val unitLabel = unitLabels.getOrElse(unitIndex) { unitLabels.firstOrNull() ?: "" }
+    Box(modifier = modifier) {
+        OutlinedTextField(
+            value = "每 $count $unitLabel",
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = {
+                Icon(Icons.Outlined.Schedule, contentDescription = "选择$label")
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable { showPicker = true }
+        )
+    }
+    if (showPicker) {
+        IntervalPickerDialog(
+            title = label,
+            initialCount = count,
+            initialUnitIndex = unitIndex,
+            unitLabels = unitLabels,
+            unitMaxCounts = unitMaxCounts,
+            quickOptions = quickOptions,
+            onDismiss = { showPicker = false },
+            onConfirm = { newCount, newUnitIndex ->
+                onChange(newCount, newUnitIndex)
                 showPicker = false
             }
         )

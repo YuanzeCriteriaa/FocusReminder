@@ -5,6 +5,7 @@ import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
 import com.example.focusreminder.core.database.ReminderItemEntity
 import com.example.focusreminder.core.database.ReminderOccurrenceEntity
+import com.example.focusreminder.core.database.TodoEntity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -30,7 +31,8 @@ data class CalendarSearchResult(
     val future: Boolean,
     val event: CalendarEventEntity? = null,
     val task: CalendarTaskEntity? = null,
-    val reminder: ReminderItemEntity? = null
+    val reminder: ReminderItemEntity? = null,
+    val todo: TodoEntity? = null
 )
 
 object CalendarSearchEngine {
@@ -39,6 +41,7 @@ object CalendarSearchEngine {
     const val TYPE_EVENT = "EVENT"
     const val TYPE_TASK = "TASK"
     const val TYPE_REMINDER = "REMINDER"
+    const val TYPE_TODO = "TODO"
 
     const val STATUS_ALL = "ALL"
     const val STATUS_OPEN = "OPEN"
@@ -56,6 +59,7 @@ object CalendarSearchEngine {
         reminders: List<ReminderItemEntity>,
         occurrences: List<ReminderOccurrenceEntity>,
         categories: List<CalendarCategoryEntity>,
+        todos: List<TodoEntity> = emptyList(),
         filters: CalendarSearchFilters,
         zone: ZoneId = ZoneId.systemDefault(),
         now: Long = System.currentTimeMillis()
@@ -109,7 +113,7 @@ object CalendarSearchEngine {
                 val category = categoryNames[task.categoryId].orEmpty()
                 val status = if (completed) "已完成" else "未完成"
                 val subtitle = buildString {
-                    append(if (task.allDay) "全天" else "任务")
+                    append(if (task.allDay) "全天" else "截止")
                     task.dueAt?.let { append(" · ").append(dateText(it, zone)) }
                     if (category.isNotBlank()) append(" · ").append(category)
                     append(" · ").append(status)
@@ -206,6 +210,45 @@ object CalendarSearchEngine {
             }
         }
 
+        if (filters.type == TYPE_ALL || filters.type == TYPE_TODO) {
+            todos.forEach { todo ->
+                if (!todoInDateRange(todo, filters)) return@forEach
+                val completed = todo.completedAt != null
+                val statusKey = when {
+                    completed -> STATUS_DONE
+                    !todo.enabled -> STATUS_DISABLED
+                    else -> STATUS_OPEN
+                }
+                if (filters.status != STATUS_ALL && filters.status != statusKey) return@forEach
+                val status = when (statusKey) {
+                    STATUS_DONE -> "已完成"
+                    STATUS_DISABLED -> "已停用"
+                    else -> "进行中"
+                }
+                val strategy = todoStrategyText(todo, zone)
+                val subtitle = buildString {
+                    append(strategy)
+                    append(" · ").append(status)
+                    todo.notes?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
+                }
+                val haystack = listOfNotNull(todo.title, todo.notes, strategy, status)
+                    .joinToString(" ").lowercase(Locale.getDefault())
+                if (!query.isBlank() && query !in haystack) return@forEach
+                results += CalendarSearchResult(
+                    type = TYPE_TODO,
+                    id = todo.id,
+                    title = todo.title,
+                    subtitle = subtitle,
+                    statusKey = statusKey,
+                    statusLabel = status,
+                    relevantAt = todo.startAt,
+                    future = !completed && todo.enabled &&
+                        (todo.endAt ?: todo.startAt) >= now,
+                    todo = todo
+                )
+            }
+        }
+
         return results.sortedWith(
             compareBy<CalendarSearchResult> { if (it.future) 0 else 1 }
                 .thenBy { if (it.future) it.relevantAt else -it.relevantAt }
@@ -223,6 +266,26 @@ object CalendarSearchEngine {
         val due = task.dueAt ?: return false
         return due >= (filters.dateStart ?: Long.MIN_VALUE) &&
             due < (filters.dateEnd ?: Long.MAX_VALUE)
+    }
+
+    private fun todoInDateRange(todo: TodoEntity, filters: CalendarSearchFilters): Boolean {
+        if (filters.dateStart == null && filters.dateEnd == null) return true
+        val start = filters.dateStart ?: Long.MIN_VALUE
+        val end = filters.dateEnd ?: Long.MAX_VALUE
+        return todo.startAt >= start && todo.startAt < end
+    }
+
+    private fun todoStrategyText(todo: TodoEntity, zone: ZoneId): String = when (todo.strategy) {
+        TodoEntity.STRATEGY_TIME_POINT ->
+            "时间点 · ${dateText(todo.startAt, zone)}"
+        TodoEntity.STRATEGY_WINDOW -> buildString {
+            append("时间段 · ").append(dateText(todo.startAt, zone))
+            todo.endAt?.let { append(" – ").append(dateText(it, zone)) }
+        }
+        else -> {
+            val unit = if (todo.intervalUnit == TodoEntity.UNIT_DAY) "天" else "小时"
+            "每 ${todo.intervalCount ?: 1} $unit · ${dateText(todo.startAt, zone)} 起"
+        }
     }
 
     private fun reminderInDateRange(

@@ -46,6 +46,7 @@ import com.example.focusreminder.calendar.data.CalendarSearchResult
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
 import com.example.focusreminder.core.database.ReminderItemEntity
+import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.ui.DateTimePickerField
 import java.time.DayOfWeek
 import java.time.Instant
@@ -60,7 +61,8 @@ fun CalendarSearchDialog(
     onDismiss: () -> Unit,
     onSelectEvent: (CalendarEventEntity) -> Unit,
     onSelectTask: (CalendarTaskEntity) -> Unit,
-    onSelectReminder: (ReminderItemEntity) -> Unit
+    onSelectReminder: (ReminderItemEntity) -> Unit,
+    onSelectTodo: (TodoEntity) -> Unit
 ) {
     val zone = remember { ZoneId.systemDefault() }
     var query by remember { mutableStateOf("") }
@@ -161,7 +163,8 @@ fun CalendarSearchDialog(
                             CalendarSearchEngine.TYPE_ALL to "全部",
                             CalendarSearchEngine.TYPE_EVENT to "日程",
                             CalendarSearchEngine.TYPE_TASK to "截止",
-                            CalendarSearchEngine.TYPE_REMINDER to "提醒"
+                            CalendarSearchEngine.TYPE_REMINDER to "提醒",
+                            CalendarSearchEngine.TYPE_TODO to "代办"
                         ).forEach { (value, label) ->
                             FilterChip(
                                 selected = type == value,
@@ -179,7 +182,8 @@ fun CalendarSearchDialog(
                             CalendarSearchEngine.STATUS_PENDING to "待确认",
                             CalendarSearchEngine.STATUS_MISSED to "未确认",
                             CalendarSearchEngine.STATUS_SKIPPED to "已跳过",
-                            CalendarSearchEngine.STATUS_PLANNED to "计划"
+                            CalendarSearchEngine.STATUS_PLANNED to "计划",
+                            CalendarSearchEngine.STATUS_DISABLED to "已停用"
                         ).forEach { (value, label) ->
                             FilterChip(
                                 selected = status == value,
@@ -272,6 +276,8 @@ fun CalendarSearchDialog(
                                             result.task?.let(onSelectTask)
                                         CalendarSearchEngine.TYPE_REMINDER ->
                                             result.reminder?.let(onSelectReminder)
+                                        CalendarSearchEngine.TYPE_TODO ->
+                                            result.todo?.let(onSelectTodo)
                                     }
                                 }
                             )

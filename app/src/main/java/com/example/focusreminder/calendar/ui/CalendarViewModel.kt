@@ -72,6 +72,10 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     val activeTodos: StateFlow<List<TodoEntity>> = todoRepository.observeActive()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 已停用代办：单独展示，可重新启用。 */
+    val disabledTodos: StateFlow<List<TodoEntity>> = todoRepository.observeDisabled()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun saveTodo(todo: TodoEntity) {
         viewModelScope.launch { todoRepository.save(todo) }
     }
@@ -342,6 +346,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                 reminders = reminderRepository.loadAll(),
                 occurrences = reminderRepository.allOccurrences(),
                 categories = _state.value.categories,
+                todos = todoRepository.loadAll(),
                 filters = filters,
                 zone = zone
             )

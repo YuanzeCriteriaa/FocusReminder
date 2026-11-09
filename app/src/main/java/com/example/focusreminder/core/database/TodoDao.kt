@@ -1,6 +1,8 @@
 package com.example.focusreminder.core.database
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -17,11 +19,26 @@ interface TodoDao {
     @Query("SELECT * FROM todo WHERE completedAt IS NULL AND enabled = 1 ORDER BY startAt")
     fun observeActive(): Flow<List<TodoEntity>>
 
+    @Query("SELECT * FROM todo WHERE completedAt IS NULL AND enabled = 0 ORDER BY startAt")
+    fun observeDisabled(): Flow<List<TodoEntity>>
+
     @Query("SELECT * FROM todo WHERE completedAt IS NULL AND enabled = 1")
     suspend fun loadActive(): List<TodoEntity>
 
     @Query("SELECT * FROM todo ORDER BY startAt")
     suspend fun loadAll(): List<TodoEntity>
+
+    @Query("SELECT * FROM todo ORDER BY id")
+    suspend fun loadAllBackup(): List<TodoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllBackup(items: List<TodoEntity>)
+
+    @Query("DELETE FROM todo")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM todo WHERE completedAt IS NULL")
+    suspend fun countActive(): Int
 
     @Query("UPDATE todo SET completedAt = :completedAt WHERE id = :id")
     suspend fun setCompleted(id: Long, completedAt: Long?)

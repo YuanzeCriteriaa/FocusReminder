@@ -40,9 +40,20 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.ui.DateTimePickerField
-import java.time.LocalDate
-import java.time.LocalTime
+import com.example.focusreminder.core.ui.IntervalPickerField
 import java.time.ZoneId
+
+/** 间隔滚轮的单位选项，顺序对应 [IntervalPickerField] 的 unitIndex。 */
+private val INTERVAL_UNIT_LABELS = listOf("小时", "天")
+
+/** 各单位滚轮的数值上限：小时最多 48（2 天），天最多 30。 */
+private val INTERVAL_UNIT_MAX_COUNTS = listOf(48, 30)
+
+/** 常用间隔快捷项，元素为 (数值, 单位下标)。 */
+private val INTERVAL_QUICK_OPTIONS = listOf(
+    1 to 0, 2 to 0, 6 to 0, 12 to 0,
+    1 to 1, 3 to 1, 7 to 1
+)
 
 /**
  * 代办编辑器：一次性待办，完成前按策略提醒（间隔 / 时间点 / 时间段）。
@@ -57,9 +68,10 @@ fun TodoEditorDialog(
     val zone = ZoneId.systemDefault()
     fun defaultStart(): Long {
         initial?.let { return it.startAt }
-        val nextHour = LocalDate.now().atTime(LocalTime.now(zone).plusHours(1).let {
-            LocalTime.of(it.hour, 0)
-        })
+        // 下一个整点；23:xx 时加 1 小时会跨到次日 00:00。
+        val nextHour = java.time.LocalDateTime.now(zone)
+            .plusHours(1)
+            .truncatedTo(java.time.temporal.ChronoUnit.HOURS)
         return nextHour.atZone(zone).toInstant().toEpochMilli()
     }
 
@@ -158,33 +170,22 @@ fun TodoEditorDialog(
                                 epochMillis = startAt,
                                 onDateTimeChange = { startAt = it }
                             )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("间隔", modifier = Modifier.padding(end = 12.dp))
-                                TextButton(onClick = { intervalCount = (intervalCount - 1).coerceAtLeast(1) }) {
-                                    Text("−")
+                            IntervalPickerField(
+                                label = "间隔",
+                                count = intervalCount,
+                                unitLabels = INTERVAL_UNIT_LABELS,
+                                unitIndex = if (intervalUnit == TodoEntity.UNIT_DAY) 1 else 0,
+                                unitMaxCounts = INTERVAL_UNIT_MAX_COUNTS,
+                                quickOptions = INTERVAL_QUICK_OPTIONS,
+                                onChange = { count, unitIndex ->
+                                    intervalCount = count
+                                    intervalUnit = if (unitIndex == 1) {
+                                        TodoEntity.UNIT_DAY
+                                    } else {
+                                        TodoEntity.UNIT_HOUR
+                                    }
                                 }
-                                Text(
-                                    "$intervalCount",
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                TextButton(onClick = { intervalCount = (intervalCount + 1).coerceAtMost(999) }) {
-                                    Text("+")
-                                }
-                            }
-                            Row {
-                                FilterChip(
-                                    selected = intervalUnit == TodoEntity.UNIT_HOUR,
-                                    onClick = { intervalUnit = TodoEntity.UNIT_HOUR },
-                                    label = { Text("小时") }
-                                )
-                                FilterChip(
-                                    selected = intervalUnit == TodoEntity.UNIT_DAY,
-                                    onClick = { intervalUnit = TodoEntity.UNIT_DAY },
-                                    label = { Text("天") },
-                                    modifier = Modifier.padding(start = 8.dp)
-                                )
-                            }
+                            )
                         }
                         TodoEntity.STRATEGY_TIME_POINT -> {
                             Text(
@@ -256,7 +257,10 @@ fun TodoEditorDialog(
                 ) {
                     if (initial != null && onDelete != null) {
                         TextButton(
-                            onClick = { onDelete(initial.id) },
+                            onClick = {
+                                onDelete(initial.id)
+                                onDismiss()
+                            },
                             modifier = Modifier.weight(1f)
                         ) { Text("删除", color = MaterialTheme.colorScheme.error) }
                     }
@@ -267,8 +271,14 @@ fun TodoEditorDialog(
                         onClick = {
                             when {
                                 title.isBlank() -> error = "请填写标题"
+                                strategy == TodoEntity.STRATEGY_TIME_POINT &&
+                                    startAt <= System.currentTimeMillis() ->
+                                    error = "提醒时间已过，请选择将来的时间"
                                 strategy == TodoEntity.STRATEGY_WINDOW && endAt <= startAt ->
                                     error = "窗口结束必须晚于开始"
+                                strategy == TodoEntity.STRATEGY_WINDOW &&
+                                    endAt <= System.currentTimeMillis() ->
+                                    error = "窗口结束时间已过"
                                 else -> {
                                     onSave(
                                         TodoEntity(
@@ -340,7 +350,7 @@ fun TodoRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(onClick = onToggle) { Text("停用") }
+            TextButton(onClick = onToggle) { Text(if (todo.enabled) "停用" else "启用") }
             TextButton(onClick = onComplete) {
                 Icon(
                     Icons.Outlined.CheckCircle,

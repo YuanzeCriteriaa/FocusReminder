@@ -29,9 +29,9 @@ object TodoNotification {
 
     fun post(context: Context, todo: TodoEntity) {
         ensureChannels(context)
-        val strong = todo.notifyMode == TodoEntity.NOTIFY_STRONG ||
-            todo.strategy == TodoEntity.STRATEGY_WINDOW
-        val notificationId = NotificationIds.todoNotificationId(todo.id, strong)
+        val window = todo.strategy == TodoEntity.STRATEGY_WINDOW
+        val strong = window || todo.notifyMode == TodoEntity.NOTIFY_STRONG
+        val notificationId = NotificationIds.todoNotificationId(todo.id, strong, window)
         val builder = baseBuilder(context, todo)
             .setContentIntent(openIntent(context))
 
@@ -42,7 +42,7 @@ object TodoNotification {
         } else {
             builder.setChannelId(CHANNEL_NORMAL)
                 .setOngoing(false)
-                .setAutoCancel(false)
+                .setAutoCancel(true)
         }
 
         val notification = builder.build()
@@ -67,6 +67,7 @@ object TodoNotification {
         NotificationManagerCompat.from(context).run {
             cancel(NotificationIds.todoNotificationId(todoId, strong = true))
             cancel(NotificationIds.todoNotificationId(todoId, strong = false))
+            cancel(NotificationIds.todoNotificationId(todoId, strong = true, window = true))
         }
     }
 

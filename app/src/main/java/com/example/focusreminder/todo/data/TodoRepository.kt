@@ -5,9 +5,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.util.Log
 import com.example.focusreminder.core.database.TodoDao
 import com.example.focusreminder.core.database.TodoEntity
+import com.example.focusreminder.core.notification.QuietHours
 import com.example.focusreminder.todo.notify.TodoNotification
 import com.example.focusreminder.todo.notify.TodoReceiver
 import kotlinx.coroutines.flow.Flow
@@ -21,9 +21,9 @@ class TodoRepository(
     private val dao: TodoDao
 ) {
 
-    private val TAG = "TodoRepository"
-
     fun observeActive(): Flow<List<TodoEntity>> = dao.observeActive()
+
+    fun observeDisabled(): Flow<List<TodoEntity>> = dao.observeDisabled()
 
     suspend fun find(id: Long): TodoEntity? = dao.findById(id)
 
@@ -32,25 +32,21 @@ class TodoRepository(
     suspend fun save(todo: TodoEntity): Long {
         val id = dao.upsert(todo.copy(createdAt = if (todo.createdAt == 0L) System.currentTimeMillis() else todo.createdAt))
         val saved = todo.copy(id = if (id > 0L) id else todo.id)
-        Log.d(TAG, "save id=$id savedId=${saved.id} title=${saved.title}")
         reschedule(saved)
         return saved.id
     }
 
     suspend fun complete(id: Long) {
-        Log.d(TAG, "complete($id)", Exception("trace-complete"))
         dao.setCompleted(id, System.currentTimeMillis())
         cancelRuntime(id)
     }
 
     suspend fun setEnabled(id: Long, enabled: Boolean) {
-        Log.d(TAG, "setEnabled($id, $enabled)", Exception("trace-setEnabled"))
         dao.setEnabled(id, enabled)
         if (!enabled) cancelRuntime(id) else dao.findById(id)?.let { reschedule(it) }
     }
 
     suspend fun delete(id: Long) {
-        Log.d(TAG, "delete($id)", Exception("trace-delete"))
         cancelRuntime(id)
         dao.delete(id)
     }
@@ -66,20 +62,34 @@ class TodoRepository(
 
     private suspend fun reschedule(todo: TodoEntity) {
         cancelRuntime(todo.id)
+        if (!todo.enabled || todo.completedAt != null) return
         val now = System.currentTimeMillis()
         when (todo.strategy) {
             TodoEntity.STRATEGY_WINDOW -> {
                 // 窗口开始（或窗口内补发）常驻通知，结束时刻安排撤除。
                 val end = todo.endAt
-                if (end == null || end > now) {
-                    if (now >= todo.startAt) {
-                        TodoNotification.post(context, todo)
+                if (end != null && end <= now) {
+                    // 窗口已结束：撤掉可能残留的常驻通知，不再补发。
+                    TodoNotification.cancel(context, todo.id)
+                    cancelEndAlarm(todo.id)
+                    return
+                }
+                if (now >= todo.startAt) {
+                    val resumeAt = QuietHours.adjustFireAt(QuietHours.load(context), now)
+                    if (end != null && resumeAt >= end) {
+                        // 免扰结束前窗口就结束了，不必再发。
+                        TodoNotification.cancel(context, todo.id)
+                    } else if (resumeAt > now) {
+                        // 当前在免扰时段：延迟到时段结束（TodoScheduler 会再次顺延）。
+                        schedule(todo.id, now + 1_000L)
                     } else {
-                        schedule(todo.id, todo.startAt)
+                        TodoNotification.post(context, todo)
                     }
-                    if (end != null && end > now) {
-                        scheduleEnd(todo.id, end)
-                    }
+                } else {
+                    schedule(todo.id, todo.startAt)
+                }
+                if (end != null && end > now) {
+                    scheduleEnd(todo.id, end)
                 }
             }
             else -> {

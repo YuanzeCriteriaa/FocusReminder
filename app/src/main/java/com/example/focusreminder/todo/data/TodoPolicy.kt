@@ -26,6 +26,14 @@ object TodoPolicy {
     }
 
     /**
+     * 窗口策略是否已经结束。免扰顺延后可能跨过窗口结束时刻，此时不应再补发通知。
+     */
+    fun windowExpired(todo: TodoEntity, at: Long): Boolean =
+        todo.strategy == TodoEntity.STRATEGY_WINDOW &&
+            todo.endAt != null &&
+            at >= todo.endAt!!
+
+    /**
      * 计算代办的下一次应触发时刻（不含免扰调整）。
      * 已完成/停用/窗口已结束/时间点已过 → null（无需再提醒）。
      */

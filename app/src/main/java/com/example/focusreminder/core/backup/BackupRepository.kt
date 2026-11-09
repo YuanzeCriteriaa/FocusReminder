@@ -19,6 +19,7 @@ import com.example.focusreminder.core.database.FocusRuleEntity
 import com.example.focusreminder.core.database.FocusSegmentEntity
 import com.example.focusreminder.core.database.ReminderItemEntity
 import com.example.focusreminder.core.database.ReminderOccurrenceEntity
+import com.example.focusreminder.core.database.TodoEntity
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import java.io.ByteArrayOutputStream
@@ -50,7 +51,8 @@ data class BackupPayload(
     val calendarReminders: List<CalendarReminderEntity>? = null,
     val calendarCompletionLogs: List<CalendarCompletionLogEntity>? = null,
     val reminderItems: List<ReminderItemEntity>? = null,
-    val reminderOccurrences: List<ReminderOccurrenceEntity>? = null
+    val reminderOccurrences: List<ReminderOccurrenceEntity>? = null,
+    val todoItems: List<TodoEntity>? = null
 )
 
 data class BackupImportResult(
@@ -60,7 +62,8 @@ data class BackupImportResult(
     val bookAccounts: Int,
     val calendarEvents: Int,
     val calendarTasks: Int,
-    val reminderItems: Int = 0
+    val reminderItems: Int = 0,
+    val todoItems: Int = 0
 )
 
 class BackupFormatException(message: String) : Exception(message)
@@ -93,7 +96,8 @@ class BackupRepository(
             calendarReminders = database.calendarReminderDao().loadAllBackup(),
             calendarCompletionLogs = database.calendarCompletionLogDao().loadAllBackup(),
             reminderItems = database.reminderItemDao().loadAllBackup(),
-            reminderOccurrences = database.reminderOccurrenceDao().loadAllBackup()
+            reminderOccurrences = database.reminderOccurrenceDao().loadAllBackup(),
+            todoItems = database.todoDao().loadAllBackup()
         )
         gson.toJson(payload)
     }
@@ -173,6 +177,8 @@ class BackupRepository(
         val calendarCompletionLogs = payload.calendarCompletionLogs.orEmpty()
         val reminderItems = payload.reminderItems.orEmpty()
         val reminderOccurrences = payload.reminderOccurrences.orEmpty()
+        // 旧备份没有 todoItems（null）：保持本机代办不动，避免旧备份"恢复"时误清空。
+        val todoItems = payload.todoItems
 
         database.withTransaction {
             database.focusRuleDao().deleteAll()
@@ -209,6 +215,10 @@ class BackupRepository(
             database.calendarCompletionLogDao().insertAllBackup(calendarCompletionLogs)
             database.reminderItemDao().insertAllBackup(reminderItems)
             database.reminderOccurrenceDao().insertAllBackup(reminderOccurrences)
+            if (todoItems != null) {
+                database.todoDao().deleteAll()
+                database.todoDao().insertAllBackup(todoItems)
+            }
         }
 
         BackupImportResult(
@@ -218,7 +228,8 @@ class BackupRepository(
             bookAccounts = bookAccounts.size,
             calendarEvents = calendarEvents.size,
             calendarTasks = calendarTasks.size,
-            reminderItems = reminderItems.size
+            reminderItems = reminderItems.size,
+            todoItems = todoItems?.size ?: 0
         )
     }
 
