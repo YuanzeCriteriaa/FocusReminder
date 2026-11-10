@@ -76,12 +76,24 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     val disabledTodos: StateFlow<List<TodoEntity>> = todoRepository.observeDisabled()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 已完成代办：在代办总览中展示，可撤销或手动清空。 */
+    val completedTodos: StateFlow<List<TodoEntity>> = todoRepository.observeCompleted()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun saveTodo(todo: TodoEntity) {
         viewModelScope.launch { todoRepository.save(todo) }
     }
 
     fun completeTodo(id: Long) {
         viewModelScope.launch { todoRepository.complete(id) }
+    }
+
+    fun undoCompleteTodo(id: Long) {
+        viewModelScope.launch { todoRepository.undoComplete(id) }
+    }
+
+    fun clearCompletedTodos() {
+        viewModelScope.launch { todoRepository.clearCompleted() }
     }
 
     fun deleteTodo(id: Long) {

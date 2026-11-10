@@ -1,4 +1,27 @@
-# HANDOFF — v2.8.1（2026-11-09 已提交收尾）
+# HANDOFF — v2.8.2（2026-11-11）
+
+## v2.8.2：代办总览
+
+- **功能**：日历页新增单个可展开的「总览」卡片，内分四段：**日程**（今天/未来/历史）、
+  **截止**（待完成/已完成，带勾选切换）、**提醒**（待确认/今天/未来/历史/已停用）、
+  **代办**（待完成/已完成，已完成划线 +「完成于 M 月 d 日 HH:mm」+ 每行「撤销」+
+  组级「清空」）；卡片高度上限 360dp 内滚动，副标题汇总各类型条数。原「通用提醒总览/
+  代办总览」两张独立卡片已合并删除，"通用提醒"文案统一改回"提醒"。
+- **决策**：已完成一直保留 + 手动清空；支持撤销完成（恢复待完成并按策略重排闹钟，
+  时间点已过的不再触发）；总览页整体重排暂缓（看完代办总览再定）。
+- **改动文件**：TodoDao（observeCompleted/clearCompleted）、TodoRepository
+  （undoComplete/clearCompleted）、CalendarViewModel（completedTodos+2 方法）、
+  CalendarScreen（OverviewCard 四段总览 + OverviewEventRow/OverviewTaskRow/
+  TodoOverviewRow/泛型 OverviewGroup）、TodoEditorDialog
+  （TodoNotificationXStrategy 改 internal 复用）。
+- **真机验收（OPPO，2026-11-11 全过）**：合并总览卡片四段显示 ✓（日程今天/历史、
+  截止已完成勾选、提醒今天开关、代办空态）；新建 OVTest 后总览实时出现在待完成 ✓；
+  日视图点完成 → 已完成组（划线+完成时间+撤销/清空）✓；撤销后回待完成且 dumpsys
+  确认闹钟重排（03:00 起始）✓；再次完成 + 清空 → 空态、无残留代办闹钟 ✓；测试数据
+  已随清空删除。
+- **提交**：见 git tag `v2.8.2-todo-overview`。
+
+## 上一版本 — v2.8.1（2026-11-09 已提交收尾）
 
 ## 状态
 

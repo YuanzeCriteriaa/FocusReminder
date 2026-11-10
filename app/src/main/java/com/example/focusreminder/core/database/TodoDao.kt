@@ -22,6 +22,12 @@ interface TodoDao {
     @Query("SELECT * FROM todo WHERE completedAt IS NULL AND enabled = 0 ORDER BY startAt")
     fun observeDisabled(): Flow<List<TodoEntity>>
 
+    @Query("SELECT * FROM todo WHERE completedAt IS NOT NULL ORDER BY completedAt DESC")
+    fun observeCompleted(): Flow<List<TodoEntity>>
+
+    @Query("DELETE FROM todo WHERE completedAt IS NOT NULL")
+    suspend fun clearCompleted()
+
     @Query("SELECT * FROM todo WHERE completedAt IS NULL AND enabled = 1")
     suspend fun loadActive(): List<TodoEntity>
 

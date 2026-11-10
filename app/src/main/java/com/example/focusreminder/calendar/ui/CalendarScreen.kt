@@ -27,6 +27,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
@@ -84,6 +86,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activeTodos by viewModel.activeTodos.collectAsStateWithLifecycle()
     val disabledTodos by viewModel.disabledTodos.collectAsStateWithLifecycle()
+    val completedTodos by viewModel.completedTodos.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -184,18 +187,41 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                 onSelect = viewModel::selectDate
             )
 
-            ReminderOverviewCard(
-                items = viewModel.reminderOverview(),
-                onEdit = { id ->
+            OverviewCard(
+                events = state.events,
+                tasks = state.tasks,
+                reminderItems = viewModel.reminderOverview(),
+                activeTodos = activeTodos,
+                completedTodos = completedTodos,
+                eventTime = viewModel::timeRange,
+                taskTime = viewModel::taskTime,
+                onEventEdit = { event ->
+                    editingEvent = event
+                    showEventEditor = true
+                },
+                onTaskEdit = { task ->
+                    editingTask = task
+                    showTaskEditor = true
+                },
+                onTaskToggle = { task ->
+                    viewModel.setTaskCompleted(task.id, task.completedAt == null)
+                },
+                onReminderEdit = { id ->
                     viewModel.state.value.reminders.firstOrNull { it.id == id }?.let {
                         editingReminder = it
                         showReminderEditor = true
                     }
                 },
-                onToggle = viewModel::setReminderEnabled,
-                onComplete = viewModel::completePendingReminder,
+                onReminderToggle = viewModel::setReminderEnabled,
+                onReminderComplete = viewModel::completePendingReminder,
                 onSnooze = viewModel::snoozePendingReminder,
-                onSkip = viewModel::skipPendingReminder
+                onSkip = viewModel::skipPendingReminder,
+                onTodoEdit = { todo ->
+                    editingTodo = todo
+                    showTodoEditor = true
+                },
+                onTodoUndo = viewModel::undoCompleteTodo,
+                onTodoClearCompleted = viewModel::clearCompletedTodos
             )
 
             HorizontalDivider(Modifier.padding(top = 4.dp))
@@ -836,24 +862,59 @@ private fun SearchEntry(modifier: Modifier = Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ReminderOverviewCard(
-    items: List<ReminderOverviewItem>,
-    onEdit: (Long) -> Unit,
-    onToggle: (Long, Boolean) -> Unit,
-    onComplete: (Long) -> Unit,
+private fun OverviewCard(
+    events: List<CalendarEventEntity>,
+    tasks: List<CalendarTaskEntity>,
+    reminderItems: List<ReminderOverviewItem>,
+    activeTodos: List<TodoEntity>,
+    completedTodos: List<TodoEntity>,
+    eventTime: (CalendarEventEntity) -> String,
+    taskTime: (CalendarTaskEntity) -> String,
+    onEventEdit: (CalendarEventEntity) -> Unit,
+    onTaskEdit: (CalendarTaskEntity) -> Unit,
+    onTaskToggle: (CalendarTaskEntity) -> Unit,
+    onReminderEdit: (Long) -> Unit,
+    onReminderToggle: (Long, Boolean) -> Unit,
+    onReminderComplete: (Long) -> Unit,
     onSnooze: (Long) -> Unit,
-    onSkip: (Long) -> Unit
+    onSkip: (Long) -> Unit,
+    onTodoEdit: (TodoEntity) -> Unit,
+    onTodoUndo: (Long) -> Unit,
+    onTodoClearCompleted: () -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    val pending = items.filter { it.status == "待确认" }
-    val today = items.filter { it.enabled && it.status != "待确认" && it.isToday }
-    val future = items.filter {
+    val zone = ZoneId.systemDefault()
+    val dayStart = LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli()
+    val dayEnd = LocalDate.now().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val todayEvents = events
+        .filter { it.startAt < dayEnd && it.endAt > dayStart }
+        .sortedBy { if (it.allDay) 0L else it.startAt }
+    val futureEvents = events.filter { it.startAt >= dayEnd }.sortedBy { it.startAt }
+    val pastEvents = events.filter { it.endAt <= dayStart }.sortedByDescending { it.startAt }
+    val pendingTasks = tasks.filter { it.completedAt == null }.sortedBy { it.dueAt }
+    val doneTasks = tasks.filter { it.completedAt != null }.sortedByDescending { it.completedAt }
+    val pendingReminders = reminderItems.filter { it.status == "待确认" }
+    val todayReminders = reminderItems.filter { it.enabled && it.status != "待确认" && it.isToday }
+    val futureReminders = reminderItems.filter {
         it.enabled && it.status != "待确认" && !it.isToday && !it.isPast
     }
-    val past = items.filter {
+    val pastReminders = reminderItems.filter {
         it.enabled && it.status != "待确认" && it.isPast
     }
-    val disabled = items.filter { !it.enabled }
+    val disabledReminders = reminderItems.filter { !it.enabled }
+    val subtitle = buildList {
+        if (events.isNotEmpty()) add("日程 ${events.size} 条")
+        if (tasks.isNotEmpty()) add("截止 ${tasks.size} 条")
+        if (reminderItems.isNotEmpty()) {
+            add("提醒 ${reminderItems.size} 条" + if (pendingReminders.isNotEmpty()) "（${pendingReminders.size} 待确认）" else "")
+        }
+        if (activeTodos.isNotEmpty() || completedTodos.isNotEmpty()) {
+            add(
+                "代办 ${activeTodos.size + completedTodos.size} 条" +
+                    if (activeTodos.isNotEmpty()) "（${activeTodos.size} 待完成）" else ""
+            )
+        }
+    }.joinToString(" · ").ifEmpty { "还没有日程、截止、提醒或代办" }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -862,13 +923,9 @@ private fun ReminderOverviewCard(
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("提醒总览", style = MaterialTheme.typography.titleSmall)
+                    Text("总览", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        if (items.isEmpty()) {
-                            "还没有提醒"
-                        } else {
-                            "共 ${items.size} 条 · ${pending.size} 条待确认"
-                        },
+                        subtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -878,30 +935,266 @@ private fun ReminderOverviewCard(
                 }
             }
             if (expanded) {
-                if (items.isEmpty()) {
+                if (events.isEmpty() && tasks.isEmpty() && reminderItems.isEmpty() &&
+                    activeTodos.isEmpty() && completedTodos.isEmpty()
+                ) {
                     Text(
-                        "新建提醒后会显示在这里。",
+                        "新建日程、截止、提醒或代办后会显示在这里。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Column(
                         modifier = Modifier
-                            .heightIn(max = 260.dp)
+                            .heightIn(max = 360.dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        OverviewGroup("待确认", pending, onEdit, onToggle, onComplete, onSnooze, onSkip)
-                        OverviewGroup("今天", today, onEdit, onToggle)
-                        OverviewGroup("未来", future, onEdit, onToggle)
-                        OverviewGroup("历史", past, onEdit, onToggle)
-                        OverviewGroup("已停用", disabled, onEdit, onToggle)
+                        OverviewSectionTitle("日程")
+                        if (todayEvents.isEmpty() && futureEvents.isEmpty() && pastEvents.isEmpty()) {
+                            OverviewSectionEmpty("还没有日程。")
+                        } else {
+                            OverviewGroup("今天", todayEvents) { event ->
+                                OverviewEventRow(event, eventTime(event)) { onEventEdit(event) }
+                            }
+                            OverviewGroup("未来", futureEvents) { event ->
+                                OverviewEventRow(event, eventTime(event)) { onEventEdit(event) }
+                            }
+                            OverviewGroup("历史", pastEvents) { event ->
+                                OverviewEventRow(event, eventTime(event)) { onEventEdit(event) }
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        OverviewSectionTitle("截止")
+                        if (pendingTasks.isEmpty() && doneTasks.isEmpty()) {
+                            OverviewSectionEmpty("还没有截止。")
+                        } else {
+                            OverviewGroup("待完成", pendingTasks) { task ->
+                                OverviewTaskRow(
+                                    task = task,
+                                    timeText = taskTime(task),
+                                    completed = false,
+                                    onToggle = { onTaskToggle(task) },
+                                    onClick = { onTaskEdit(task) }
+                                )
+                            }
+                            OverviewGroup("已完成", doneTasks) { task ->
+                                OverviewTaskRow(
+                                    task = task,
+                                    timeText = taskTime(task),
+                                    completed = true,
+                                    onToggle = { onTaskToggle(task) },
+                                    onClick = { onTaskEdit(task) }
+                                )
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        OverviewSectionTitle("提醒")
+                        if (reminderItems.isEmpty()) {
+                            OverviewSectionEmpty("还没有提醒。")
+                        } else {
+                            OverviewGroup("待确认", pendingReminders, onReminderEdit, onReminderToggle, onReminderComplete, onSnooze, onSkip)
+                            OverviewGroup("今天", todayReminders, onReminderEdit, onReminderToggle)
+                            OverviewGroup("未来", futureReminders, onReminderEdit, onReminderToggle)
+                            OverviewGroup("历史", pastReminders, onReminderEdit, onReminderToggle)
+                            OverviewGroup("已停用", disabledReminders, onReminderEdit, onReminderToggle)
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        OverviewSectionTitle("代办")
+                        if (activeTodos.isEmpty() && completedTodos.isEmpty()) {
+                            OverviewSectionEmpty("还没有代办。")
+                        } else {
+                            if (activeTodos.isNotEmpty()) {
+                                Text(
+                                    "待完成",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                                activeTodos.forEach { todo ->
+                                    TodoOverviewRow(todo = todo, onClick = { onTodoEdit(todo) })
+                                }
+                            }
+                            if (completedTodos.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "已完成",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = onTodoClearCompleted) {
+                                        Text("清空")
+                                    }
+                                }
+                                completedTodos.forEach { todo ->
+                                    TodoOverviewRow(
+                                        todo = todo,
+                                        completed = true,
+                                        onClick = { onTodoEdit(todo) },
+                                        onUndo = { onTodoUndo(todo.id) }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+@Composable
+private fun OverviewSectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+}
+
+@Composable
+private fun OverviewSectionEmpty(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun <T> OverviewGroup(
+    label: String,
+    items: List<T>,
+    row: @Composable (T) -> Unit
+) {
+    if (items.isEmpty()) return
+    Text(
+        label,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp)
+    )
+    items.forEach { row(it) }
+}
+
+@Composable
+private fun OverviewEventRow(
+    event: CalendarEventEntity,
+    timeText: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Outlined.Event,
+            contentDescription = null,
+            tint = Color(0xFF2E7D32),
+            modifier = Modifier.size(18.dp)
+        )
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(
+                event.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                timeText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun OverviewTaskRow(
+    task: CalendarTaskEntity,
+    timeText: String,
+    completed: Boolean,
+    onToggle: () -> Unit,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = completed, onCheckedChange = { onToggle() })
+        Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+            Text(
+                task.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textDecoration = if (completed) TextDecoration.LineThrough else null
+            )
+            Text(
+                timeText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun TodoOverviewRow(
+    todo: TodoEntity,
+    completed: Boolean = false,
+    onClick: () -> Unit,
+    onUndo: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            if (completed) Icons.Outlined.CheckCircle else Icons.Outlined.Notifications,
+            contentDescription = null,
+            tint = Color(0xFF00695C),
+            modifier = Modifier.size(18.dp)
+        )
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(
+                todo.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textDecoration = if (completed) TextDecoration.LineThrough else null
+            )
+            Text(
+                if (completed) {
+                    "${TodoNotificationXStrategy(todo)} · 完成于 ${todo.completedAt?.todoCompletedTime() ?: "—"}"
+                } else {
+                    TodoNotificationXStrategy(todo)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (onUndo != null) {
+            TextButton(onClick = onUndo) { Text("撤销") }
+        }
+    }
+}
+
+private fun Long.todoCompletedTime(): String =
+    Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("M 月 d 日 HH:mm", Locale.getDefault()))
 
 @Composable
 private fun OverviewGroup(

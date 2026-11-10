@@ -363,7 +363,7 @@ fun TodoRow(
     }
 }
 
-private fun TodoNotificationXStrategy(todo: TodoEntity): String = when (todo.strategy) {
+internal fun TodoNotificationXStrategy(todo: TodoEntity): String = when (todo.strategy) {
     TodoEntity.STRATEGY_TIME_POINT -> "时间点提醒"
     TodoEntity.STRATEGY_WINDOW -> "时间段常驻"
     else -> {

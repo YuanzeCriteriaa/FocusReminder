@@ -25,6 +25,9 @@ class TodoRepository(
 
     fun observeDisabled(): Flow<List<TodoEntity>> = dao.observeDisabled()
 
+    /** 已完成代办：供代办总览展示，一直保留直到用户手动清空。 */
+    fun observeCompleted(): Flow<List<TodoEntity>> = dao.observeCompleted()
+
     suspend fun find(id: Long): TodoEntity? = dao.findById(id)
 
     suspend fun loadAll(): List<TodoEntity> = dao.loadAll()
@@ -39,6 +42,17 @@ class TodoRepository(
     suspend fun complete(id: Long) {
         dao.setCompleted(id, System.currentTimeMillis())
         cancelRuntime(id)
+    }
+
+    /** 撤销完成：恢复为待完成并按策略重新调度（时间点已过的代办不会再触发）。 */
+    suspend fun undoComplete(id: Long) {
+        dao.setCompleted(id, null)
+        dao.findById(id)?.let { reschedule(it) }
+    }
+
+    /** 清空全部已完成代办（不涉及待完成/已停用）。 */
+    suspend fun clearCompleted() {
+        dao.clearCompleted()
     }
 
     suspend fun setEnabled(id: Long, enabled: Boolean) {
