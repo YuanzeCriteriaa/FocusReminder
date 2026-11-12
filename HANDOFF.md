@@ -1,5 +1,39 @@
 # HANDOFF — v2.8.2（2026-11-11）
 
+## 代码体检结论（2026-11-13，只读审查，未改代码）— v2.8.3 候选优化清单
+
+> 本轮由 3 个只读子代理扫完全部 132 个 Kotlin 文件（25k 行），结论按优先级排序。
+> 每条独立小步修复 + 提交。整体评价：无 GlobalScope/runBlocking/主线程 DB 查询，
+> 闹钟调度与重启恢复规范，底子好；问题集中在「无障碍热路径」和「多步写无事务」两类。
+
+1. **[高] 无障碍检测热路径**：`MonitorAccessibilityService.kt:112-121` 每个事件（高峰每秒
+   多次）都 doTick → 全量扫 5 分钟 UsageEvents + 多次 prefs 读写；`124,207-213` 每事件
+   写心跳；`DetectionHelper.kt:176` doCheck 每次 new MonitorState。修法：回调只记
+   lastAppPkg，检测交给 5 秒轮询（或 500ms 节流）；心跳内存缓存+定期落盘；MonitorState 注入单例。
+2. **[高] 多步 DB 写无事务**：`BookkeepingRepository.kt:294-413` commitImport 四步写；
+   `447-508` OCR 导入竞态+非原子；`415-422` undoImport 三步写；`CalendarRepository.kt:111-118,205-216`
+   日程/代办+提醒表跨表写（崩溃产生幽灵闹钟）；`NotificationDraftRepository.kt:285-296`
+   confirmAll 每条 4+ 次往返。修法：全部包 `database.withTransaction`；confirmAll 批量预载。
+3. **[高] 通知 ID 冲突（用户可见 bug）**：`NotificationIds.kt:63-71` `todoId % 999` —
+   相差 999 的两条待办互顶（强提醒被普通提醒覆盖）；`DetectionHelper.kt:471-472`
+   `hashCode()%9999` 回退同样碰撞。修法：确定性唯一映射 + 段内去重。
+4. **[中] God Composable + 重组浪费**：`CalendarScreen.kt:85-497`（~410 行、11 个弹窗
+   状态）、`BookkeepingScreen.kt:85-500`（12 个弹窗状态、3 个子 VM 内联创建）；
+   `CalendarScreen.kt:229-231,611-613` dayEvents 等每次重组全量过滤未 remember；
+   `293-297` LazyColumn 每行 O(n) 查分类。修法：弹窗状态收敛 sealed class、派生数据
+   remember(key) 或下沉 VM、预建 Map。附带：5 处重复删除确认弹窗、11 个文件硬编码语义色。
+5. **[中] 备份导出内存峰值 ≈ 数据量 3 倍**：`BackupRepository.kt:79-152` 全表拼 JSON
+   String + CSV + ZIP 字节共存，流水多易 OOM。修法：流式写 ZipOutputStream。
+
+备选（未进 Top5，留意）：全项目 0 外键约束（备份导入顺序错→孤儿数据）；
+`ReminderReceiver.kt:20-34` 协程无 ExceptionHandler（DB 异常崩进程）；
+`FocusBookDatabase.kt:35` exportSchema=false + 10 个手写迁移无回归测试；
+`ReminderRepository.kt:100-110` rescheduleAll N+1；
+`HealthCheckScheduler.kt:23-27` 60s setRepeating 在 Doze 下不可靠；
+`StickyRepostReceiver.kt:24,38-50` PendingIntent 塞整个 Notification 有
+TransactionTooLargeException 风险；`SessionStore.kt:89-97` pause 两次 apply 非原子；
+中文文案未入 strings.xml。
+
 ## v2.8.2：代办总览
 
 - **功能**：日历页新增单个可展开的「总览」卡片，内分四段：**日程**（今天/未来/历史）、
@@ -65,7 +99,11 @@
 
 ## 下次继续（按顺序）
 
-1. 旧需求（_2 尾部提出，仍未实现）：
+1. **备份真机演练**（2026-11-11 凌晨已备好方案未执行）：A 安全备份导出→pull 校验；
+   B 同份恢复+闹钟重排验证；C 边界（schemaVersion=2 拒绝 / 缺 todoItems 保留代办）；
+   D 真实回滚。分工：用户点真机、会话截图验证。**注意：演练前确认无专注会话进行中**
+   （当天凌晨遇遮罩盖微信，用户选择收工）。
+2. 旧需求（_2 尾部提出，仍未实现）：
    - 总览页逐条列出已完成/待完成代办，与提醒总览并列；
    - 重新排版总览页，避免臃肿。
 2. 阶段 6：测试矩阵、性能/耗电、release 签名 APK。

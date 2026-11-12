@@ -14,6 +14,8 @@ import com.example.focusreminder.core.database.BookImportBatchDao
 import com.example.focusreminder.core.database.BookImportBatchEntity
 import com.example.focusreminder.core.database.BookTransactionDao
 import com.example.focusreminder.core.database.BookTransactionEntity
+import com.example.focusreminder.core.database.FocusBookDatabase
+import androidx.room.withTransaction
 import android.util.Log
 import java.security.MessageDigest
 import java.util.UUID
@@ -25,6 +27,7 @@ data class OcrSaveResult(
 )
 
 class BookkeepingRepository(
+    private val database: FocusBookDatabase,
     private val accountDao: BookAccountDao,
     private val categoryDao: BookCategoryDao,
     private val transactionDao: BookTransactionDao,
@@ -291,7 +294,10 @@ class BookkeepingRepository(
         )
     }
 
-    suspend fun commitImport(preview: ImportPreview): ImportOutcome {
+    suspend fun commitImport(preview: ImportPreview): ImportOutcome =
+        database.withTransaction { commitImportLocked(preview) }
+
+    private suspend fun commitImportLocked(preview: ImportPreview): ImportOutcome {
         val now = System.currentTimeMillis()
         val accounts = accountDao.loadAll().filter { !it.archived }
         val categories = categoryDao.loadAll().filter { !it.archived }
@@ -412,7 +418,10 @@ class BookkeepingRepository(
         )
     }
 
-    suspend fun undoImport(batchId: Long): Boolean {
+    suspend fun undoImport(batchId: Long): Boolean =
+        database.withTransaction { undoImportLocked(batchId) }
+
+    private suspend fun undoImportLocked(batchId: Long): Boolean {
         val batch = importBatchDao.findById(batchId) ?: return false
         if (batch.undone) return false
         transactionDao.clearRefundLinksToBatch(batchId)
@@ -422,6 +431,24 @@ class BookkeepingRepository(
     }
 
     suspend fun addOcrTransaction(
+        typeHint: String,
+        amountCents: Long,
+        occurredAt: Long,
+        merchant: String,
+        categoryName: String?,
+        accountType: String,
+        toAccountType: String?,
+        serial: String?,
+        rawText: String
+    ): OcrSaveResult =
+        database.withTransaction {
+            addOcrTransactionLocked(
+                typeHint, amountCents, occurredAt, merchant,
+                categoryName, accountType, toAccountType, serial, rawText
+            )
+        }
+
+    private suspend fun addOcrTransactionLocked(
         typeHint: String,
         amountCents: Long,
         occurredAt: Long,

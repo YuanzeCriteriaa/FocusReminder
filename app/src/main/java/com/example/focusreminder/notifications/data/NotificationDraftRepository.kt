@@ -5,13 +5,17 @@ import android.content.SharedPreferences
 import com.example.focusreminder.bookkeeping.importing.BillParser
 import com.example.focusreminder.bookkeeping.importing.CategoryGuesser
 import com.example.focusreminder.core.database.BookAccountDao
+import com.example.focusreminder.core.database.BookAccountEntity
 import com.example.focusreminder.core.database.BookCategoryDao
+import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.database.BookTransactionDao
 import com.example.focusreminder.core.database.BookTransactionEntity
+import com.example.focusreminder.core.database.FocusBookDatabase
 import com.example.focusreminder.core.database.NotificationRuleDao
 import com.example.focusreminder.core.database.NotificationRuleEntity
 import com.example.focusreminder.core.database.PaymentDraftDao
 import com.example.focusreminder.core.database.PaymentDraftEntity
+import androidx.room.withTransaction
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +27,7 @@ data class BulkConfirmResult(
 
 class NotificationDraftRepository(
     context: Context,
+    private val database: FocusBookDatabase,
     private val ruleDao: NotificationRuleDao,
     private val draftDao: PaymentDraftDao,
     private val transactionDao: BookTransactionDao,
@@ -192,6 +197,14 @@ class NotificationDraftRepository(
     suspend fun confirmDraft(id: Long): String? {
         val draft = draftDao.findById(id) ?: return null
         if (draft.status != "PENDING") return null
+        return database.withTransaction {
+            confirmDraftLocked(draft)
+        }
+    }
+
+    /** 事务内确认：账户/分类表只加载一次供全批复用，避免 confirmAll 每条 4+ 次往返。 */
+    private suspend fun confirmDraftLocked(draft: PaymentDraftEntity): String? {
+        if (draft.status != "PENDING") return null
         val type = when (draft.typeHint) {
             "INCOME", "REFUND" -> "INCOME"
             else -> "EXPENSE"
@@ -275,21 +288,26 @@ class NotificationDraftRepository(
     }
 
     suspend fun confirmAll(): BulkConfirmResult {
-        var confirmed = 0
-        var skippedEdited = 0
-        draftDao.loadPending().forEach { draft ->
-            if (draft.edited) {
-                skippedEdited++
-            } else if (confirmDraft(draft.id) != null) {
-                confirmed++
+        val pending = draftDao.loadPending()
+        return database.withTransaction {
+            var confirmed = 0
+            var skippedEdited = 0
+            pending.forEach { draft ->
+                if (draft.edited) {
+                    skippedEdited++
+                } else if (confirmDraftLocked(draft) != null) {
+                    confirmed++
+                }
             }
+            BulkConfirmResult(confirmed, skippedEdited)
         }
-        return BulkConfirmResult(confirmed, skippedEdited)
     }
 
     suspend fun ignoreAll(): Int {
         val pending = draftDao.loadPending()
-        pending.forEach { ignoreDraft(it.id) }
+        database.withTransaction {
+            pending.forEach { ignoreDraft(it.id) }
+        }
         return pending.size
     }
 

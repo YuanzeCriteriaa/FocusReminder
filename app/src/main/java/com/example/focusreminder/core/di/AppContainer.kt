@@ -73,6 +73,7 @@ class AppContainer(context: Context) {
 
     val bookkeepingRepository: BookkeepingRepository by lazy {
         BookkeepingRepository(
+            database = database,
             accountDao = database.bookAccountDao(),
             categoryDao = database.bookCategoryDao(),
             transactionDao = database.bookTransactionDao(),
@@ -84,6 +85,7 @@ class AppContainer(context: Context) {
     val calendarRepository: CalendarRepository by lazy {
         CalendarRepository(
             context = appContext,
+            database = database,
             eventDao = database.calendarEventDao(),
             taskDao = database.calendarTaskDao(),
             reminderDao = database.calendarReminderDao(),
@@ -110,6 +112,7 @@ class AppContainer(context: Context) {
     val notificationDraftRepository: NotificationDraftRepository by lazy {
         NotificationDraftRepository(
             context = appContext,
+            database = database,
             ruleDao = database.notificationRuleDao(),
             draftDao = database.paymentDraftDao(),
             transactionDao = database.bookTransactionDao(),

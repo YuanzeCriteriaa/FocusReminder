@@ -1,6 +1,7 @@
 package com.example.focusreminder.calendar.data
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.example.focusreminder.calendar.notify.CalendarReminderReceiver
 import com.example.focusreminder.core.database.CalendarCategoryDao
 import com.example.focusreminder.core.database.CalendarCategoryEntity
@@ -43,6 +44,7 @@ data class CalendarTaskInput(
 
 class CalendarRepository(
     private val context: Context,
+    private val database: com.example.focusreminder.core.database.FocusBookDatabase,
     private val eventDao: CalendarEventDao,
     private val taskDao: CalendarTaskDao,
     private val reminderDao: CalendarReminderDao,
@@ -80,7 +82,10 @@ class CalendarRepository(
         }
     }
 
-    suspend fun saveEvent(input: CalendarEventInput): Long {
+    suspend fun saveEvent(input: CalendarEventInput): Long =
+        database.withTransaction { saveEventLocked(input) }
+
+    private suspend fun saveEventLocked(input: CalendarEventInput): Long {
         val now = System.currentTimeMillis()
         val existing = input.id.takeIf { it > 0L }?.let { eventDao.findById(it) }
         val entity = CalendarEventEntity(
@@ -118,7 +123,10 @@ class CalendarRepository(
         return id
     }
 
-    suspend fun saveTask(input: CalendarTaskInput): Long {
+    suspend fun saveTask(input: CalendarTaskInput): Long =
+        database.withTransaction { saveTaskLocked(input) }
+
+    private suspend fun saveTaskLocked(input: CalendarTaskInput): Long {
         val now = System.currentTimeMillis()
         val existing = input.id.takeIf { it > 0L }?.let { taskDao.findById(it) }
         val entity = CalendarTaskEntity(
@@ -158,20 +166,26 @@ class CalendarRepository(
     }
 
     suspend fun deleteEvent(id: Long) {
-        cancelRemindersFor(ITEM_EVENT, id)
-        eventDao.deleteById(id)
+        database.withTransaction {
+            cancelRemindersFor(ITEM_EVENT, id)
+            eventDao.deleteById(id)
+        }
     }
 
     suspend fun deleteTask(id: Long) {
-        cancelRemindersFor(ITEM_TASK, id)
-        taskDao.deleteById(id)
+        database.withTransaction {
+            cancelRemindersFor(ITEM_TASK, id)
+            taskDao.deleteById(id)
+        }
     }
 
     suspend fun setTaskCompleted(id: Long, completed: Boolean) {
         val now = System.currentTimeMillis()
-        taskDao.setCompleted(id, if (completed) now else null, now)
-        if (completed) {
-            cancelRemindersFor(ITEM_TASK, id)
+        database.withTransaction {
+            taskDao.setCompleted(id, if (completed) now else null, now)
+            if (completed) {
+                cancelRemindersFor(ITEM_TASK, id)
+            }
         }
     }
 
@@ -202,7 +216,10 @@ class CalendarRepository(
     /**
      * 通知上的“稍后提醒”会新建一条一次性提醒，避免与原始重复。
      */
-    suspend fun snooze(itemType: String, itemId: Long, minutes: Int): Long {
+    suspend fun snooze(itemType: String, itemId: Long, minutes: Int): Long =
+        database.withTransaction { snoozeLocked(itemType, itemId, minutes) }
+
+    private suspend fun snoozeLocked(itemType: String, itemId: Long, minutes: Int): Long {
         reminderDao.deleteForItem(itemType, itemId)
         val now = System.currentTimeMillis()
         val reminder = CalendarReminderEntity(
