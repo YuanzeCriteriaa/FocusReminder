@@ -67,9 +67,10 @@ object NotificationIds {
 
     /** splitmix64 终态混合：把自增主键打散，确定性（重启/升级后 cancel 能对上同一 ID）。 */
     private fun spreadNotificationOffset(key: Long): Int {
-        var z = key + 0x9E37_79B9_7F4A_7C15L
-        z = (z xor (z ushr 30)) * 0xBF58_476D_1CE4_E5B9L
-        z = (z xor (z ushr 27)) * 0x94D0_49BB_1331_11EBL
+        // 常量用十进制负数表示对应的无符号 64 位黄金常数（超出 Long.MAX 的字面量不可直接写）。
+        var z = key - 7046029254386373131L // 0x9E3779B97F4A7C15
+        z = (z xor (z ushr 30)) * -4658895280553007687L // 0xBF58476D1CE4E5B9
+        z = (z xor (z ushr 27)) * -7723592293120276977L // 0x94D049BB133111EB
         z = z xor (z ushr 31)
         return (((z % SPAN) + SPAN) % SPAN).toInt()
     }

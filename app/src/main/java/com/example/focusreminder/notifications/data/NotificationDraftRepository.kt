@@ -245,7 +245,7 @@ class NotificationDraftRepository(
                 )
             )
         }
-        draftDao.setStatus(id, "CONFIRMED", now)
+        draftDao.setStatus(draft.id, "CONFIRMED", now)
         return if (similar != null) "已确认：发现相同流水，未重复记账" else "已记账"
     }
 

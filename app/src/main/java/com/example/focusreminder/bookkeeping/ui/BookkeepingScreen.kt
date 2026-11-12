@@ -85,6 +85,17 @@ import java.util.Locale
 fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val showOnboarding by viewModel.showOnboarding.collectAsStateWithLifecycle()
+
+    // 分类/账户查找表只随数据变化重建，避免每行渲染做 O(n) 线性扫描。
+    val accountNames = remember(state.allAccounts) {
+        state.allAccounts.associate { it.id to it.name }
+    }
+    val categoryNames = remember(state.allCategories) {
+        state.allCategories.associate { it.id to it.name }
+    }
+    val categoryColors = remember(state.allCategories) {
+        state.allCategories.mapNotNull { c -> c.color?.let { c.id to it } }.toMap()
+    }
     val importViewModel: BillImportViewModel = viewModel()
     val draftViewModel: NotificationDraftViewModel = viewModel()
     val ocrViewModel: OcrViewModel = viewModel()
@@ -340,6 +351,9 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                         TransactionRow(
                             transaction = transaction,
                             viewModel = viewModel,
+                            accountNames = accountNames,
+                            categoryNames = categoryNames,
+                            categoryColors = categoryColors,
                             selectionMode = selectionMode,
                             selected = transaction.id in selectedIds,
                             onClick = {
@@ -597,6 +611,9 @@ private fun BudgetCard(
 private fun TransactionRow(
     transaction: BookTransactionEntity,
     viewModel: BookkeepingViewModel,
+    accountNames: Map<Long, String>,
+    categoryNames: Map<Long, String>,
+    categoryColors: Map<Long, String>,
     selectionMode: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -614,17 +631,17 @@ private fun TransactionRow(
     val title = when {
         isTransfer -> "转账"
         transaction.merchant.isNotBlank() -> transaction.merchant
-        else -> viewModel.categoryName(transaction.categoryId)
+        else -> categoryNames[transaction.categoryId] ?: "未分类"
     }
     val subtitle = buildString {
         if (!isTransfer) {
-            append(viewModel.categoryName(transaction.categoryId))
+            append(categoryNames[transaction.categoryId] ?: "未分类")
             append(" · ")
         }
-        append(viewModel.accountName(transaction.accountId))
+        append(accountNames[transaction.accountId].orEmpty())
         if (isTransfer) {
             append(" → ")
-            append(viewModel.accountName(transaction.toAccountId))
+            append(accountNames[transaction.toAccountId].orEmpty())
         }
     }
 
@@ -642,7 +659,7 @@ private fun TransactionRow(
                     onCheckedChange = { onClick() }
                 )
             } else {
-                CategoryDot(viewModel.categoryColor(transaction.categoryId))
+                CategoryDot(categoryColors[transaction.categoryId])
             }
             Spacer(Modifier.size(10.dp))
             Column(Modifier.weight(1f)) {

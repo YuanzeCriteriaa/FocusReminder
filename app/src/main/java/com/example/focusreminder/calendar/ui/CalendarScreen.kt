@@ -120,6 +120,23 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     var editingTodo by remember { mutableStateOf<TodoEntity?>(null) }
     var calendarExpanded by rememberSaveable { mutableStateOf(false) }
 
+    // 派生数据全部 remember：过滤/分类查询只在相关 state 变化时重算，避免每次重组全量扫描。
+    val selectedDate = state.selectedDate
+    val dayEvents = remember(state.events, selectedDate) { viewModel.dayEvents(selectedDate) }
+    val dayTasks = remember(state.tasks, selectedDate) { viewModel.dayTasks(selectedDate) }
+    val dayReminders = remember(
+        state.reminders, state.pendingReminderOccurrences, selectedDate
+    ) { viewModel.dayReminders(selectedDate) }
+    val overviewReminders = remember(
+        state.reminders, state.pendingReminderOccurrences, state.reminderOccurrences
+    ) { viewModel.reminderOverview() }
+    val categoryNames = remember(state.categories) {
+        state.categories.associate { it.id to it.name }
+    }
+    val categoryColors = remember(state.categories) {
+        state.categories.mapNotNull { c -> c.color?.let { c.id to it } }.toMap()
+    }
+
     LaunchedEffect(Unit) {
         CalendarNavigation.requestedDate.collect { date ->
             if (date != null) {
@@ -190,7 +207,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             OverviewCard(
                 events = state.events,
                 tasks = state.tasks,
-                reminderItems = viewModel.reminderOverview(),
+                reminderItems = overviewReminders,
                 activeTodos = activeTodos,
                 completedTodos = completedTodos,
                 eventTime = viewModel::timeRange,
@@ -226,9 +243,6 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
 
             HorizontalDivider(Modifier.padding(top = 4.dp))
 
-            val dayEvents = viewModel.dayEvents(state.selectedDate)
-            val dayTasks = viewModel.dayTasks(state.selectedDate)
-            val dayReminders = viewModel.dayReminders(state.selectedDate)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -291,9 +305,9 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                             EventRow(
                                 event = event,
                                 timeText = viewModel.timeRange(event),
-                                categoryName = viewModel.categoryName(event.categoryId),
+                                categoryName = categoryNames[event.categoryId] ?: "未分类",
                                 categoryColor = categoryColor(
-                                    viewModel.categoryColor(event.categoryId)
+                                    categoryColors[event.categoryId]
                                 ),
                                 onClick = {
                                     editingEvent = event
@@ -310,7 +324,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                             TaskRow(
                                 task = task,
                                 timeText = viewModel.taskTime(task),
-                                categoryName = viewModel.categoryName(task.categoryId),
+                                categoryName = categoryNames[task.categoryId] ?: "未分类",
                                 onToggle = {
                                     viewModel.setTaskCompleted(task.id, task.completedAt == null)
                                 },
@@ -608,9 +622,11 @@ private fun MonthGrid(
         )
         (0..6).map { weekStart.plusDays(it.toLong()) }
     }
-    val eventDates = viewModel.eventDates()
-    val taskDates = viewModel.taskDates()
-    val reminderDates = viewModel.reminderDatesInVisibleRange()
+    val eventDates = remember(state.events) { viewModel.eventDates() }
+    val taskDates = remember(state.tasks) { viewModel.taskDates() }
+    val reminderDates = remember(state.reminders, state.month) {
+        viewModel.reminderDatesInVisibleRange()
+    }
     val today = LocalDate.now()
 
     Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
