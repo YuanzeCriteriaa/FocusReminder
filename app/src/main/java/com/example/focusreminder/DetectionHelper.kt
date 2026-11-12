@@ -16,6 +16,7 @@ import com.example.focusreminder.focus.overlay.FocusOverlayConfigStore
 import com.example.focusreminder.focus.overlay.FocusOverlayController
 import com.example.focusreminder.focus.overlay.FocusOverlayPolicy
 import com.example.focusreminder.focus.overlay.FocusViolationStore
+import com.example.focusreminder.core.notification.NotificationIds
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 
 /**
@@ -468,8 +469,10 @@ class DetectionHelper(
         } else {
             content
         }
+        // notificationId<=0 属于异常数据（正常路径由仓库顺序分配）：映射到段顶兜底子段，
+        // 避免与正常规则的顺序 ID（1..9800）互相覆盖。
         val notificationId = rule.notificationId.takeIf { it > 0 }
-            ?: ((rule.syncId.hashCode() and 0x7FFFFFFF) % 9_999 + 1)
+            ?: NotificationIds.focusRuleFallbackNotificationId(rule.id)
 
         val pi = PendingIntent.getActivity(
             context,

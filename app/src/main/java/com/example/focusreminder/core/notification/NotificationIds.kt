@@ -18,11 +18,17 @@ object NotificationIds {
     const val REMINDER_END = 39_999
 
     const val TODO_STRONG_START = 40_000
-    const val TODO_STRONG_END = 40_999
-    const val TODO_NORMAL_START = 41_000
-    const val TODO_NORMAL_END = 41_999
-    const val TODO_WINDOW_START = 42_000
-    const val TODO_WINDOW_END = 42_999
+    const val TODO_STRONG_END = 89_999
+    const val TODO_NORMAL_START = 100_000
+    const val TODO_NORMAL_END = 149_999
+    const val TODO_WINDOW_START = 150_000
+    const val TODO_WINDOW_END = 199_999
+    // 旧版段宽只有 1000（todoId % 999），相差 999 的两条代办互顶通知；扩到 5 万槽位后
+    // 活跃代办间碰撞概率可忽略。旧段 40000-42999 仍包含在新强提醒段内，升级后可被清理。
+
+    /** 焦点规则段顶部预留的异常兜底子段：真实规则顺序分配极难到达，两个异常规则互撞概率 1/199。 */
+    const val FOCUS_RULE_FALLBACK_START = 9_801
+    const val FOCUS_RULE_FALLBACK_END = 9_999
 
     const val HEALTH = 90_001
     const val DAILY_SUMMARY = 90_002
@@ -44,11 +50,29 @@ object NotificationIds {
 
     /** 代办通知 ID：强提醒、普通与时间段常驻分开，避免互相覆盖。 */
     fun todoNotificationId(todoId: Long, strong: Boolean, window: Boolean = false): Int {
-        val offset = ((todoId % 999L) + 999L) % 999L
+        val offset = spreadNotificationOffset(todoId)
         return when {
-            window -> TODO_WINDOW_START + offset.toInt()
-            strong -> TODO_STRONG_START + offset.toInt()
-            else -> TODO_NORMAL_START + offset.toInt()
+            window -> TODO_WINDOW_START + offset
+            strong -> TODO_STRONG_START + offset
+            else -> TODO_NORMAL_START + offset
         }
     }
+
+    /** 焦点规则通知 ID 的异常兜底：规则未分配到 ID 时映射到段顶专用子段，避开正常规则的顺序 ID。 */
+    fun focusRuleFallbackNotificationId(ruleId: Long): Int {
+        val offset = spreadNotificationOffset(ruleId)
+        val span = FOCUS_RULE_FALLBACK_END - FOCUS_RULE_FALLBACK_START + 1
+        return FOCUS_RULE_FALLBACK_START + (offset % span)
+    }
+
+    /** splitmix64 终态混合：把自增主键打散，确定性（重启/升级后 cancel 能对上同一 ID）。 */
+    private fun spreadNotificationOffset(key: Long): Int {
+        var z = key + 0x9E37_79B9_7F4A_7C15L
+        z = (z xor (z ushr 30)) * 0xBF58_476D_1CE4_E5B9L
+        z = (z xor (z ushr 27)) * 0x94D0_49BB_1331_11EBL
+        z = z xor (z ushr 31)
+        return (((z % SPAN) + SPAN) % SPAN).toInt()
+    }
+
+    private const val SPAN = 50_000L
 }
