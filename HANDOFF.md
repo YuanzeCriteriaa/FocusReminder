@@ -1,4 +1,61 @@
-# HANDOFF — v2.8.2（2026-11-11）
+# HANDOFF — v2.8.3 优化（2026-11-13）
+
+## P0 提醒修复（2026-11-13，`5029995`，待真机验收）
+
+- **P0-1 划掉不恢复**：`StickyRepostReceiver` 重写——deleteIntent 不再塞整个
+  Notification（TransactionTooLargeException 高危），只带最小 ID，receiver 收到后
+  按通知族重建：通用提醒（按 pending occurrence/MISSED→FINAL 查 DB 重发）、
+  日程/截止（提醒行发出后即删，凭 itemType/itemId 回查实体重建）、代办（查 todo
+  状态重发）、专注规则（SessionStore「已提醒未确认」才重发，无 grace 后缀）、
+  健康（重跑 runCheck）。`deleteIntent(context, action, notificationId) {}` 新签名。
+- **双保险**：HealthCheckReceiver 60s runCheck 兼职补发——通用提醒（有 pending
+  occurrence）、专注规则（notified 未 ack）、时间点/时间段强代办（startAt≤now<endAt）
+  不在场（`activeNotifications` 对比）就重发；`ComposeShellActivity.isForeground`
+  （onResume/onPause 维护）为真时跳过，避免进 APP 清理后弹回。
+  覆盖不到的：日程/截止（提醒行已删）、重复间隔代办——只靠 deleteIntent。
+  健康检查闹钟只在监控开启时跑，监控关闭期间补发同样只有 deleteIntent。
+- **P0-2 action 按钮**：ReminderNotification.post 恢复 完成/延后 X 分钟(非 FINAL)/
+  跳过本次（v2.5.0 代码回归），指向 ReminderReceiver 既有 ACTION_COMPLETE/SNOOZE/
+  SKIP（receiver 处理逻辑 v2.6.0 起一直在，未动）。requestCode 通知ID*10+offset。
+- 新增 `ReminderRepository.loadPendingOccurrences()`；HealthCheckReceiver 改 goAsync
+  协程 + try/catch（顺带修了体检备选清单的「协程无 ExceptionHandler」）。
+- compileDebugKotlin + testDebugUnitTest 通过。**真机验收项**：强提醒通知划掉后
+  立即恢复（五个族各测一个）、按钮直接完成/延后/跳过、进 APP 划掉不弹回、
+  专注强提醒划掉恢复且不带倒计时文案。
+- 中途踩坑：CalendarReminderReceiver 移函数进 companion 时一次 Edit 把函数头
+  截断，靠大段整体重写修复——移动代码块时应整段替换而非锚点拼接。
+
+## v2.8.3 真机验收（2026-11-13 凌晨，OPPO，部分通过）
+
+- **已装真机**：v2.8.3 优化版（versionName 仍 2.8.1/code 21，覆盖安装），数据完整：
+  监控运行中、心跳正常、3 条规则/预设完好。
+- **双代办并发通知 ✅**：NBTest1/NBTest2 同设 01:15，两条 `todo_normal` 通知同时在线
+  （id 139215/145665，新 5 万槽位 splitmix 映射），互不覆盖——通知 ID 冲突修复确认。
+- **未测**：流式 ZIP 导出（用户取消）、遮罩触发速度（用户选择跳过，风险低）。
+  导出实测并入备份演练（见「下次继续」）。
+
+## v2.8.3 优化清单执行进度（2026-11-13，每条独立提交）
+
+- ✅ 项1[高] `f6c509e`：无障碍事件回调 500ms 节流（漏掉由 5s 轮询兜底）；心跳内存缓存
+  15s 落盘一次（onUnbind/onDestroy 强制落盘）；MonitorState 注入 DetectionHelper 单例。
+- ✅ 项2[高] `7d54e34`：commitImport/undoImport/addOcrTransaction、日程/截止跨表写
+  （saveEvent/saveTask/deleteEvent/deleteTask/setTaskCompleted/snooze）、confirmAll/
+  ignoreAll 全部包 `database.withTransaction`（三个仓库新增 database 参数，AppContainer 注入）；
+  confirmDraft 提取 confirmDraftLocked 供 confirmAll 事务内复用。
+- ✅ 项3[高] `3565a57`：代办通知段扩到 5 万槽位（强 40000-89999 / 普通 100000-149999 /
+  窗口 150000-199999），splitmix64 打散自增 id，确定性可重算 cancel；旧段 40000-42999
+  仍在新强提醒段内，升级后旧通知会被进入 APP 清理回收。DetectionHelper fallback 改用
+  段顶专用子段 9801-9999（focusRuleFallbackNotificationId），不再与正常规则顺序 ID 互顶。
+- ✅ 项4[中] 部分 `ce7d030`：CalendarScreen 的 dayEvents/dayTasks/dayReminders/
+  reminderOverview/eventDates/taskDates/reminderDates 全部 remember；分类名/色预建 Map；
+  BookkeepingScreen TransactionRow 改收 accountNames/categoryNames/categoryColors Map。
+  **剩余未做**：两屏弹窗状态收敛 sealed class（11/12 个弹窗状态）、重复删除确认弹窗合并、
+  硬编码语义色入主题——留给下一阶段（建议独立会话）。
+- ✅ 项5[中] `7c806f0`：导出改流式——PendingExport 持有 writeTo(OutputStream) 而非
+  ByteArray，BackupRepository 提供 writeBackupJsonTo/writeTransactionsCsvTo/
+  writeBackupZip（gson.toJson(payload, Appendable) + 逐行 CSV，不再同时持三份字节）。
+- 修复过程中 3 个编译错：splitmix 常量超 Long.MAX（改十进制负数）、Char write、
+  confirmDraftLocked 漏改 draft.id——均已修，compileDebugKotlin 通过；单测见下。
 
 ## 代码体检结论（2026-11-13，只读审查，未改代码）— v2.8.3 候选优化清单
 
@@ -99,6 +156,11 @@ TransactionTooLargeException 风险；`SessionStore.kt:89-97` pause 两次 apply
 
 ## 下次继续（按顺序）
 
+0. **需求池（用户 2026-11-13 提出，已排序）**：~~P0 常驻提醒划掉不恢复~~（已修，
+   `5029995`，待真机验收）；~~P0 提醒通知 action 按钮~~（已修，同提交）；P1 日历重排
+   （历史/已完成移出总览卡，与项4 弹窗收敛同批）；P1 记账每日提醒（新功能）；P2 统计
+   柱形点击弹小窗；P3 专注统计「日均较昨日」改「今日较昨日+日均」。细节方案见记忆
+   `backlog-2026-11-13`。
 1. **备份真机演练**（2026-11-11 凌晨已备好方案未执行）：A 安全备份导出→pull 校验；
    B 同份恢复+闹钟重排验证；C 边界（schemaVersion=2 拒绝 / 缺 todoItems 保留代办）；
    D 真实回滚。分工：用户点真机、会话截图验证。**注意：演练前确认无专注会话进行中**
