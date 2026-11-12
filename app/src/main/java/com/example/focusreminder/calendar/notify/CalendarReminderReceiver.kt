@@ -60,7 +60,7 @@ class CalendarReminderReceiver : BroadcastReceiver() {
                     repository.deleteReminder(reminderId)
                     return
                 }
-                showEventNotification(context, reminderId, event)
+                showEventNotification(context, reminderId, CalendarRepository.ITEM_EVENT, itemId, event)
             }
 
             CalendarRepository.ITEM_TASK -> {
@@ -69,7 +69,7 @@ class CalendarReminderReceiver : BroadcastReceiver() {
                     repository.deleteReminder(reminderId)
                     return
                 }
-                showTaskNotification(context, reminderId, task)
+                showTaskNotification(context, reminderId, CalendarRepository.ITEM_TASK, itemId, task)
             }
         }
         repository.deleteReminder(reminderId)
@@ -104,114 +104,6 @@ class CalendarReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun showEventNotification(
-        context: Context,
-        reminderId: Long,
-        event: CalendarEventEntity
-    ) {
-        val zone = ZoneId.systemDefault()
-        val start = Instant.ofEpochMilli(event.startAt).atZone(zone)
-        val end = Instant.ofEpochMilli(event.endAt).atZone(zone)
-        val timeText = if (event.allDay) {
-            "${start.toLocalDate().format(DATE_FORMAT)} 全天"
-        } else {
-            "${start.format(TIME_FORMAT)}–${end.format(TIME_FORMAT)}"
-        }
-        val detail = listOfNotNull(timeText, event.location?.takeIf { it.isNotBlank() })
-            .joinToString(" · ")
-        notify(
-            context = context,
-            reminderId = reminderId,
-            title = event.title,
-            text = detail
-        )
-    }
-
-    private fun showTaskNotification(
-        context: Context,
-        reminderId: Long,
-        task: CalendarTaskEntity
-    ) {
-        val zone = ZoneId.systemDefault()
-        val due = task.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone) }
-        val timeText = when {
-            due == null -> "无截止时间"
-            task.allDay -> "${due.toLocalDate().format(DATE_FORMAT)} 截止"
-            else -> "${due.format(DATE_FORMAT)} ${due.format(TIME_FORMAT)} 截止"
-        }
-        val priorityText = when (task.priority) {
-            "HIGH" -> "高优先级"
-            "LOW" -> "低优先级"
-            else -> "中优先级"
-        }
-        notify(
-            context = context,
-            reminderId = reminderId,
-            title = task.title,
-            text = "$timeText · $priorityText"
-        )
-    }
-
-    private fun notify(
-        context: Context,
-        reminderId: Long,
-        title: String,
-        text: String
-    ) {
-        ensureChannel(context)
-        val notificationId = CalendarRepository.notificationId(reminderId)
-
-        val openIntent = Intent(context, ComposeShellActivity::class.java).apply {
-            putExtra(ComposeShellActivity.EXTRA_ROUTE, "calendar")
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val openPi = PendingIntent.getActivity(
-            context,
-            notificationId * 10 + 3,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(openPi)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            // 强提醒：不可划掉，只能进入 APP 结束
-            .setOngoing(true)
-            .setAutoCancel(false)
-
-        val notification = builder.build()
-        notification.deleteIntent = StickyRepostReceiver.deleteIntent(
-            context,
-            notificationId,
-            notification
-        )
-
-        try {
-            NotificationManagerCompat.from(context).notify(notificationId, notification)
-        } catch (_: SecurityException) {
-            // 用户未授予通知权限时静默失败，不影响闹钟与数据
-        }
-    }
-
-    private fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "日历提醒",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "日程开始和截止时间提醒"
-            }
-        )
-    }
-
     companion object {
         const val ACTION_FIRE = "com.example.focusreminder.calendar.ACTION_FIRE"
         const val ACTION_COMPLETE = "com.example.focusreminder.calendar.ACTION_COMPLETE"
@@ -228,5 +120,159 @@ class CalendarReminderReceiver : BroadcastReceiver() {
 
         private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
         private val DATE_FORMAT = DateTimeFormatter.ofPattern("M 月 d 日", Locale.getDefault())
+
+        /**
+         * 划掉后的重发恢复：提醒行发出后即删（deleteReminder），无法凭 DB 的
+         * 提醒行重建，只能凭 deleteIntent 携带的 itemType/itemId 回查实体。
+         * 实体已删/截止已完成则不恢复。
+         */
+        suspend fun repost(
+            context: Context,
+            reminderId: Long,
+            itemType: String?,
+            itemId: Long
+        ) {
+            if (reminderId <= 0L || itemId <= 0L) return
+            val app = context.applicationContext as? FocusBookApplication ?: return
+            val repository = app.container.calendarRepository
+            when (itemType) {
+                CalendarRepository.ITEM_EVENT -> {
+                    val event = repository.loadEvent(itemId) ?: return
+                    showEventNotification(context, reminderId, itemType, itemId, event)
+                }
+
+                CalendarRepository.ITEM_TASK -> {
+                    val task = repository.loadTask(itemId) ?: return
+                    if (task.completedAt != null) {
+                        NotificationManagerCompat.from(context)
+                            .cancel(CalendarRepository.notificationId(reminderId))
+                        return
+                    }
+                    showTaskNotification(context, reminderId, itemType, itemId, task)
+                }
+            }
+        }
+
+        private fun showEventNotification(
+            context: Context,
+            reminderId: Long,
+            itemType: String,
+            itemId: Long,
+            event: CalendarEventEntity
+        ) {
+            val zone = ZoneId.systemDefault()
+            val start = Instant.ofEpochMilli(event.startAt).atZone(zone)
+            val end = Instant.ofEpochMilli(event.endAt).atZone(zone)
+            val timeText = if (event.allDay) {
+                "${start.toLocalDate().format(DATE_FORMAT)} 全天"
+            } else {
+                "${start.format(TIME_FORMAT)}–${end.format(TIME_FORMAT)}"
+            }
+            val detail = listOfNotNull(timeText, event.location?.takeIf { it.isNotBlank() })
+                .joinToString(" · ")
+            notify(
+                context = context,
+                reminderId = reminderId,
+                itemType = itemType,
+                itemId = itemId,
+                title = event.title,
+                text = detail
+            )
+        }
+
+        private fun showTaskNotification(
+            context: Context,
+            reminderId: Long,
+            itemType: String,
+            itemId: Long,
+            task: CalendarTaskEntity
+        ) {
+            val zone = ZoneId.systemDefault()
+            val due = task.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone) }
+            val timeText = when {
+                due == null -> "无截止时间"
+                task.allDay -> "${due.toLocalDate().format(DATE_FORMAT)} 截止"
+                else -> "${due.format(DATE_FORMAT)} ${due.format(TIME_FORMAT)} 截止"
+            }
+            val priorityText = when (task.priority) {
+                "HIGH" -> "高优先级"
+                "LOW" -> "低优先级"
+                else -> "中优先级"
+            }
+            notify(
+                context = context,
+                reminderId = reminderId,
+                itemType = itemType,
+                itemId = itemId,
+                title = task.title,
+                text = "$timeText · $priorityText"
+            )
+        }
+
+        private fun notify(
+            context: Context,
+            reminderId: Long,
+            itemType: String,
+            itemId: Long,
+            title: String,
+            text: String
+        ) {
+            ensureChannel(context)
+            val notificationId = CalendarRepository.notificationId(reminderId)
+
+            val openIntent = Intent(context, ComposeShellActivity::class.java).apply {
+                putExtra(ComposeShellActivity.EXTRA_ROUTE, "calendar")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val openPi = PendingIntent.getActivity(
+                context,
+                notificationId * 10 + 3,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(openPi)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                // 强提醒：不可划掉，只能进入 APP 结束
+                .setOngoing(true)
+                .setAutoCancel(false)
+
+            val notification = builder.build()
+            notification.deleteIntent = StickyRepostReceiver.deleteIntent(
+                context,
+                StickyRepostReceiver.ACTION_REPOST_CALENDAR,
+                notificationId
+            ) {
+                putExtra(StickyRepostReceiver.EXTRA_CALENDAR_REMINDER_ID, reminderId)
+                putExtra(StickyRepostReceiver.EXTRA_ITEM_TYPE, itemType)
+                putExtra(StickyRepostReceiver.EXTRA_ITEM_ID, itemId)
+            }
+
+            try {
+                NotificationManagerCompat.from(context).notify(notificationId, notification)
+            } catch (_: SecurityException) {
+                // 用户未授予通知权限时静默失败，不影响闹钟与数据
+            }
+        }
+
+        private fun ensureChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "日历提醒",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "日程开始和截止时间提醒"
+                }
+            )
+        }
     }
 }

@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.focusreminder.ComposeShellActivity
+import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.notification.NotificationIds
 import com.example.focusreminder.core.notification.StickyRepostReceiver
@@ -49,9 +50,11 @@ object TodoNotification {
         if (strong) {
             notification.deleteIntent = StickyRepostReceiver.deleteIntent(
                 context,
-                notificationId,
-                notification
-            )
+                StickyRepostReceiver.ACTION_REPOST_TODO,
+                notificationId
+            ) {
+                putExtra(StickyRepostReceiver.EXTRA_TODO_ID, todo.id)
+            }
         }
 
         try {
@@ -69,6 +72,15 @@ object TodoNotification {
             cancel(NotificationIds.todoNotificationId(todoId, strong = false))
             cancel(NotificationIds.todoNotificationId(todoId, strong = true, window = true))
         }
+    }
+
+    /** 划掉后的重发恢复：代办已删除/完成/停用则不恢复。 */
+    suspend fun repost(context: Context, todoId: Long) {
+        if (todoId <= 0L) return
+        val app = context.applicationContext as? FocusBookApplication ?: return
+        val todo = app.container.todoRepository.find(todoId) ?: return
+        if (!todo.enabled || todo.completedAt != null) return
+        post(context, todo)
     }
 
     fun strategyText(todo: TodoEntity): String = when (todo.strategy) {

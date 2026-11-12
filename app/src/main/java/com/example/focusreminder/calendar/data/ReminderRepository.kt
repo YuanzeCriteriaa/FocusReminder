@@ -113,6 +113,10 @@ class ReminderRepository(
     suspend fun findPending(reminderId: Long): ReminderOccurrenceEntity? =
         occurrenceDao.findPending(reminderId)
 
+    /** 全部待确认 occurrence（强提醒补发的在场检查用）。 */
+    suspend fun loadPendingOccurrences(): List<ReminderOccurrenceEntity> =
+        occurrenceDao.loadPending()
+
     suspend fun findOccurrence(reminderId: Long, scheduledAt: Long): ReminderOccurrenceEntity? =
         occurrenceDao.find(reminderId, scheduledAt)
 

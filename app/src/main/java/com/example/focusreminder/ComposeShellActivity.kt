@@ -39,7 +39,13 @@ class ComposeShellActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isForeground = true
         dismissStrongReminders()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isForeground = false
     }
 
     /**
@@ -76,5 +82,10 @@ class ComposeShellActivity : ComponentActivity() {
     companion object {
         const val EXTRA_ROUTE = "open_route"
         const val EXTRA_CALENDAR_DATE = "calendar_date"
+
+        /** APP 是否在前台；强提醒补发（HealthCheckReceiver）用它避免通知弹回。 */
+        @Volatile
+        var isForeground: Boolean = false
+            private set
     }
 }

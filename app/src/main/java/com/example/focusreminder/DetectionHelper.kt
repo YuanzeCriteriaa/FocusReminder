@@ -473,46 +473,74 @@ class DetectionHelper(
         // 避免与正常规则的顺序 ID（1..9800）互相覆盖。
         val notificationId = rule.notificationId.takeIf { it > 0 }
             ?: NotificationIds.focusRuleFallbackNotificationId(rule.id)
-
-        val pi = PendingIntent.getActivity(
-            context,
-            notificationId * 10,
-            Intent(context, ComposeShellActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            notificationManager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "专注提醒", NotificationManager.IMPORTANCE_HIGH)
-            )
-            Notification.Builder(context, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(context)
-        }
-
-        builder
-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentTitle(rule.appLabel)
-            .setContentText(finalContent)
-            .setStyle(Notification.BigTextStyle().bigText(finalContent))
-            .setContentIntent(pi)
-            // 强提醒：不可划掉，只能进入 APP 结束（onResume 统一确认并清理）
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setOnlyAlertOnce(false)
-
-        val notification = builder.build()
-        notification.deleteIntent = StickyRepostReceiver.deleteIntent(
-            context,
-            notificationId,
-            notification
-        )
-        notificationManager.notify(notificationId, notification)
+        postAlert(context, rule, notificationId, finalContent)
     }
 
     companion object {
         private const val CHANNEL_ID = "focus_alert"
+
+        /** 构建并发送专注强提醒通知（notifyAlert 与划掉重发共用）。 */
+        private fun postAlert(context: Context, rule: Rule, notificationId: Int, content: String) {
+            val manager =
+                context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val pi = PendingIntent.getActivity(
+                context,
+                notificationId * 10,
+                Intent(context, ComposeShellActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "专注提醒", NotificationManager.IMPORTANCE_HIGH)
+                )
+                Notification.Builder(context, CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+            }
+
+            builder
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle(rule.appLabel)
+                .setContentText(content)
+                .setStyle(Notification.BigTextStyle().bigText(content))
+                .setContentIntent(pi)
+                // 强提醒：不可划掉，只能进入 APP 结束（onResume 统一确认并清理）
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setOnlyAlertOnce(false)
+
+            val notification = builder.build()
+            notification.deleteIntent = StickyRepostReceiver.deleteIntent(
+                context,
+                StickyRepostReceiver.ACTION_REPOST_FOCUS,
+                notificationId
+            ) {
+                putExtra(StickyRepostReceiver.EXTRA_RULE_ID, rule.id)
+            }
+            manager.notify(notificationId, notification)
+        }
+
+        /**
+         * 划掉后的重发恢复：仅当规则仍处于"已提醒未确认"状态时重建常驻通知。
+         * 专注提醒不走 DB 展示数据，grace/全屏倒计时等瞬时状态不在重发中体现。
+         */
+        fun repostStrongAlert(context: Context, ruleId: Long) {
+            if (ruleId <= 0L) return
+            val app = context.applicationContext as? FocusBookApplication ?: return
+            val rule = app.container.focusRuleRepository.currentRules()
+                .firstOrNull { it.id == ruleId } ?: return
+            val store = SessionStore(context)
+            if (store.getLastNotified(ruleId) == null || store.isAcknowledged(ruleId)) return
+            val notificationId = rule.notificationId.takeIf { it > 0 }
+                ?: NotificationIds.focusRuleFallbackNotificationId(rule.id)
+            val content = rule.message.ifBlank {
+                "你已在「${rule.appLabel}」停留超过阈值，注意休息！"
+            }
+            postAlert(context, rule, notificationId, content)
+        }
+
         private const val EXTENSION_MILLIS = 5 * 60 * 1000L
         private const val EXTENSION_COOLDOWN_MILLIS = 30 * 60 * 1000L
         private const val EMERGENCY_MILLIS = 60 * 1000L
