@@ -22,7 +22,9 @@ import com.example.focusreminder.core.database.ReminderOccurrenceEntity
 import com.example.focusreminder.core.database.TodoEntity
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
-import java.io.ByteArrayOutputStream
+import java.io.BufferedWriter
+import java.io.OutputStream
+import java.io.OutputStreamWriter
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -76,33 +78,38 @@ class BackupRepository(
         .serializeNulls()
         .create()
 
-    suspend fun buildBackupJson(): String = withContext(Dispatchers.IO) {
-        val payload = BackupPayload(
-            schemaVersion = SCHEMA_VERSION,
-            exportedAt = System.currentTimeMillis(),
-            appVersion = appVersion(),
-            focusRules = database.focusRuleDao().loadAllBackup(),
-            focusSegments = database.focusStatsDao().loadAllSegmentsBackup(),
-            focusDaily = database.focusStatsDao().loadAllDailyBackup(),
-            focusMonthly = database.focusStatsDao().loadAllMonthlyBackup(),
-            bookAccounts = database.bookAccountDao().loadAllBackup(),
-            bookCategories = database.bookCategoryDao().loadAllBackup(),
-            bookTransactions = database.bookTransactionDao().loadAllBackup(),
-            bookBudgets = database.bookBudgetDao().loadAllBackup(),
-            bookImportBatches = database.bookImportBatchDao().loadAllBackup(),
-            calendarCategories = database.calendarCategoryDao().loadAllBackup(),
-            calendarEvents = database.calendarEventDao().loadAllBackup(),
-            calendarTasks = database.calendarTaskDao().loadAllBackup(),
-            calendarReminders = database.calendarReminderDao().loadAllBackup(),
-            calendarCompletionLogs = database.calendarCompletionLogDao().loadAllBackup(),
-            reminderItems = database.reminderItemDao().loadAllBackup(),
-            reminderOccurrences = database.reminderOccurrenceDao().loadAllBackup(),
-            todoItems = database.todoDao().loadAllBackup()
-        )
-        gson.toJson(payload)
+    suspend fun writeBackupJsonTo(output: OutputStream): Unit = withContext(Dispatchers.IO) {
+        // gson.toJson(payload, Appendable) 边序列化边写，不落地完整 JSON 字符串；
+        // payload 对象本身仍在内存，但省掉 String + bytes 两份拷贝。
+        val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
+        gson.toJson(buildPayload(), writer)
+        writer.flush()
     }
 
-    suspend fun buildTransactionsCsv(): String = withContext(Dispatchers.IO) {
+    private suspend fun buildPayload(): BackupPayload = BackupPayload(
+        schemaVersion = SCHEMA_VERSION,
+        exportedAt = System.currentTimeMillis(),
+        appVersion = appVersion(),
+        focusRules = database.focusRuleDao().loadAllBackup(),
+        focusSegments = database.focusStatsDao().loadAllSegmentsBackup(),
+        focusDaily = database.focusStatsDao().loadAllDailyBackup(),
+        focusMonthly = database.focusStatsDao().loadAllMonthlyBackup(),
+        bookAccounts = database.bookAccountDao().loadAllBackup(),
+        bookCategories = database.bookCategoryDao().loadAllBackup(),
+        bookTransactions = database.bookTransactionDao().loadAllBackup(),
+        bookBudgets = database.bookBudgetDao().loadAllBackup(),
+        bookImportBatches = database.bookImportBatchDao().loadAllBackup(),
+        calendarCategories = database.calendarCategoryDao().loadAllBackup(),
+        calendarEvents = database.calendarEventDao().loadAllBackup(),
+        calendarTasks = database.calendarTaskDao().loadAllBackup(),
+        calendarReminders = database.calendarReminderDao().loadAllBackup(),
+        calendarCompletionLogs = database.calendarCompletionLogDao().loadAllBackup(),
+        reminderItems = database.reminderItemDao().loadAllBackup(),
+        reminderOccurrences = database.reminderOccurrenceDao().loadAllBackup(),
+        todoItems = database.todoDao().loadAllBackup()
+    )
+
+    suspend fun writeTransactionsCsvTo(output: OutputStream): Unit = withContext(Dispatchers.IO) {
         val accounts = database.bookAccountDao().loadAllBackup().associateBy { it.id }
         val categories = database.bookCategoryDao().loadAllBackup().associateBy { it.id }
         val transactions = database.bookTransactionDao().loadAllBackup()
@@ -110,45 +117,53 @@ class BackupRepository(
         val zone = ZoneId.systemDefault()
         val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
 
-        val builder = StringBuilder()
-        builder.append('\uFEFF')
-        builder.append(
+        val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
+        writer.write('\uFEFF')
+        writer.write(
             "时间,类型,金额(元),账户,目标账户,分类,商户,描述,备注,来源,交易单号,导入批次\r\n"
         )
         transactions.forEach { transaction ->
             val date = Instant.ofEpochMilli(transaction.occurredAt)
                 .atZone(zone)
                 .format(formatter)
-            builder.append(csv(date)).append(',')
-            builder.append(csv(typeLabel(transaction.type))).append(',')
-            builder.append(csv(money(transaction.amountCents))).append(',')
-            builder.append(csv(accounts[transaction.accountId]?.name.orEmpty())).append(',')
-            builder.append(csv(accounts[transaction.toAccountId]?.name.orEmpty())).append(',')
-            builder.append(csv(categories[transaction.categoryId]?.name.orEmpty())).append(',')
-            builder.append(csv(transaction.merchant)).append(',')
-            builder.append(csv(transaction.description)).append(',')
-            builder.append(csv(transaction.note)).append(',')
-            builder.append(csv(transaction.source)).append(',')
-            builder.append(csv(transaction.externalId)).append(',')
-            builder.append(csv(transaction.importBatchId))
-            builder.append("\r\n")
+            writer.write(csv(date))
+            writer.write(',')
+            writer.write(csv(typeLabel(transaction.type)))
+            writer.write(',')
+            writer.write(csv(money(transaction.amountCents)))
+            writer.write(',')
+            writer.write(csv(accounts[transaction.accountId]?.name.orEmpty()))
+            writer.write(',')
+            writer.write(csv(accounts[transaction.toAccountId]?.name.orEmpty()))
+            writer.write(',')
+            writer.write(csv(categories[transaction.categoryId]?.name.orEmpty()))
+            writer.write(',')
+            writer.write(csv(transaction.merchant))
+            writer.write(',')
+            writer.write(csv(transaction.description))
+            writer.write(',')
+            writer.write(csv(transaction.note))
+            writer.write(',')
+            writer.write(csv(transaction.source))
+            writer.write(',')
+            writer.write(csv(transaction.externalId))
+            writer.write(',')
+            writer.write(csv(transaction.importBatchId))
+            writer.write("\r\n")
         }
-        builder.toString()
+        writer.flush()
     }
 
-    suspend fun buildBackupZip(): ByteArray = withContext(Dispatchers.IO) {
-        val json = buildBackupJson()
-        val csv = buildTransactionsCsv()
-        val output = ByteArrayOutputStream()
+    suspend fun writeBackupZip(output: OutputStream): Unit = withContext(Dispatchers.IO) {
+        // 流式写 ZIP：JSON/CSV 逐段直接进 zip 流，不再同时持有 json+csv+zip 三份字节。
         ZipOutputStream(output).use { zip ->
             zip.putNextEntry(ZipEntry("focusbook-backup.json"))
-            zip.write(json.toByteArray(Charsets.UTF_8))
+            writeBackupJsonTo(zip)
             zip.closeEntry()
             zip.putNextEntry(ZipEntry("账单流水.csv"))
-            zip.write(csv.toByteArray(Charsets.UTF_8))
+            writeTransactionsCsvTo(zip)
             zip.closeEntry()
         }
-        output.toByteArray()
     }
 
     suspend fun importJson(text: String): BackupImportResult = withContext(Dispatchers.IO) {

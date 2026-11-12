@@ -20,6 +20,7 @@ import com.example.focusreminder.calendar.data.CalendarReminderScheduler
 import com.example.focusreminder.core.notification.NotificationIds
 import com.example.focusreminder.notifications.DraftNotifications
 import com.example.focusreminder.notifications.data.NotificationDraftRepository
+import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -37,10 +38,11 @@ enum class ExportFormat {
     CSV
 }
 
-data class PendingExport(
+/** 待导出内容：持有写入器而非字节，选好 SAF 位置后才落盘，避免大数据在内存里攒三份拷贝。 */
+class PendingExport(
     val fileName: String,
     val mimeType: String,
-    val bytes: ByteArray
+    val writeTo: suspend (OutputStream) -> Unit
 )
 
 data class SettingsUiState(
@@ -130,21 +132,25 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     ExportFormat.ZIP -> PendingExport(
                         fileName = defaultName("focusbook-backup", "zip"),
                         mimeType = "application/zip",
-                        bytes = container.backupRepository.buildBackupZip()
+                        writeTo = { output ->
+                            container.backupRepository.writeBackupZip(output)
+                        }
                     )
 
                     ExportFormat.JSON -> PendingExport(
                         fileName = defaultName("focusbook-backup", "json"),
                         mimeType = "application/json",
-                        bytes = container.backupRepository.buildBackupJson()
-                            .toByteArray(Charsets.UTF_8)
+                        writeTo = { output ->
+                            container.backupRepository.writeBackupJsonTo(output)
+                        }
                     )
 
                     ExportFormat.CSV -> PendingExport(
                         fileName = defaultName("账单流水", "csv"),
                         mimeType = "text/csv",
-                        bytes = container.backupRepository.buildTransactionsCsv()
-                            .toByteArray(Charsets.UTF_8)
+                        writeTo = { output ->
+                            container.backupRepository.writeTransactionsCsvTo(output)
+                        }
                     )
                 }
             }
@@ -167,7 +173,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     app.contentResolver.openOutputStream(uri)?.use { output ->
-                        output.write(export.bytes)
+                        export.writeTo(output)
                     } ?: error("无法写入所选位置")
                 }
             }
