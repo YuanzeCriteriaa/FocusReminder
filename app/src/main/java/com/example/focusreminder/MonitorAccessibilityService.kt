@@ -29,6 +29,9 @@ class MonitorAccessibilityService : AccessibilityService() {
     private var lastEventPkg: String? = null
     private var lastAppPkg: String? = null
     private var lastPresetCheck = 0L
+    private var lastEventTick = 0L
+    private var cachedHeartbeat = 0L
+    private var lastHeartbeatFlush = 0L
 
     private val repository
         get() = (application as FocusBookApplication).container.focusRuleRepository
@@ -62,11 +65,14 @@ class MonitorAccessibilityService : AccessibilityService() {
         ) {
             session.clearActive()
         }
+        cachedHeartbeat = lastHeartbeat
+        lastHeartbeatFlush = System.currentTimeMillis()
 
         helper = DetectionHelper(
             this,
             { repository.currentEnabledRules() },
             session,
+            state,
             { ruleId, packageName, startAt, endAt ->
                 (application as FocusBookApplication).container.appScope.launch {
                     (application as FocusBookApplication).container.focusStatsRepository.recordSegment(
@@ -117,11 +123,15 @@ class MonitorAccessibilityService : AccessibilityService() {
         if (pkg != packageName && !DetectionHelper.isTransientPackage(pkg)) {
             lastAppPkg = pkg
         }
+        // 高峰期事件每秒多次：节流到 EVENT_TICK_THROTTLE_MS，漏掉的由 5s 轮询兜底。
+        val now = System.currentTimeMillis()
+        if (now - lastEventTick < EVENT_TICK_THROTTLE_MS) return
+        lastEventTick = now
         doTick(pkg)
     }
 
     private fun doTick(eventPkg: String?) {
-        touchHeartbeat(this)
+        updateHeartbeat()
         maybeCheckPresetExpiry()
 
         if (!state.enabled) {
@@ -154,11 +164,29 @@ class MonitorAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** 更新心跳：写内存缓存，每 HEARTBEAT_FLUSH_MS 才落盘一次，避免热路径每事件写 prefs。 */
+    private fun updateHeartbeat() {
+        val now = System.currentTimeMillis()
+        cachedHeartbeat = now
+        if (now - lastHeartbeatFlush >= HEARTBEAT_FLUSH_MS) {
+            lastHeartbeatFlush = now
+            writeHeartbeat(this, now)
+        }
+    }
+
+    /** 立即把内存中的心跳落盘（服务解绑/销毁时调用）。 */
+    private fun flushHeartbeat() {
+        if (cachedHeartbeat > 0L) {
+            writeHeartbeat(this, cachedHeartbeat)
+        }
+    }
+
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(fallbackRunnable)
+        flushHeartbeat()
         helper?.shutdownEnforcement()
         helper = null
         instance = null
@@ -169,6 +197,7 @@ class MonitorAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(fallbackRunnable)
+        flushHeartbeat()
         helper?.shutdownEnforcement()
         instance = null
         isConnectedFlag(this, false)
@@ -181,6 +210,8 @@ class MonitorAccessibilityService : AccessibilityService() {
         private const val FALLBACK_INTERVAL_MS = 30_000L
         private const val STALE_SESSION_MS = 90_000L
         private const val PRESET_CHECK_INTERVAL_MS = 10_000L
+        private const val EVENT_TICK_THROTTLE_MS = 500L
+        private const val HEARTBEAT_FLUSH_MS = 15_000L
 
         private const val PREFS_NAME = "acc_state"
         private const val KEY_CONNECTED = "actually_connected"
@@ -203,12 +234,11 @@ class MonitorAccessibilityService : AccessibilityService() {
             return true
         }
 
-        /** 记录检测心跳时间戳（供 UI 和健康检查判断后台是否被冻结）。 */
-        fun touchHeartbeat(context: Context) {
+        private fun writeHeartbeat(context: Context, timestamp: Long) {
             context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putLong(KEY_LAST_HEARTBEAT, System.currentTimeMillis())
+                .putLong(KEY_LAST_HEARTBEAT, timestamp)
                 .apply()
         }
 

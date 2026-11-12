@@ -26,6 +26,7 @@ class DetectionHelper(
     private val context: Context,
     private val rulesProvider: () -> List<Rule>,
     private val session: SessionStore,
+    private val monitorState: MonitorState,
     private val segmentSink: (ruleId: Long, packageName: String, startAt: Long, endAt: Long) -> Unit =
         { _, _, _, _ -> },
     private val overlayConfigProvider: () -> FocusOverlayConfig
@@ -173,7 +174,6 @@ class DetectionHelper(
     }
 
     private fun doCheck(current: String?) {
-        val monitorState = MonitorState(context)
         val now = System.currentTimeMillis()
 
         if (!monitorState.enabled) {
