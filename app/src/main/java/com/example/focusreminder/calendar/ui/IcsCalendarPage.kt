@@ -274,11 +274,14 @@ private fun WeekTimetable(
         icsMarked to ownMarked
     }
     val (icsBlocks, ownBlocks) = marked
-    val allBlocks = remember(icsBlocks, ownBlocks) { withLanes(icsBlocks + ownBlocks) }
+    // 全天块只在顶部条显示，不进时间网格。
     val allDayChips = remember(icsBlocks, ownBlocks) {
         (icsBlocks + ownBlocks)
             .filter { it.startMinute == 0 && it.endMinute >= 1440 }
             .groupBy({ it.dayIndex }, { it })
+    }
+    val allBlocks = remember(icsBlocks, ownBlocks) {
+        withLanes((icsBlocks + ownBlocks).filter { !(it.startMinute == 0 && it.endMinute >= 1440) })
     }
 
     val density = LocalDensity.current
