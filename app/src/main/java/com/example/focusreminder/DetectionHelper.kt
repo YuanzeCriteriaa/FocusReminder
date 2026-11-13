@@ -492,7 +492,7 @@ class DetectionHelper(
 
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 manager.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, "专注提醒", NotificationManager.IMPORTANCE_HIGH)
+                    NotificationChannel(CHANNEL_ID, "时账", NotificationManager.IMPORTANCE_HIGH)
                 )
                 Notification.Builder(context, CHANNEL_ID)
             } else {

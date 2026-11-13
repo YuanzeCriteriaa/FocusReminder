@@ -112,7 +112,7 @@ class HealthCheckReceiver : BroadcastReceiver() {
 
             val notification = builder
                 .setSmallIcon(android.R.drawable.stat_notify_error)
-                .setContentTitle("专注提醒检测已停止")
+                .setContentTitle("时账检测已停止")
                 .setContentText("点此重新开启无障碍服务")
                 .setStyle(
                     Notification.BigTextStyle()
