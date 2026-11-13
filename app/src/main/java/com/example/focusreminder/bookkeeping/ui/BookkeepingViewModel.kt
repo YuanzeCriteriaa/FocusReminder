@@ -178,7 +178,8 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         toAccountId: Long?,
         categoryId: Long?,
         merchant: String,
-        note: String?
+        note: String?,
+        mealTag: String? = null
     ) {
         viewModelScope.launch {
             repository.addManualTransaction(
@@ -189,7 +190,8 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
                 toAccountId = toAccountId,
                 categoryId = categoryId,
                 merchant = merchant,
-                note = note
+                note = note,
+                mealTag = mealTag
             )
         }
     }
@@ -207,7 +209,8 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         toAccountId: Long?,
         categoryId: Long?,
         merchant: String,
-        note: String?
+        note: String?,
+        mealTag: String? = null
     ) {
         viewModelScope.launch {
             repository.updateTransaction(
@@ -219,7 +222,8 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
                 toAccountId = toAccountId,
                 categoryId = categoryId,
                 merchant = merchant,
-                note = note
+                note = note,
+                mealTag = mealTag
             )
         }
     }

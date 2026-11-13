@@ -249,6 +249,11 @@ class NotificationDraftRepository(
                     dedupKey = "NOTIFY:${draft.dedupKey}",
                     matchStatus = "NONE",
                     suspectedDuplicate = suspected,
+                    mealTag = if (type == "EXPENSE") {
+                        BookTransactionEntity.mealTagFor(draft.occurredAt)
+                    } else {
+                        null
+                    },
                     createdAt = now,
                     updatedAt = now,
                     syncId = UUID.randomUUID().toString()

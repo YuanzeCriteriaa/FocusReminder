@@ -95,7 +95,8 @@ class BookkeepingRepository(
         categoryId: Long? = null,
         merchant: String = "",
         description: String? = null,
-        note: String? = null
+        note: String? = null,
+        mealTag: String? = null
     ): Long {
         require(amountCents > 0L) { "金额必须大于 0" }
         require(type in setOf("EXPENSE", "INCOME", "TRANSFER")) { "不支持的交易类型" }
@@ -117,6 +118,7 @@ class BookkeepingRepository(
                 source = "MANUAL",
                 dedupKey = "MANUAL:" + UUID.randomUUID().toString(),
                 matchStatus = "NONE",
+                mealTag = if (type == "EXPENSE") mealTag else null,
                 createdAt = now,
                 updatedAt = now,
                 syncId = UUID.randomUUID().toString()
@@ -138,7 +140,8 @@ class BookkeepingRepository(
         toAccountId: Long?,
         categoryId: Long?,
         merchant: String,
-        note: String?
+        note: String?,
+        mealTag: String? = null
     ): Boolean {
         val existing = transactionDao.findById(id) ?: return false
         require(amountCents > 0L) { "金额必须大于 0" }
@@ -162,6 +165,7 @@ class BookkeepingRepository(
                 null
             },
             matchStatus = if (type == "INCOME") existing.matchStatus else "NONE",
+            mealTag = if (type == "EXPENSE") mealTag else null,
             updatedAt = now
         )
         transactionDao.update(updated)
@@ -523,6 +527,11 @@ class BookkeepingRepository(
             dedupKey = dedupKey,
             importBatchId = batchId,
             matchStatus = if (typeHint == "REFUND") "PENDING" else "NONE",
+            mealTag = if (type == "EXPENSE") {
+                BookTransactionEntity.mealTagFor(occurredAt)
+            } else {
+                null
+            },
             rawJson = null,
             createdAt = now,
             updatedAt = now,

@@ -688,6 +688,9 @@ private fun TransactionRow(
     val subtitle = buildString {
         if (!isTransfer) {
             append(categoryNames[transaction.categoryId] ?: "未分类")
+            BookTransactionEntity.mealLabel(transaction.mealTag)?.let {
+                append(" · ").append(it)
+            }
             append(" · ")
         }
         append(accountNames[transaction.accountId].orEmpty())
@@ -824,6 +827,13 @@ private fun TransactionEditorDialog(
     var occurredAtMillis by remember(transaction?.id) {
         mutableStateOf(transaction?.occurredAt ?: System.currentTimeMillis())
     }
+    // 餐次：编辑时保留原值；新增时按当前时间自动预选（6–10 早餐 / 11–14 午餐 / 17–20 晚餐）
+    var mealTag by remember(transaction?.id) {
+        mutableStateOf(
+            transaction?.mealTag
+                ?: BookTransactionEntity.mealTagFor(System.currentTimeMillis()).takeIf { transaction == null }
+        )
+    }
     var error by remember { mutableStateOf<String?>(null) }
 
     Dialog(
@@ -910,6 +920,24 @@ private fun TransactionEditorDialog(
                         selectedId = accountId,
                         onSelect = { accountId = it }
                     )
+                    if (type == "EXPENSE") {
+                        Text("餐次（可空）", style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val mealOptions = listOf(
+                                null to "不标",
+                                BookTransactionEntity.MEAL_BREAKFAST to "早餐",
+                                BookTransactionEntity.MEAL_LUNCH to "午餐",
+                                BookTransactionEntity.MEAL_DINNER to "晚餐"
+                            )
+                            items(mealOptions, key = { it.first ?: "NONE" }) { (value, label) ->
+                                FilterChip(
+                                    selected = mealTag == value,
+                                    onClick = { mealTag = value },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                    }
                     if (type == "TRANSFER") {
                         Text("转入账户", style = MaterialTheme.typography.titleSmall)
                         AccountChips(
@@ -982,7 +1010,8 @@ private fun TransactionEditorDialog(
                                             toAccountId = if (type == "TRANSFER") toAccountId else null,
                                             categoryId = if (type == "TRANSFER") null else categoryId,
                                             merchant = merchant,
-                                            note = note
+                                            note = note,
+                                            mealTag = mealTag
                                         )
                                     } else {
                                         viewModel.updateTransaction(
@@ -994,7 +1023,8 @@ private fun TransactionEditorDialog(
                                             toAccountId = if (type == "TRANSFER") toAccountId else null,
                                             categoryId = if (type == "TRANSFER") null else categoryId,
                                             merchant = merchant,
-                                            note = note
+                                            note = note,
+                                            mealTag = mealTag
                                         )
                                     }
                                     onDismiss()
