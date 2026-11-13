@@ -663,26 +663,40 @@ private fun clipToDay(
     return startMinute to endMinute
 }
 
-/** 同一天内重叠的块并排分道。 */
+/** 同一天内重叠的块并排分道；只有真正重叠的簇才分道压窄，互不重叠的块保持全宽。 */
 private fun withLanes(blocks: List<TimetableBlock>): List<TimetableBlock> {
     val result = ArrayList<TimetableBlock>(blocks.size)
     blocks.groupBy { it.dayIndex }.forEach { (_, dayBlocks) ->
         val sorted = dayBlocks.sortedBy { it.startMinute }
-        val laneEnds = ArrayList<Int>()
-        val assigned = ArrayList<Pair<TimetableBlock, Int>>()
+        // 先按传递重叠分簇：新块起点不早于当前簇的最晚终点则另起一簇，簇间互不重叠。
+        val clusters = ArrayList<MutableList<TimetableBlock>>()
+        var clusterEnd = Int.MIN_VALUE
         sorted.forEach { block ->
-            var lane = laneEnds.indexOfFirst { it <= block.startMinute }
-            if (lane == -1) {
-                laneEnds += block.endMinute
-                lane = laneEnds.size - 1
+            if (clusters.isEmpty() || block.startMinute >= clusterEnd) {
+                clusters += mutableListOf(block)
+                clusterEnd = block.endMinute
             } else {
-                laneEnds[lane] = block.endMinute
+                clusters.last() += block
+                if (block.endMinute > clusterEnd) clusterEnd = block.endMinute
             }
-            assigned += block to lane
         }
-        val laneCount = laneEnds.size.coerceAtLeast(1)
-        assigned.forEach { (block, lane) ->
-            result += block.copy(lane = lane, lanes = laneCount)
+        clusters.forEach { cluster ->
+            val laneEnds = ArrayList<Int>()
+            val assigned = ArrayList<Pair<TimetableBlock, Int>>()
+            cluster.forEach { block ->
+                var lane = laneEnds.indexOfFirst { it <= block.startMinute }
+                if (lane == -1) {
+                    laneEnds += block.endMinute
+                    lane = laneEnds.size - 1
+                } else {
+                    laneEnds[lane] = block.endMinute
+                }
+                assigned += block to lane
+            }
+            val laneCount = laneEnds.size
+            assigned.forEach { (block, lane) ->
+                result += block.copy(lane = lane, lanes = laneCount)
+            }
         }
     }
     return result
