@@ -374,9 +374,19 @@ private fun WeekTimetable(
                         do {
                             val event = awaitPointerEvent()
                             if (event.changes.size >= 2) {
-                                // 双指期间吃掉事件，避免与纵向滚动互相拉扯。
-                                rowScale = (rowScale * event.calculateZoom())
+                                val oldScale = rowScale
+                                rowScale = (oldScale * event.calculateZoom())
                                     .coerceIn(ROW_SCALE_MIN, ROW_SCALE_MAX)
+                                val actualZoom = rowScale / oldScale
+                                if (actualZoom != 1f) {
+                                    // 以双指中心为焦点：缩放前后焦点下的内容点保持原位。
+                                    val focalY = event.changes
+                                        .map { it.position.y }
+                                        .average()
+                                        .toFloat()
+                                    val target = (scroll.value + focalY) * actualZoom - focalY
+                                    scroll.dispatchRawDelta(target - scroll.value)
+                                }
                                 event.changes.forEach { it.consume() }
                             }
                         } while (event.changes.any { it.pressed })
