@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -51,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.focusreminder.calendar.data.IcsEngine
 import com.example.focusreminder.calendar.data.ReminderRules
@@ -93,7 +96,9 @@ data class TimetableBlock(
     val transparent: Boolean = false,
     val conflicts: Boolean = false,
     val lane: Int = 0,
-    val lanes: Int = 1
+    val lanes: Int = 1,
+    /** 事项来源标签（日程/截止/代办/提醒/Outlook），详情弹窗显示用。 */
+    val typeLabel: String = "事项"
 )
 
 /**
@@ -292,6 +297,8 @@ private fun WeekTimetable(
 
     val density = LocalDensity.current
     val scroll = rememberScrollState()
+    // 点中的色块：非空时弹出详情窗口（最上层），点窗口外任意位置关闭。
+    var selectedBlock by remember { mutableStateOf<TimetableBlock?>(null) }
     // 双指捏合缩放行高；双击恢复默认。
     var rowScale by rememberSaveable { mutableStateOf(1f) }
     val rowHeight = ROW_HEIGHT * rowScale
@@ -436,14 +443,28 @@ private fun WeekTimetable(
                         )
                     }
                 }
-                allBlocks.forEach { block -> TimetableBlockBox(block, dayWidth, rowHeight) }
+                allBlocks.forEach { block ->
+                    TimetableBlockBox(block, dayWidth, rowHeight) { selectedBlock = block }
+                }
             }
+        }
+        selectedBlock?.let { block ->
+            BlockDetailPopup(
+                block = block,
+                date = weekStart.plusDays(block.dayIndex.toLong()),
+                onDismiss = { selectedBlock = null }
+            )
         }
     }
 }
 
 @Composable
-private fun TimetableBlockBox(block: TimetableBlock, dayWidth: Dp, rowHeight: Dp) {
+private fun TimetableBlockBox(
+    block: TimetableBlock,
+    dayWidth: Dp,
+    rowHeight: Dp,
+    onClick: () -> Unit
+) {
     val lanes = block.lanes.coerceAtLeast(1)
     val laneWidth = dayWidth / lanes
     val height = (rowHeight * ((block.endMinute - block.startMinute) / MINUTES_PER_ROW.toFloat()) - BLOCK_GAP * 2)
@@ -471,6 +492,7 @@ private fun TimetableBlockBox(block: TimetableBlock, dayWidth: Dp, rowHeight: Dp
                     Modifier
                 }
             )
+            .clickable(onClick = onClick)
             .padding(horizontal = 3.dp, vertical = 2.dp)
     ) {
         // 两段式：标题在上，地点「@…」在下（小一号、半透明），借鉴课程表类 App 排版。
@@ -499,6 +521,67 @@ private fun TimetableBlockBox(block: TimetableBlock, dayWidth: Dp, rowHeight: Dp
 
 // ── 块构建 ──────────────────────────────────────────────────────────────
 
+private fun fmtMinute(m: Int): String = "%02d:%02d".format(m / 60, m % 60)
+
+/**
+ * 色块详情独立窗口（Popup，系统窗口层悬浮于最上层）。
+ * focusable + dismissOnClickOutside：点窗口外任意位置或按返回键即关闭。
+ */
+@Composable
+private fun BlockDetailPopup(block: TimetableBlock, date: LocalDate, onDismiss: () -> Unit) {
+    Popup(
+        alignment = Alignment.Center,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true, dismissOnClickOutside = true)
+    ) {
+        Card(Modifier.fillMaxWidth(0.82f)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "●",
+                        color = if (block.conflicts) CONFLICT_RED else block.color,
+                        fontSize = 10.sp
+                    )
+                    Text(
+                        block.typeLabel + if (block.transparent) " · 闲" else "",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+                Text(
+                    block.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                Text(
+                    "${date.monthValue}/${date.dayOfMonth} " +
+                        "${CalendarViewModel.weekdayShort(date.dayOfWeek.value)} " +
+                        "${fmtMinute(block.startMinute)}–${fmtMinute(block.endMinute)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                block.location?.takeIf { it.isNotBlank() }?.let { loc ->
+                    Text(
+                        "地点：$loc",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                if (block.conflicts) {
+                    Text(
+                        "⚠ 与 Outlook 事件/自建事项时间冲突",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CONFLICT_RED,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** 事件/截止/代办/提醒 → 自建色块（绿=日程、橙=代办、紫=截止、青=提醒）。 */
 private fun buildOwnBlocks(
     events: List<CalendarEventEntity>,
@@ -514,7 +597,8 @@ private fun buildOwnBlocks(
         startMinute: Int,
         endMinute: Int,
         title: String,
-        color: Color
+        color: Color,
+        typeLabel: String
     ) {
         if (startMinute >= endMinute) return
         blocks += TimetableBlock(
@@ -523,7 +607,8 @@ private fun buildOwnBlocks(
             endMinute = endMinute.coerceIn(0, 1440),
             title = title,
             color = color,
-            isIcs = false
+            isIcs = false,
+            typeLabel = typeLabel
         )
     }
 
@@ -531,11 +616,12 @@ private fun buildOwnBlocks(
         forEachWeekDay(event.startAt, event.endAt, weekStart, zone) { dayIndex, date ->
             if (event.allDay) {
                 blocks += TimetableBlock(
-                    dayIndex, 0, 1440, event.title, color = OWN_EVENT_GREEN, isIcs = false
+                    dayIndex, 0, 1440, event.title, color = OWN_EVENT_GREEN, isIcs = false,
+                    typeLabel = "日程"
                 )
             } else {
                 clipToDay(event.startAt, event.endAt, date, zone)?.let { (s, e) ->
-                    addSpan(dayIndex, s, e, event.title, OWN_EVENT_GREEN)
+                    addSpan(dayIndex, s, e, event.title, OWN_EVENT_GREEN, "日程")
                 }
             }
         }
@@ -545,11 +631,12 @@ private fun buildOwnBlocks(
         forEachWeekDay(due, due + 1, weekStart, zone) { dayIndex, date ->
             if (task.allDay) {
                 blocks += TimetableBlock(
-                    dayIndex, 0, 1440, "截止：${task.title}", color = OWN_TASK_PURPLE, isIcs = false
+                    dayIndex, 0, 1440, "截止：${task.title}", color = OWN_TASK_PURPLE, isIcs = false,
+                    typeLabel = "截止"
                 )
             } else {
                 clipToDay(due, due + 30 * 60_000L, date, zone)?.let { (s, e) ->
-                    addSpan(dayIndex, s, e, "截止：${task.title}", OWN_TASK_PURPLE)
+                    addSpan(dayIndex, s, e, "截止：${task.title}", OWN_TASK_PURPLE, "截止")
                 }
             }
         }
@@ -558,14 +645,14 @@ private fun buildOwnBlocks(
         if (todo.strategy == TodoEntity.STRATEGY_WINDOW && todo.endAt != null) {
             forEachWeekDay(todo.startAt, todo.endAt, weekStart, zone) { dayIndex, date ->
                 clipToDay(todo.startAt, todo.endAt, date, zone)?.let { (s, e) ->
-                    addSpan(dayIndex, s, e, todo.title, OWN_TODO_ORANGE)
+                    addSpan(dayIndex, s, e, todo.title, OWN_TODO_ORANGE, "代办")
                 }
             }
         } else {
             forEachWeekDay(todo.startAt, todo.startAt + 1, weekStart, zone) { dayIndex, date ->
                 clipToDay(todo.startAt, todo.startAt + 30 * 60_000L, date, zone)
                     ?.let { (s, e) ->
-                        addSpan(dayIndex, s, e, todo.title, OWN_TODO_ORANGE)
+                        addSpan(dayIndex, s, e, todo.title, OWN_TODO_ORANGE, "代办")
                     }
             }
         }
@@ -583,7 +670,8 @@ private fun buildOwnBlocks(
                             endMinute = min(start + 15, 1440),
                             title = reminder.title?.takeIf { it.isNotBlank() } ?: "提醒",
                             color = OWN_REMINDER_TEAL,
-                            isIcs = false
+                            isIcs = false,
+                            typeLabel = "提醒"
                         )
                     }
                 }
@@ -605,14 +693,14 @@ private fun buildIcsBlocks(
                 blocks += TimetableBlock(
                     dayIndex, 0, 1440, occ.title, color = ICS_BLUE,
                     location = occ.location,
-                    isIcs = true, transparent = occ.transparent
+                    isIcs = true, transparent = occ.transparent, typeLabel = "Outlook"
                 )
             } else {
                 clipToDay(occ.startAt, occ.endAt, date, zone)?.let { (s, e) ->
                     blocks += TimetableBlock(
                         dayIndex, s, e, occ.title, color = ICS_BLUE,
                         location = occ.location,
-                        isIcs = true, transparent = occ.transparent
+                        isIcs = true, transparent = occ.transparent, typeLabel = "Outlook"
                     )
                 }
             }
