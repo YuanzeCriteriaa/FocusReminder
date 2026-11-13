@@ -154,6 +154,7 @@ fun StatsScreen(
                     SummaryCard(
                         data = state.data,
                         yesterdayTotalMillis = state.yesterdayTotalMillis,
+                        todayTotalMillis = state.todayTotalMillis,
                         dayCount = state.dayCount,
                         viewModel = viewModel
                     )
@@ -194,6 +195,7 @@ private fun LoadingCard() {
 private fun SummaryCard(
     data: FocusStatsData,
     yesterdayTotalMillis: Long,
+    todayTotalMillis: Long,
     dayCount: Int,
     viewModel: FocusStatsViewModel
 ) {
@@ -223,21 +225,27 @@ private fun SummaryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            val deltaText = if (yesterdayTotalMillis > 0L) {
-                val delta = (average - yesterdayTotalMillis).toFloat() /
+            // 今日 vs 昨日（单日对比），范围日均不带对比。
+            val delta = if (yesterdayTotalMillis > 0L && todayTotalMillis > 0L) {
+                (todayTotalMillis - yesterdayTotalMillis).toFloat() /
                     yesterdayTotalMillis.toFloat() * 100f
-                val prefix = if (delta >= 0f) "+" else ""
-                "日均较昨日 ${prefix}${String.format(java.util.Locale.getDefault(), "%.0f", delta)}%"
-            } else if (data.totalMillis > 0L) {
-                "昨日无记录"
             } else {
-                ""
+                null
+            }
+            val deltaText = when {
+                delta != null -> {
+                    val prefix = if (delta >= 0f) "+" else ""
+                    "今日较昨日 ${prefix}${String.format(java.util.Locale.getDefault(), "%.0f", delta)}%"
+                }
+                todayTotalMillis > 0L -> "昨日无记录"
+                yesterdayTotalMillis > 0L -> "今日暂无记录"
+                else -> ""
             }
             if (deltaText.isNotEmpty()) {
                 Text(
                     deltaText,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (yesterdayTotalMillis > 0L && average > yesterdayTotalMillis) {
+                    color = if (delta != null && delta > 0f) {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant

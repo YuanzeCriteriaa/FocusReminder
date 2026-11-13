@@ -45,6 +45,7 @@ data class FocusStatsUiState(
     val range: StatsRange = StatsRange.WEEK,
     val data: FocusStatsData = FocusStatsData(),
     val yesterdayTotalMillis: Long = 0L,
+    val todayTotalMillis: Long = 0L,
     val dayCount: Int = 0,
     val error: String? = null
 )
@@ -94,6 +95,8 @@ class FocusStatsViewModel(application: Application) : AndroidViewModel(applicati
                         loading = false,
                         data = data,
                         yesterdayTotalMillis = yesterdayData.totalMillis,
+                        todayTotalMillis = data.dailyTotals
+                            .firstOrNull { day -> day.date == today }?.millis ?: 0L,
                         dayCount = dayCount
                     )
                 }
