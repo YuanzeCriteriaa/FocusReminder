@@ -1,5 +1,26 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## 备份真机演练 ✅ 全过（2026-11-13 傍晚，OPPO，会话代操作）
+
+- **A 导出**：设置页一键导出 ZIP（141KB）→ pull 校验：schemaVersion=1、17 表齐全
+  （todoItems=4/reminderItems=2/流水 39 与真机一致）。**v2.8.3 流式 ZIP 导出实测闭环**。
+- **D+ B 回滚恢复**：先建 DrillTest 代办（闹钟 17:00 起排）→ 恢复同份备份 →
+  DrillTest 被覆盖删除（搜索 0 结果）、提醒/代办闹钟按备份重排（dumpsys 确认）。
+- **C1 版本边界**：schemaVersion=2 → 拒绝（BackupRepository.kt:173），诊断数据未动。
+- **C2 缺 todoItems**：删字段后恢复 → Toast「代办 0 条」（跳过代办表），4 条已完成
+  代办原样保留。
+- 演练文件：`C:\Users\admin\.zcode\workspace\drillA\`（PC 端校验副本）；手机 Download/
+  下留有 focusbook-backup-20261113-1650.zip（真实备份）+ drill-restore/c1/c2.json（可删）。
+- **发现 1（小 bug，待修）**：导出 ZIP 内 CSV 条目名乱码（`ަªÕìòµÁüµ¦¦.csv`）——
+  ZIP 条目名用本地码表编码中文文件名所致，内容不受影响。
+- **发现 2（低优先级改进）**：恢复不取消被删代办的旧闹钟——restore 直写表绕过
+  TodoRepository.delete 的 cancelRuntime，被删代办闹钟成僵尸（实测 DrillTest 的
+  19:00 闹钟残留）。无实害：TodoReceiver 对已删代办 `find ?: return` 静默跳过，
+  闹钟触发后自灭。改进方向：restore 后按恢复前全量 ID cancel，或 TodoReceiver
+  触发时顺带 cancel。
+- 坑：OPPO SAF 选择器「保存」需先进目录（文件名预填在目录内才出现）；搜索不索引
+  新推文件；uiautomator 坐标是真实像素（1080 宽），截图 Read 显示是 910 宽（×1.187）。
+
 ## v2.9.0 真机验收 ✅ 全过（2026-11-13 下午，OPPO，tag `v2.9.0-backlog-batch`）
 
 - 2026-11-13 需求池 7 项全部落地并验收闭环：P0×2（划掉恢复/通知按钮）、
@@ -219,14 +240,9 @@ TransactionTooLargeException 风险；`SessionStore.kt:89-97` pause 两次 apply
 0. **需求池（用户 2026-11-13 提出，已排序）**：7 项全部落地并验收 ✅
    （P0×2 `5029995`；P1×2 `c291cd7`/`bcb0066`；P2 `25ff405`；P3 `fe8dd9a`）。
    v2.9.0（code 23，tag `v2.9.0-backlog-batch`）已装真机，验收全过。
-1. **备份真机演练**（2026-11-11 凌晨已备好方案未执行）：A 安全备份导出→pull 校验；
-   B 同份恢复+闹钟重排验证；C 边界（schemaVersion=2 拒绝 / 缺 todoItems 保留代办）；
-   D 真实回滚。分工：用户点真机、会话截图验证。**注意：演练前确认无专注会话进行中**
-   （当天凌晨遇遮罩盖微信，用户选择收工）。
-2. 旧需求（_2 尾部提出，仍未实现）：
-   - 总览页逐条列出已完成/待完成代办，与提醒总览并列；
-   - 重新排版总览页，避免臃肿。
-2. 阶段 6：测试矩阵、性能/耗电、release 签名 APK。
+1. ~~备份真机演练~~ ✅ 2026-11-13 全过（见顶部小节，含两个新发现）。
+2. ~~旧需求（总览页代办列表/重排）~~ 已被 v2.8.2 代办总览 + v2.9.0 日历重排覆盖。
+3. 阶段 6：测试矩阵、性能/耗电、release 签名 APK。
 3. 会话管理：新版本新会话；一阶段一会话；节点完成即 /compact。
 
 Links: 相关记忆 phase-10-todos-quiet-hours、focusreminder-revived。
