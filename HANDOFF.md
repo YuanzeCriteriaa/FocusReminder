@@ -1,5 +1,47 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.9.4：Outlook .ics 日历接入（2026-11-14，`c809d81`，**待真机验收**）
+
+> 设计经三轮问答定稿（见记忆 ics-calendar-v2-9-4-design）：手动导入 .ics +
+> 按 UID 幂等合并 + 第二页课程表 + 冲突提示不阻止。本会话实现完成，
+> 编译 + 49 个单测全过，APK 已出（code 27），**未装真机**。
+
+- **依赖**：`net.sf.biweekly:biweekly:0.6.8`（.ics 解析，纯 Java 库，minSdk 24 兼容）。
+- **DB v13**：新表 `ics_event`（IcsEventEntity/IcsEventDao/MIGRATION_12_13）。
+  同一 UID 可多行（RECURRENCE-ID 修改实例），uid 非唯一索引。
+  重复事件存原始 RRULE 字符串 + EXDATE millis 列表，查询时实时展开。
+- **IcsEngine**（纯函数层，可单测）：parse（VEvent→Entity）；expand（窗口内展开
+  实例，剔 EXDATE 与 RECURRENCE-ID 被替换实例，单事件上限 2000 次）；
+  findConflicts（区间重叠、忽略 TRANSPARENT「闲」）；findConflictsForInstants
+  （时间点落事件内才算——用户选的严格口径）。
+  **坑**：biweekly 的 `Recurrence.toString()` 返回 `类名@hash` 不是 RRULE 文本，
+  必须用自写 `rruleToString()`（FREQ/UNTIL/COUNT/INTERVAL/BYDAY/BYMONTHDAY/
+  BYMONTH/BYSETPOS/BYHOUR/MIN/SECOND/WKST）；反向也没有 `Recurrence.parse`，
+  用最小 ICS 文本（`parseRule`）借库自己的 scribe 解析。属性值多用 String
+  （EnumProperty extends TextProperty），CANCELLED/TRANSP 用字符串比较；
+  Duration 各字段是可空 Integer。
+- **IcsRepository**：importFromUri（SAF stream→解析→事务内 deleteAll+insertAll
+  ＝按 UID 幂等整体替换）、occurrencesBetween/findConflicts、lastImportLabel
+  存 prefs（`ics_calendar`）。**ics_event 不进备份 ZIP**（BackupRepository 未纳入）。
+- **CalendarViewModel**：icsEvents/icsImporting/icsMessage 流 + importIcs/clearIcs
+  + icsConflictsForRange/ForInstants/ForTodo（窗口代办按区间、点/间隔按 startAt 落点）。
+- **冲突提示**（不阻止）：四个编辑器保存按钮先查冲突（检查中…），
+  命中弹 `IcsConflictConfirmDialog`（列出冲突事件，仍要保存/返回修改）。
+  提醒按未来 14 天触发时刻判定（`CalendarScreen.reminderConflictInstants`，
+  仅显示型跳过）。
+- **第二页 UI**（IcsCalendarPage.kt）：CalendarScreen 套 HorizontalPager 双页
+  （第一页主体抽成私有 CalendarMainPage，FAB 只在页 0，底部页面指示点）；
+  页 2 = 导入卡（导入/清空/上次导入时间/空态引导）+ MonthHeader/WeekdayHeader/
+  MonthGrid（MonthHeader/WeekdayHeader/MonthGrid 改 internal，DayCell 加蓝色
+  ICS 圆点）+ WakeUp 风格周课程表（7 列×30 分钟行，默认滚到 7:00，Canvas 网格）。
+  叠加：ICS 蓝块（TRANSPARENT 淡化）、日程绿/代办橙/截止紫/提醒青细条，
+  全天事件顶部单独条；与忙块重叠 = 红底红边（冲突可视化）。同日重叠块并排分道。
+- **单测**：IcsEngineTest 3 例（解析/展开/冲突口径）。
+- **真机验收清单（未做）**：覆盖安装 code 27 迁移 v13；Outlook 网页导出 .ics 导入
+  （重复事件周实例正确显示）；左右滑双页；月网格蓝点；课程表叠加与冲突标红；
+  新建日程与 Outlook 事件重叠时保存提示；清空；数据完整性。
+- 遗留说明：v2.9.2 剩余 3 项日常验证照旧；生活费测试值 ¥2500 待改。
+
 ## v2.9.3：备份演练遗留两发现修复（2026-11-14，待真机复验）
 
 > 备份真机演练（2026-11-13 全过）留下的两个发现，均已修：
