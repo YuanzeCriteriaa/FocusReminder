@@ -59,12 +59,22 @@ data class BookkeepingUiState(
     val netExpenseByCategory: Map<Long, Long> = emptyMap(),
     val netExpenseByDay: Map<LocalDate, Long> = emptyMap(),
     val totalBudgetCents: Long = 0L,
+    val livingExpenseCents: Long = 0L,
+    /** 当月日期进度 0..1；查看历史月份时为 null（不显示预测/超前判断）。 */
+    val dayProgress: Float? = null,
+    /** 照当前速度月底预计支出；仅当月且已过至少一天时有值。 */
+    val monthProjectionCents: Long? = null,
     val categoryBudgetRows: List<CategoryBudgetRow> = emptyList(),
     val dayGroups: List<DayGroup> = emptyList()
 ) {
     val balanceCents: Long get() = incomeCents - expenseCents
     val totalBudgetProgress: Float
         get() = if (totalBudgetCents <= 0L) 0f else netExpenseCents.toFloat() / totalBudgetCents.toFloat()
+    /** 月预算可选：未单独设置时默认等于月生活费。 */
+    val effectiveBudgetCents: Long
+        get() = if (totalBudgetCents > 0L) totalBudgetCents else livingExpenseCents
+    val effectiveBudgetProgress: Float
+        get() = if (effectiveBudgetCents <= 0L) 0f else netExpenseCents.toFloat() / effectiveBudgetCents.toFloat()
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -82,6 +92,9 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
     val showOnboarding: StateFlow<Boolean> = _showOnboarding.asStateFlow()
 
     init {
+        _state.update {
+            it.copy(livingExpenseCents = prefs.getLong(KEY_LIVING_EXPENSE, 0L))
+        }
         viewModelScope.launch {
             repository.accounts.collect { accounts ->
                 _state.update { it.copy(accounts = accounts) }
@@ -252,6 +265,11 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun saveLivingExpense(cents: Long) {
+        prefs.edit().putLong(KEY_LIVING_EXPENSE, cents.coerceAtLeast(0L)).apply()
+        _state.update { it.copy(livingExpenseCents = cents.coerceAtLeast(0L)) }
+    }
+
     fun completeOnboarding() {
         prefs.edit().putBoolean(KEY_ONBOARDED, true).apply()
         _showOnboarding.value = false
@@ -274,6 +292,16 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         val totalBudget = current.budgets
             .firstOrNull { it.scopeType == "TOTAL" }
             ?.monthlyLimitCents ?: 0L
+
+        val today = LocalDate.now(zone)
+        val dayProgress = if (current.month == YearMonth.from(today)) {
+            today.dayOfMonth.toFloat() / current.month.lengthOfMonth().toFloat()
+        } else {
+            null
+        }
+        val monthProjectionCents = dayProgress
+            ?.takeIf { it > 0f }
+            ?.let { (current.netExpenseCents / it).toLong() }
 
         val expenseByCategory = mutableMapOf<Long, Long>()
         current.transactions
@@ -384,6 +412,9 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
                 netExpenseByCategory = expenseByCategory,
                 netExpenseByDay = expenseByDay,
                 totalBudgetCents = totalBudget,
+                livingExpenseCents = current.livingExpenseCents,
+                dayProgress = dayProgress,
+                monthProjectionCents = monthProjectionCents,
                 categoryBudgetRows = categoryBudgetRows,
                 dayGroups = dayGroups,
                 visibleDayGroups = visibleGroups
@@ -417,5 +448,6 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
     companion object {
         private const val PREFS_NAME = "focusbook_prefs"
         private const val KEY_ONBOARDED = "bookkeeping_onboarded"
+        private const val KEY_LIVING_EXPENSE = "bookkeeping_living_expense_cents"
     }
 }

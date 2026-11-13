@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -546,28 +549,77 @@ private fun BudgetCard(
                 )
                 TextButton(onClick = onEdit) { Text("设置") }
             }
-            if (state.totalBudgetCents > 0L) {
-                LinearProgressIndicator(
-                    progress = { state.totalBudgetProgress.coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp),
-                    color = when {
-                        state.totalBudgetProgress >= 1f -> Color(0xFFE53935)
-                        state.totalBudgetProgress >= 0.8f -> Color(0xFFF9A825)
-                        else -> MaterialTheme.colorScheme.primary
-                    },
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                )
+            val budgetCents = state.effectiveBudgetCents
+            if (budgetCents > 0L) {
+                val progress = state.effectiveBudgetProgress
+                val overPace = state.dayProgress != null && progress > state.dayProgress
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .align(Alignment.Center),
+                        color = when {
+                            progress >= 1f -> Color(0xFFE53935)
+                            overPace || progress >= 0.8f -> Color(0xFFF9A825)
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    // 日期进度点：此刻「应该花到的位置」，支出进度越过它即为超前
+                    state.dayProgress?.let { dayProgress ->
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterStart)
+                                .offset(x = (maxWidth - 2.dp) * dayProgress.coerceIn(0f, 1f))
+                                .width(2.dp)
+                                .height(12.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.onSurfaceVariant,
+                                    RoundedCornerShape(1.dp)
+                                )
+                        )
+                    }
+                }
                 Text(
-                    "已用 ¥${viewModel.formatMoney(state.netExpenseCents)} / ¥${viewModel.formatMoney(state.totalBudgetCents)}" +
-                        "（${(state.totalBudgetProgress * 100).toInt()}%）",
+                    "已用 ¥${viewModel.formatMoney(state.netExpenseCents)} / ¥${viewModel.formatMoney(budgetCents)}" +
+                        "（${(progress * 100).toInt()}%）",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                state.dayProgress?.let { dayProgress ->
+                    if (overPace) {
+                        Text(
+                            "超前消费：时间进度 ${(dayProgress * 100).toInt()}%，已用 ${(progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFE53935)
+                        )
+                    } else {
+                        Text(
+                            "节奏正常：时间进度 ${(dayProgress * 100).toInt()}%",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                state.monthProjectionCents?.let { projection ->
+                    Text(
+                        "照当前速度月底约 ¥${viewModel.formatMoney(projection)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (state.totalBudgetCents in 1 until budgetCents && state.livingExpenseCents >= budgetCents) {
+                    Text(
+                        "储蓄目标 ¥${viewModel.formatMoney(state.livingExpenseCents - state.totalBudgetCents)} / 月",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             } else {
                 Text(
-                    "还没有设置本月预算",
+                    "还没有设置生活费或预算",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -988,6 +1040,11 @@ private fun BudgetEditorDialog(
             if (totalBudget != null) viewModel.formatMoney(totalBudget.monthlyLimitCents) else ""
         )
     }
+    var livingText by remember {
+        mutableStateOf(
+            if (state.livingExpenseCents > 0L) viewModel.formatMoney(state.livingExpenseCents) else ""
+        )
+    }
     val expenseCategories = state.categories.filter { it.kind == "EXPENSE" && it.parentId == null }
     val amounts = remember {
         mutableStateMapOf<Long, String>().apply {
@@ -1038,9 +1095,18 @@ private fun BudgetEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     OutlinedTextField(
+                        value = livingText,
+                        onValueChange = { livingText = it },
+                        label = { Text("月生活费") },
+                        prefix = { Text("¥ ") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
                         value = totalText,
                         onValueChange = { totalText = it },
-                        label = { Text("月度总预算") },
+                        label = { Text("月度总预算（留空 = 按生活费）") },
                         prefix = { Text("¥ ") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1075,6 +1141,10 @@ private fun BudgetEditorDialog(
                     }
                     Button(
                         onClick = {
+                            val livingCents = livingText.toBigDecimalOrNull()
+                                ?.movePointRight(2)
+                                ?.setScale(0, java.math.RoundingMode.HALF_UP)
+                                ?.toLong() ?: 0L
                             val totalCents = totalText.toBigDecimalOrNull()
                                 ?.movePointRight(2)
                                 ?.setScale(0, java.math.RoundingMode.HALF_UP)
@@ -1085,6 +1155,7 @@ private fun BudgetEditorDialog(
                                     ?.setScale(0, java.math.RoundingMode.HALF_UP)
                                     ?.toLong() ?: 0L
                             }
+                            viewModel.saveLivingExpense(livingCents)
                             viewModel.saveBudgets(totalCents, categoryAmounts)
                             onDismiss()
                         },
