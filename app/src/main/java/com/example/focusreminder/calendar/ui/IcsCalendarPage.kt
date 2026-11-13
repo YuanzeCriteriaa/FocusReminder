@@ -130,14 +130,9 @@ fun IcsCalendarPage(
                     TextButton(
                         enabled = !importing,
                         onClick = {
-                            pickIcs.launch(
-                                arrayOf(
-                                    "text/calendar",
-                                    "application/ics",
-                                    "application/octet-stream",
-                                    "text/plain"
-                                )
-                            )
+                            // 不按 MIME 过滤：QQ/微信下载的 .ics 常无标准类型，
+                            // 过滤会使其不可选；导入时解析失败会给出错误提示。
+                            pickIcs.launch(arrayOf("*/*"))
                         }
                     ) { Text("导入 .ics") }
                     if (icsEvents.isNotEmpty()) {

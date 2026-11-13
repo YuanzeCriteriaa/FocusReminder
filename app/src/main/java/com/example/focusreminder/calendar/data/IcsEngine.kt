@@ -39,7 +39,10 @@ object IcsEngine {
     )
 
     fun parse(stream: InputStream, zone: ZoneId): ParsedCalendar {
-        val icals = Biweekly.parse(stream).all()
+        // 剥掉 UTF-8 BOM：部分导出工具（如 KejianToIcs）带 BOM，
+        // biweekly 会把 "\uFEFFBEGIN:VCALENDAR" 当非法标记导致解析为空。
+        val text = stream.readBytes().toString(Charsets.UTF_8).trimStart('\uFEFF')
+        val icals = Biweekly.parse(text).all()
         return ParsedCalendar(
             events = parseEntities(icals, zone),
             totalCount = icals.sumOf { it.events.size }

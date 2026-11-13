@@ -68,6 +68,13 @@ class IcsEngineTest {
     }
 
     @Test
+    fun `parse tolerates UTF-8 BOM prefix`() {
+        val withBom = "\uFEFF" + sampleIcs
+        val parsed = IcsEngine.parse(withBom.byteInputStream(), zone)
+        assertEquals(3, parsed.events.size)
+    }
+
+    @Test
     fun `conflict requires overlap and ignores transparent`() {
         val parsed = IcsEngine.parse(sampleIcs.byteInputStream(), zone)
         val start = millis(2026, 11, 9, 0, 0)
