@@ -160,7 +160,8 @@ class BackupRepository(
             zip.putNextEntry(ZipEntry("focusbook-backup.json"))
             writeBackupJsonTo(zip)
             zip.closeEntry()
-            zip.putNextEntry(ZipEntry("账单流水.csv"))
+            // 条目名用 ASCII：部分解压工具按本地码表读非 UTF-8 条目名会乱码。
+            zip.putNextEntry(ZipEntry("transactions.csv"))
             writeTransactionsCsvTo(zip)
             zip.closeEntry()
         }

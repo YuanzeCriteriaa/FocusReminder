@@ -207,6 +207,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         readTextLimited(input)
                     } ?: error("无法读取备份文件")
                 }
+                // 恢复前快照本机代办 ID：恢复覆盖删除的代办不经过 delete，
+                // 其旧闹钟不会自动撤除，导入后按缺失情况补 cancelRuntime。
+                val oldTodoIds = container.todoRepository.loadAll().map { it.id }
                 val importResult = container.backupRepository.importJson(text)
                 container.focusRuleRepository.refresh()
                 container.bookkeepingRepository.ensureSeeded()
@@ -214,6 +217,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 container.calendarRepository.rescheduleAll(app)
                 container.reminderRepository.rescheduleAll()
                 container.todoRepository.rescheduleAll()
+                container.todoRepository.cancelRuntimeForMissing(oldTodoIds)
                 importResult
             }
             result.onSuccess { restored ->

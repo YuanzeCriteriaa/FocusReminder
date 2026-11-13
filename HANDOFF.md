@@ -1,5 +1,22 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.9.3：备份演练遗留两发现修复（2026-11-14，待真机复验）
+
+> 备份真机演练（2026-11-13 全过）留下的两个发现，均已修：
+> 1. **ZIP 内 CSV 条目名乱码**：`BackupRepository.writeBackupZip` 条目名
+>    `账单流水.csv`（部分解压工具按本地码表 GBK 读会乱码，内容本身正常）。
+>    改为 ASCII 条目名 `transactions.csv`，一劳永逸；SAF 导出的文件名不受影响。
+> 2. **恢复后僵尸代办闹钟**：restore 直写表绕过 delete 的 cancelRuntime，
+>    被覆盖删除的代办旧闹钟残留（无实害，TodoReceiver 静默跳过）。
+>    `TodoRepository` 新增 `cancelRuntimeForMissing(oldIds)`（逐 id 查
+>    `findById`，已不存在则 cancelRuntime＝撤通知+闹钟+结束闹钟）；
+>    `SettingsViewModel.restoreBackup` 在 importJson **前**快照
+>    `todoRepository.loadAll()` 的全部 id，rescheduleAll 之后调用清理。
+>    旧备份缺 todoItems 时表未动，findById 命中 → 不误撤。
+- 版本 2.9.3（code 26），构建+单元测试通过；**待装真机复验**：导出 ZIP 用
+  Windows 资源管理器看条目名不乱码；恢复一次后 dumpsys alarm 无已删代办闹钟。
+- v2.9.2 剩余 3 项日常验证照旧（缺餐提示/微信读屏/疑似重复），生活费测试值 ¥2500 待改。
+
 ## 记账板块三需求：设计定稿 + 全部实现（2026-11-14，真机验收主体通过 → v2.9.2）
 
 > 用户 3 项需求（漏记/地铁重复误吞/超前消费），与用户逐条确认设计后当天全部实现。

@@ -70,6 +70,17 @@ class TodoRepository(
         dao.loadActive().forEach { reschedule(it) }
     }
 
+    /**
+     * 恢复备份后清理已消失代办的残留闹钟/通知：
+     * restore 直写表绕过 delete 的 cancelRuntime，被覆盖删除的代办旧闹钟会变僵尸。
+     * 传恢复前本机的全部代办 ID，对恢复后已不存在的逐个撤除。
+     */
+    suspend fun cancelRuntimeForMissing(oldIds: Collection<Long>) {
+        oldIds.forEach { id ->
+            if (dao.findById(id) == null) cancelRuntime(id)
+        }
+    }
+
     fun cancelAlarm(id: Long) {
         TodoScheduler.cancel(context, id)
     }
