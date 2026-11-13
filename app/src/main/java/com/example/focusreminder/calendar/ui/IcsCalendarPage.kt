@@ -5,6 +5,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +71,6 @@ import kotlin.math.min
 private const val MINUTES_PER_ROW = 30
 private val ROW_HEIGHT = 28.dp
 private val GUTTER_WIDTH = 42.dp
-private val TOTAL_HEIGHT = ROW_HEIGHT * (24 * 60 / MINUTES_PER_ROW)
 private val GRID_LINE = Color(0xFFE0E0E0)
 private val ICS_BLUE = Color(0xFF1E88E5)
 private val OWN_EVENT_GREEN = Color(0xFF43A047)
@@ -225,6 +229,10 @@ fun IcsCalendarPage(
 
 // ── 周课程表 ────────────────────────────────────────────────────────────
 
+/** 行高缩放范围：0.5×（16 分钟视图更紧凑）～ 2.5×（单格更大更好点）。 */
+private const val ROW_SCALE_MIN = 0.5f
+private const val ROW_SCALE_MAX = 2.5f
+
 @Composable
 private fun WeekTimetable(
     viewModel: CalendarViewModel,
@@ -281,6 +289,10 @@ private fun WeekTimetable(
 
     val density = LocalDensity.current
     val scroll = rememberScrollState()
+    // 双指捏合缩放行高；双击恢复默认。
+    var rowScale by rememberSaveable { mutableStateOf(1f) }
+    val rowHeight = ROW_HEIGHT * rowScale
+    val totalHeight = rowHeight * (24 * 60 / MINUTES_PER_ROW)
     LaunchedEffect(weekStart) {
         // 默认滚到 7:00
         scroll.scrollTo(with(density) { (7 * 60 / MINUTES_PER_ROW) * ROW_HEIGHT.roundToPx() })
@@ -348,9 +360,31 @@ private fun WeekTimetable(
                 }
             }
         }
-        // 滚动时间表
-        Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
-            Box(Modifier.width(GUTTER_WIDTH).height(TOTAL_HEIGHT)) {
+        // 滚动时间表：单指滚动，双指捏合缩放行高，双击恢复默认。
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { rowScale = 1f })
+                }
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        do {
+                            val event = awaitPointerEvent()
+                            if (event.changes.size >= 2) {
+                                // 双指期间吃掉事件，避免与纵向滚动互相拉扯。
+                                rowScale = (rowScale * event.calculateZoom())
+                                    .coerceIn(ROW_SCALE_MIN, ROW_SCALE_MAX)
+                                event.changes.forEach { it.consume() }
+                            }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
+                .verticalScroll(scroll)
+        ) {
+            Box(Modifier.width(GUTTER_WIDTH).height(totalHeight)) {
                 (0..23).forEach { h ->
                     Text(
                         "$h",
@@ -358,18 +392,18 @@ private fun WeekTimetable(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .offset(y = ROW_HEIGHT * (h * 2f) + 2.dp)
+                            .offset(y = rowHeight * (h * 2f) + 2.dp)
                     )
                 }
             }
             BoxWithConstraints(
                 Modifier
                     .weight(1f)
-                    .height(TOTAL_HEIGHT)
+                    .height(totalHeight)
             ) {
                 val dayWidth = maxWidth / 7
                 Canvas(Modifier.fillMaxSize()) {
-                    val rowPx = ROW_HEIGHT.toPx()
+                    val rowPx = rowHeight.toPx()
                     val dayPx = size.width / 7f
                     (0..7).forEach { d ->
                         drawLine(
@@ -389,23 +423,23 @@ private fun WeekTimetable(
                         )
                     }
                 }
-                allBlocks.forEach { block -> TimetableBlockBox(block, dayWidth) }
+                allBlocks.forEach { block -> TimetableBlockBox(block, dayWidth, rowHeight) }
             }
         }
     }
 }
 
 @Composable
-private fun TimetableBlockBox(block: TimetableBlock, dayWidth: Dp) {
+private fun TimetableBlockBox(block: TimetableBlock, dayWidth: Dp, rowHeight: Dp) {
     val lanes = block.lanes.coerceAtLeast(1)
     val laneWidth = dayWidth / lanes
-    val height = (ROW_HEIGHT * ((block.endMinute - block.startMinute) / MINUTES_PER_ROW.toFloat()))
+    val height = (rowHeight * ((block.endMinute - block.startMinute) / MINUTES_PER_ROW.toFloat()))
         .coerceAtLeast(14.dp)
     Box(
         Modifier
             .offset(
                 x = dayWidth * block.dayIndex + laneWidth * block.lane + 1.dp,
-                y = ROW_HEIGHT * (block.startMinute / MINUTES_PER_ROW.toFloat()) + 1.dp
+                y = rowHeight * (block.startMinute / MINUTES_PER_ROW.toFloat()) + 1.dp
             )
             .width(laneWidth - 2.dp)
             .height(height)
