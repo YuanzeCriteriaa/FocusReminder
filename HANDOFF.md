@@ -6,6 +6,11 @@
   rememberSaveable），**双击恢复默认** 1×。手势：`awaitEachGesture` 只在
   双指时消费事件（避免与 verticalScroll 拉扯），单指滚动不受影响
   （真机复验滚动正常）。adb 无法模拟多点触控，捏合手感待用户自测。
+- **缩放以双指中心为焦点**（用户要求）：每帧按 `新 scroll = (旧 scroll+焦点y)
+  × actualZoom − 焦点y` 调 scroll（dispatchRawDelta，非 suspend，可在
+  awaitPointerEventScope 内调）。注意本 Compose 版本无 `calculateCentroid`
+  扩展，焦点 y 手算 changes.position 均值；`scrollTo` 是 suspend 不能在
+  pointer event scope 里调。
 - 顺带确认：真实课表上冲突标红已生效（用户自建「微积/线性」事项与课表
   重叠 → 红块）。
 
