@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
@@ -44,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -62,6 +64,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -108,16 +112,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var showNewTypeDialog by remember { mutableStateOf(false) }
-    var showEventEditor by remember { mutableStateOf(false) }
-    var showTaskEditor by remember { mutableStateOf(false) }
-    var showReminderEditor by remember { mutableStateOf(false) }
-    var showTodoEditor by remember { mutableStateOf(false) }
-    var showSearch by remember { mutableStateOf(false) }
-    var editingEvent by remember { mutableStateOf<CalendarEventEntity?>(null) }
-    var editingTask by remember { mutableStateOf<CalendarTaskEntity?>(null) }
-    var editingReminder by remember { mutableStateOf<ReminderItemEntity?>(null) }
-    var editingTodo by remember { mutableStateOf<TodoEntity?>(null) }
+    // 弹窗状态收敛为单个 sealed interface，同一时刻至多一个弹窗在展示。
+    var activeDialog by remember { mutableStateOf<CalendarDialog?>(null) }
     var calendarExpanded by rememberSaveable { mutableStateOf(false) }
 
     // 派生数据全部 remember：过滤/分类查询只在相关 state 变化时重算，避免每次重组全量扫描。
@@ -161,7 +157,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                 )
                 SearchEntry(
                     modifier = Modifier.padding(top = 10.dp),
-                    onClick = { showSearch = true }
+                    onClick = { activeDialog = CalendarDialog.Search }
                 )
             }
 
@@ -212,21 +208,19 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                 completedTodos = completedTodos,
                 eventTime = viewModel::timeRange,
                 taskTime = viewModel::taskTime,
+                onOpenHistory = { activeDialog = CalendarDialog.History },
                 onEventEdit = { event ->
-                    editingEvent = event
-                    showEventEditor = true
+                    activeDialog = CalendarDialog.EventEditor(event)
                 },
                 onTaskEdit = { task ->
-                    editingTask = task
-                    showTaskEditor = true
+                    activeDialog = CalendarDialog.TaskEditor(task)
                 },
                 onTaskToggle = { task ->
                     viewModel.setTaskCompleted(task.id, task.completedAt == null)
                 },
                 onReminderEdit = { id ->
                     viewModel.state.value.reminders.firstOrNull { it.id == id }?.let {
-                        editingReminder = it
-                        showReminderEditor = true
+                        activeDialog = CalendarDialog.ReminderEditor(it)
                     }
                 },
                 onReminderToggle = viewModel::setReminderEnabled,
@@ -234,11 +228,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                 onSnooze = viewModel::snoozePendingReminder,
                 onSkip = viewModel::skipPendingReminder,
                 onTodoEdit = { todo ->
-                    editingTodo = todo
-                    showTodoEditor = true
-                },
-                onTodoUndo = viewModel::undoCompleteTodo,
-                onTodoClearCompleted = viewModel::clearCompletedTodos
+                    activeDialog = CalendarDialog.TodoEditor(todo)
+                }
             )
 
             HorizontalDivider(Modifier.padding(top = 4.dp))
@@ -291,8 +282,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                             ReminderRow(
                                 item = reminder,
                                 onClick = {
-                                    editingReminder = reminder.reminder
-                                    showReminderEditor = true
+                                    activeDialog = CalendarDialog.ReminderEditor(reminder.reminder)
                                 }
                             )
                         }
@@ -310,8 +300,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                                     categoryColors[event.categoryId]
                                 ),
                                 onClick = {
-                                    editingEvent = event
-                                    showEventEditor = true
+                                    activeDialog = CalendarDialog.EventEditor(event)
                                 }
                             )
                         }
@@ -329,8 +318,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                                     viewModel.setTaskCompleted(task.id, task.completedAt == null)
                                 },
                                 onClick = {
-                                    editingTask = task
-                                    showTaskEditor = true
+                                    activeDialog = CalendarDialog.TaskEditor(task)
                                 }
                             )
                         }
@@ -347,8 +335,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                                 },
                                 onComplete = { viewModel.completeTodo(todo.id) },
                                 onClick = {
-                                    editingTodo = todo
-                                    showTodoEditor = true
+                                    activeDialog = CalendarDialog.TodoEditor(todo)
                                 }
                             )
                         }
@@ -365,8 +352,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                                 },
                                 onComplete = { viewModel.completeTodo(todo.id) },
                                 onClick = {
-                                    editingTodo = todo
-                                    showTodoEditor = true
+                                    activeDialog = CalendarDialog.TodoEditor(todo)
                                 }
                             )
                         }
@@ -376,7 +362,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
         }
 
         ExtendedFloatingActionButton(
-            onClick = { showNewTypeDialog = true },
+            onClick = { activeDialog = CalendarDialog.NewType },
             icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
             text = { Text("新建") },
             modifier = Modifier
@@ -385,127 +371,99 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
         )
     }
 
-    if (showNewTypeDialog) {
-        AlertDialog(
-            onDismissRequest = { showNewTypeDialog = false },
+    when (val dialog = activeDialog) {
+        CalendarDialog.NewType -> AlertDialog(
+            onDismissRequest = { activeDialog = null },
             title = { Text("新建") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(
-                        onClick = {
-                            editingEvent = null
-                            showNewTypeDialog = false
-                            showEventEditor = true
-                        },
+                        onClick = { activeDialog = CalendarDialog.EventEditor(null) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("日程（有开始和结束时间）") }
                     TextButton(
-                        onClick = {
-                            editingTask = null
-                            showNewTypeDialog = false
-                            showTaskEditor = true
-                        },
+                        onClick = { activeDialog = CalendarDialog.TaskEditor(null) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("截止（有截止时间）") }
                     TextButton(
-                        onClick = {
-                            editingTodo = null
-                            showNewTypeDialog = false
-                            showTodoEditor = true
-                        },
+                        onClick = { activeDialog = CalendarDialog.TodoEditor(null) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("代办（做完即止的一次性待办）") }
                     TextButton(
-                        onClick = {
-                            editingReminder = null
-                            showNewTypeDialog = false
-                            showReminderEditor = true
-                        },
+                        onClick = { activeDialog = CalendarDialog.ReminderEditor(null) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("提醒（到点持续通知）") }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showNewTypeDialog = false }) { Text("取消") }
+                TextButton(onClick = { activeDialog = null }) { Text("取消") }
             }
         )
-    }
 
-    if (showEventEditor) {
-        CalendarEventEditorDialog(
-            event = editingEvent,
+        is CalendarDialog.EventEditor -> CalendarEventEditorDialog(
+            event = dialog.event,
             initialDate = state.selectedDate,
             categories = state.categories,
             viewModel = viewModel,
-            onDismiss = {
-                showEventEditor = false
-                editingEvent = null
-            }
+            onDismiss = { activeDialog = null }
         )
-    }
 
-    if (showTaskEditor) {
-        CalendarTaskEditorDialog(
-            task = editingTask,
+        is CalendarDialog.TaskEditor -> CalendarTaskEditorDialog(
+            task = dialog.task,
             initialDate = state.selectedDate,
             categories = state.categories,
             viewModel = viewModel,
-            onDismiss = {
-                showTaskEditor = false
-                editingTask = null
-            }
+            onDismiss = { activeDialog = null }
         )
-    }
 
-    if (showReminderEditor) {
-        ReminderEditorDialog(
-            reminder = editingReminder,
+        is CalendarDialog.ReminderEditor -> ReminderEditorDialog(
+            reminder = dialog.reminder,
             initialDate = state.selectedDate,
             viewModel = viewModel,
-            onDismiss = {
-                showReminderEditor = false
-                editingReminder = null
-            }
+            onDismiss = { activeDialog = null }
         )
-    }
 
-    if (showTodoEditor) {
-        TodoEditorDialog(
-            initial = editingTodo,
-            onDismiss = {
-                showTodoEditor = false
-                editingTodo = null
-            },
+        is CalendarDialog.TodoEditor -> TodoEditorDialog(
+            initial = dialog.todo,
+            onDismiss = { activeDialog = null },
             onSave = viewModel::saveTodo,
             onDelete = viewModel::deleteTodo
         )
-    }
 
-    if (showSearch) {
-        CalendarSearchDialog(
+        CalendarDialog.Search -> CalendarSearchDialog(
             viewModel = viewModel,
-            onDismiss = { showSearch = false },
-            onSelectEvent = {
-                showSearch = false
-                editingEvent = it
-                showEventEditor = true
-            },
-            onSelectTask = {
-                showSearch = false
-                editingTask = it
-                showTaskEditor = true
-            },
-            onSelectReminder = {
-                showSearch = false
-                editingReminder = it
-                showReminderEditor = true
-            },
-            onSelectTodo = {
-                showSearch = false
-                editingTodo = it
-                showTodoEditor = true
-            }
+            onDismiss = { activeDialog = null },
+            onSelectEvent = { activeDialog = CalendarDialog.EventEditor(it) },
+            onSelectTask = { activeDialog = CalendarDialog.TaskEditor(it) },
+            onSelectReminder = { activeDialog = CalendarDialog.ReminderEditor(it) },
+            onSelectTodo = { activeDialog = CalendarDialog.TodoEditor(it) }
         )
+
+        CalendarDialog.History -> HistoryDialog(
+            events = state.events,
+            tasks = state.tasks,
+            reminderItems = overviewReminders,
+            completedTodos = completedTodos,
+            monthLabel = "${state.month.year} 年 ${state.month.monthValue} 月",
+            eventTime = viewModel::timeRange,
+            taskTime = viewModel::taskTime,
+            onEventEdit = { activeDialog = CalendarDialog.EventEditor(it) },
+            onTaskEdit = { activeDialog = CalendarDialog.TaskEditor(it) },
+            onTaskToggle = { task ->
+                viewModel.setTaskCompleted(task.id, task.completedAt == null)
+            },
+            onReminderEdit = { id ->
+                viewModel.state.value.reminders.firstOrNull { it.id == id }?.let {
+                    activeDialog = CalendarDialog.ReminderEditor(it)
+                }
+            },
+            onReminderToggle = viewModel::setReminderEnabled,
+            onTodoEdit = { activeDialog = CalendarDialog.TodoEditor(it) },
+            onTodoUndo = viewModel::undoCompleteTodo,
+            onTodoClearCompleted = viewModel::clearCompletedTodos,
+            onDismiss = { activeDialog = null }
+        )
+        null -> {}
     }
 }
 
@@ -877,6 +835,44 @@ private fun SearchEntry(modifier: Modifier = Modifier, onClick: () -> Unit) {
     }
 }
 
+/** 日历页弹窗状态收敛：同一时刻至多展示一个。 */
+private sealed interface CalendarDialog {
+    data object NewType : CalendarDialog
+    data class EventEditor(val event: CalendarEventEntity?) : CalendarDialog
+    data class TaskEditor(val task: CalendarTaskEntity?) : CalendarDialog
+    data class ReminderEditor(val reminder: ReminderItemEntity?) : CalendarDialog
+    data class TodoEditor(val todo: TodoEntity?) : CalendarDialog
+    data object Search : CalendarDialog
+    data object History : CalendarDialog
+}
+
+/** 历史/已完成类数据的分组结果，总览卡入口计数与历史记录弹窗共用同一套过滤条件。 */
+private data class HistoryBuckets(
+    val pastEvents: List<CalendarEventEntity>,
+    val doneTasks: List<CalendarTaskEntity>,
+    val pastReminders: List<ReminderOverviewItem>,
+    val disabledReminders: List<ReminderOverviewItem>
+) {
+    val total: Int
+        get() = pastEvents.size + doneTasks.size + pastReminders.size + disabledReminders.size
+}
+
+private fun historyBuckets(
+    events: List<CalendarEventEntity>,
+    tasks: List<CalendarTaskEntity>,
+    reminderItems: List<ReminderOverviewItem>
+): HistoryBuckets {
+    val dayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    return HistoryBuckets(
+        pastEvents = events.filter { it.endAt <= dayStart }.sortedByDescending { it.startAt },
+        doneTasks = tasks.filter { it.completedAt != null }.sortedByDescending { it.completedAt },
+        pastReminders = reminderItems.filter {
+            it.enabled && it.status != "待确认" && it.isPast
+        },
+        disabledReminders = reminderItems.filter { !it.enabled }
+    )
+}
+
 @Composable
 private fun OverviewCard(
     events: List<CalendarEventEntity>,
@@ -886,6 +882,7 @@ private fun OverviewCard(
     completedTodos: List<TodoEntity>,
     eventTime: (CalendarEventEntity) -> String,
     taskTime: (CalendarTaskEntity) -> String,
+    onOpenHistory: () -> Unit,
     onEventEdit: (CalendarEventEntity) -> Unit,
     onTaskEdit: (CalendarTaskEntity) -> Unit,
     onTaskToggle: (CalendarTaskEntity) -> Unit,
@@ -894,9 +891,7 @@ private fun OverviewCard(
     onReminderComplete: (Long) -> Unit,
     onSnooze: (Long) -> Unit,
     onSkip: (Long) -> Unit,
-    onTodoEdit: (TodoEntity) -> Unit,
-    onTodoUndo: (Long) -> Unit,
-    onTodoClearCompleted: () -> Unit
+    onTodoEdit: (TodoEntity) -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val zone = ZoneId.systemDefault()
@@ -906,31 +901,25 @@ private fun OverviewCard(
         .filter { it.startAt < dayEnd && it.endAt > dayStart }
         .sortedBy { if (it.allDay) 0L else it.startAt }
     val futureEvents = events.filter { it.startAt >= dayEnd }.sortedBy { it.startAt }
-    val pastEvents = events.filter { it.endAt <= dayStart }.sortedByDescending { it.startAt }
+    val history = historyBuckets(events, tasks, reminderItems)
     val pendingTasks = tasks.filter { it.completedAt == null }.sortedBy { it.dueAt }
-    val doneTasks = tasks.filter { it.completedAt != null }.sortedByDescending { it.completedAt }
     val pendingReminders = reminderItems.filter { it.status == "待确认" }
     val todayReminders = reminderItems.filter { it.enabled && it.status != "待确认" && it.isToday }
     val futureReminders = reminderItems.filter {
         it.enabled && it.status != "待确认" && !it.isToday && !it.isPast
     }
-    val pastReminders = reminderItems.filter {
-        it.enabled && it.status != "待确认" && it.isPast
-    }
-    val disabledReminders = reminderItems.filter { !it.enabled }
+    // 副标题与展开内容只统计进行中条目；历史/已完成统一进「历史记录」。
+    val historyCount = history.total + completedTodos.size
     val subtitle = buildList {
-        if (events.isNotEmpty()) add("日程 ${events.size} 条")
-        if (tasks.isNotEmpty()) add("截止 ${tasks.size} 条")
-        if (reminderItems.isNotEmpty()) {
-            add("提醒 ${reminderItems.size} 条" + if (pendingReminders.isNotEmpty()) "（${pendingReminders.size} 待确认）" else "")
+        val activeEvents = todayEvents.size + futureEvents.size
+        if (activeEvents > 0) add("日程 $activeEvents 条")
+        if (pendingTasks.isNotEmpty()) add("截止 ${pendingTasks.size} 条")
+        val activeReminders = pendingReminders.size + todayReminders.size + futureReminders.size
+        if (activeReminders > 0) {
+            add("提醒 $activeReminders 条" + if (pendingReminders.isNotEmpty()) "（${pendingReminders.size} 待确认）" else "")
         }
-        if (activeTodos.isNotEmpty() || completedTodos.isNotEmpty()) {
-            add(
-                "代办 ${activeTodos.size + completedTodos.size} 条" +
-                    if (activeTodos.isNotEmpty()) "（${activeTodos.size} 待完成）" else ""
-            )
-        }
-    }.joinToString(" · ").ifEmpty { "还没有日程、截止、提醒或代办" }
+        if (activeTodos.isNotEmpty()) add("代办 ${activeTodos.size} 条")
+    }.joinToString(" · ").ifEmpty { "没有进行中的日程、截止、提醒或代办" }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -945,6 +934,11 @@ private fun OverviewCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                if (historyCount > 0) {
+                    TextButton(onClick = onOpenHistory) {
+                        Text("历史 $historyCount")
+                    }
                 }
                 TextButton(onClick = { expanded = !expanded }) {
                     Text(if (expanded) "收起" else "展开")
@@ -967,8 +961,8 @@ private fun OverviewCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         OverviewSectionTitle("日程")
-                        if (todayEvents.isEmpty() && futureEvents.isEmpty() && pastEvents.isEmpty()) {
-                            OverviewSectionEmpty("还没有日程。")
+                        if (todayEvents.isEmpty() && futureEvents.isEmpty()) {
+                            OverviewSectionEmpty("没有今天或未来的日程。")
                         } else {
                             OverviewGroup("今天", todayEvents) { event ->
                                 OverviewEventRow(event, eventTime(event)) { onEventEdit(event) }
@@ -976,14 +970,11 @@ private fun OverviewCard(
                             OverviewGroup("未来", futureEvents) { event ->
                                 OverviewEventRow(event, eventTime(event)) { onEventEdit(event) }
                             }
-                            OverviewGroup("历史", pastEvents) { event ->
-                                OverviewEventRow(event, eventTime(event)) { onEventEdit(event) }
-                            }
                         }
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         OverviewSectionTitle("截止")
-                        if (pendingTasks.isEmpty() && doneTasks.isEmpty()) {
-                            OverviewSectionEmpty("还没有截止。")
+                        if (pendingTasks.isEmpty()) {
+                            OverviewSectionEmpty("没有待完成的截止。")
                         } else {
                             OverviewGroup("待完成", pendingTasks) { task ->
                                 OverviewTaskRow(
@@ -994,7 +985,113 @@ private fun OverviewCard(
                                     onClick = { onTaskEdit(task) }
                                 )
                             }
-                            OverviewGroup("已完成", doneTasks) { task ->
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        OverviewSectionTitle("提醒")
+                        if (pendingReminders.isEmpty() && todayReminders.isEmpty() &&
+                            futureReminders.isEmpty()
+                        ) {
+                            OverviewSectionEmpty("没有进行中的提醒。")
+                        } else {
+                            OverviewGroup("待确认", pendingReminders, onReminderEdit, onReminderToggle, onReminderComplete, onSnooze, onSkip)
+                            OverviewGroup("今天", todayReminders, onReminderEdit, onReminderToggle)
+                            OverviewGroup("未来", futureReminders, onReminderEdit, onReminderToggle)
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        OverviewSectionTitle("代办")
+                        if (activeTodos.isEmpty()) {
+                            OverviewSectionEmpty("没有待完成的代办。")
+                        } else {
+                            Text(
+                                "待完成",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            activeTodos.forEach { todo ->
+                                TodoOverviewRow(todo = todo, onClick = { onTodoEdit(todo) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryDialog(
+    events: List<CalendarEventEntity>,
+    tasks: List<CalendarTaskEntity>,
+    reminderItems: List<ReminderOverviewItem>,
+    completedTodos: List<TodoEntity>,
+    monthLabel: String,
+    eventTime: (CalendarEventEntity) -> String,
+    taskTime: (CalendarTaskEntity) -> String,
+    onEventEdit: (CalendarEventEntity) -> Unit,
+    onTaskEdit: (CalendarTaskEntity) -> Unit,
+    onTaskToggle: (CalendarTaskEntity) -> Unit,
+    onReminderEdit: (Long) -> Unit,
+    onReminderToggle: (Long, Boolean) -> Unit,
+    onTodoEdit: (TodoEntity) -> Unit,
+    onTodoUndo: (Long) -> Unit,
+    onTodoClearCompleted: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val history = historyBuckets(events, tasks, reminderItems)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("历史记录", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "日程/截止为 $monthLabel，提醒与代办按状态展示",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Outlined.Close, contentDescription = "关闭")
+                    }
+                }
+                if (history.total == 0 && completedTodos.isEmpty()) {
+                    Text(
+                        "还没有历史或已完成的记录。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 24.dp)
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(top = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OverviewSectionTitle("日程")
+                        if (history.pastEvents.isEmpty()) {
+                            OverviewSectionEmpty("没有历史日程。")
+                        } else {
+                            history.pastEvents.forEach { event ->
+                                OverviewEventRow(event, eventTime(event)) { onEventEdit(event) }
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        OverviewSectionTitle("截止")
+                        if (history.doneTasks.isEmpty()) {
+                            OverviewSectionEmpty("没有已完成的截止。")
+                        } else {
+                            history.doneTasks.forEach { task ->
                                 OverviewTaskRow(
                                     task = task,
                                     timeText = taskTime(task),
@@ -1006,56 +1103,40 @@ private fun OverviewCard(
                         }
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         OverviewSectionTitle("提醒")
-                        if (reminderItems.isEmpty()) {
-                            OverviewSectionEmpty("还没有提醒。")
+                        if (history.pastReminders.isEmpty() && history.disabledReminders.isEmpty()) {
+                            OverviewSectionEmpty("没有历史或已停用的提醒。")
                         } else {
-                            OverviewGroup("待确认", pendingReminders, onReminderEdit, onReminderToggle, onReminderComplete, onSnooze, onSkip)
-                            OverviewGroup("今天", todayReminders, onReminderEdit, onReminderToggle)
-                            OverviewGroup("未来", futureReminders, onReminderEdit, onReminderToggle)
-                            OverviewGroup("历史", pastReminders, onReminderEdit, onReminderToggle)
-                            OverviewGroup("已停用", disabledReminders, onReminderEdit, onReminderToggle)
+                            OverviewGroup("历史", history.pastReminders, onReminderEdit, onReminderToggle)
+                            OverviewGroup("已停用", history.disabledReminders, onReminderEdit, onReminderToggle)
                         }
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         OverviewSectionTitle("代办")
-                        if (activeTodos.isEmpty() && completedTodos.isEmpty()) {
-                            OverviewSectionEmpty("还没有代办。")
+                        if (completedTodos.isEmpty()) {
+                            OverviewSectionEmpty("没有已完成的代办。")
                         } else {
-                            if (activeTodos.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    "待完成",
+                                    "已完成",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 2.dp)
+                                    modifier = Modifier.weight(1f)
                                 )
-                                activeTodos.forEach { todo ->
-                                    TodoOverviewRow(todo = todo, onClick = { onTodoEdit(todo) })
+                                TextButton(onClick = onTodoClearCompleted) {
+                                    Text("清空")
                                 }
                             }
-                            if (completedTodos.isNotEmpty()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "已完成",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(onClick = onTodoClearCompleted) {
-                                        Text("清空")
-                                    }
-                                }
-                                completedTodos.forEach { todo ->
-                                    TodoOverviewRow(
-                                        todo = todo,
-                                        completed = true,
-                                        onClick = { onTodoEdit(todo) },
-                                        onUndo = { onTodoUndo(todo.id) }
-                                    )
-                                }
+                            completedTodos.forEach { todo ->
+                                TodoOverviewRow(
+                                    todo = todo,
+                                    completed = true,
+                                    onClick = { onTodoEdit(todo) },
+                                    onUndo = { onTodoUndo(todo.id) }
+                                )
                             }
                         }
                     }
