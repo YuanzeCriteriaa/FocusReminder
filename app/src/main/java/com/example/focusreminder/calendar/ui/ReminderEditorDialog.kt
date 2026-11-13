@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.focusreminder.calendar.data.IcsEngine
 import com.example.focusreminder.calendar.data.ReminderInput
 import com.example.focusreminder.calendar.data.ReminderRules
 import com.example.focusreminder.calendar.data.ReminderScheduleCalculator
@@ -46,13 +48,15 @@ import com.example.focusreminder.core.ui.formatMinuteOfDay
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 @Composable
 fun ReminderEditorDialog(
     reminder: ReminderItemEntity?,
     initialDate: LocalDate,
     viewModel: CalendarViewModel,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    conflictChecker: (suspend (ReminderInput) -> List<IcsEngine.IcsOccurrence>)? = null
 ) {
     val zone = remember { ZoneId.systemDefault() }
     val initial = remember(reminder?.id, initialDate) {
@@ -69,6 +73,11 @@ fun ReminderEditorDialog(
     var timePickerIndex by remember { mutableStateOf(-1) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var pendingConflicts by remember {
+        mutableStateOf<List<IcsEngine.IcsOccurrence>?>(null)
+    }
+    var checkingConflicts by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     fun dateFromMillis(millis: Long): LocalDate =
         Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
@@ -553,10 +562,27 @@ fun ReminderEditorDialog(
                                 error = validation
                                 return@Button
                             }
-                            viewModel.saveReminder(input)
-                            onDismiss()
+                            val checker = conflictChecker
+                            if (checker == null) {
+                                viewModel.saveReminder(input)
+                                onDismiss()
+                            } else {
+                                checkingConflicts = true
+                                scope.launch {
+                                    val conflicts = runCatching {
+                                        checker(input)
+                                    }.getOrDefault(emptyList())
+                                    checkingConflicts = false
+                                    if (conflicts.isEmpty()) {
+                                        viewModel.saveReminder(input)
+                                        onDismiss()
+                                    } else {
+                                        pendingConflicts = conflicts
+                                    }
+                                }
+                            }
                         }
-                    ) { Text("保存") }
+                    ) { Text(if (checkingConflicts) "检查中…" else "保存") }
                 }
             }
         }
@@ -579,6 +605,17 @@ fun ReminderEditorDialog(
                 )
                 showTimePicker = false
             }
+        )
+    }
+    pendingConflicts?.let { conflicts ->
+        IcsConflictConfirmDialog(
+            conflicts = conflicts,
+            onConfirm = {
+                pendingConflicts = null
+                viewModel.saveReminder(input)
+                onDismiss()
+            },
+            onDismiss = { pendingConflicts = null }
         )
     }
 }

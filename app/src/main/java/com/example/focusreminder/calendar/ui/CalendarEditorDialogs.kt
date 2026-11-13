@@ -30,6 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.focusreminder.calendar.data.CalendarEventInput
 import com.example.focusreminder.calendar.data.CalendarRepository
 import com.example.focusreminder.calendar.data.CalendarTaskInput
+import com.example.focusreminder.calendar.data.IcsEngine
 import com.example.focusreminder.core.database.CalendarCategoryEntity
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
@@ -52,6 +54,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.launch
 
 @Composable
 fun CalendarEventEditorDialog(
@@ -85,6 +88,26 @@ fun CalendarEventEditorDialog(
     var reminderOffset by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var pendingConflicts by remember { mutableStateOf<List<IcsEngine.IcsOccurrence>?>(null) }
+    var checkingConflicts by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun doSave() {
+        viewModel.saveEvent(
+            CalendarEventInput(
+                id = event?.id ?: 0L,
+                title = title,
+                allDay = allDay,
+                startAt = startMillis,
+                endAt = endMillis,
+                location = location,
+                notes = notes,
+                categoryId = categoryId,
+                reminderOffsetMinutes = reminderOffset
+            )
+        )
+        onDismiss()
+    }
 
     LaunchedEffect(event?.id) {
         if (event != null) {
@@ -273,25 +296,33 @@ fun CalendarEventEditorDialog(
                                 return@Button
                             }
 
-                            viewModel.saveEvent(
-                                CalendarEventInput(
-                                    id = event?.id ?: 0L,
-                                    title = title,
-                                    allDay = allDay,
-                                    startAt = startMillis,
-                                    endAt = endMillis,
-                                    location = location,
-                                    notes = notes,
-                                    categoryId = categoryId,
-                                    reminderOffsetMinutes = reminderOffset
-                                )
-                            )
-                            onDismiss()
+                            checkingConflicts = true
+                            scope.launch {
+                                val conflicts = runCatching {
+                                    viewModel.icsConflictsForRange(startMillis, endMillis)
+                                }.getOrDefault(emptyList())
+                                checkingConflicts = false
+                                if (conflicts.isEmpty()) {
+                                    doSave()
+                                } else {
+                                    pendingConflicts = conflicts
+                                }
+                            }
                         }
-                    ) { Text("保存") }
+                    ) { Text(if (checkingConflicts) "检查中…" else "保存") }
                 }
             }
         }
+    }
+    pendingConflicts?.let { conflicts ->
+        IcsConflictConfirmDialog(
+            conflicts = conflicts,
+            onConfirm = {
+                pendingConflicts = null
+                doSave()
+            },
+            onDismiss = { pendingConflicts = null }
+        )
     }
 }
 
@@ -321,6 +352,26 @@ fun CalendarTaskEditorDialog(
     var reminderOffset by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var pendingConflicts by remember { mutableStateOf<List<IcsEngine.IcsOccurrence>?>(null) }
+    var checkingConflicts by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun doSave() {
+        viewModel.saveTask(
+            CalendarTaskInput(
+                id = task?.id ?: 0L,
+                title = title,
+                allDay = allDay,
+                dueAt = dueMillis,
+                priority = priority,
+                notes = notes,
+                categoryId = categoryId,
+                reminderOffsetMinutes = reminderOffset,
+                completed = task != null && completed
+            )
+        )
+        onDismiss()
+    }
 
     LaunchedEffect(task?.id) {
         if (task != null) {
@@ -493,25 +544,34 @@ fun CalendarTaskEditorDialog(
                                 return@Button
                             }
 
-                            viewModel.saveTask(
-                                CalendarTaskInput(
-                                    id = task?.id ?: 0L,
-                                    title = title,
-                                    allDay = allDay,
-                                    dueAt = dueAt,
-                                    priority = priority,
-                                    notes = notes,
-                                    categoryId = categoryId,
-                                    reminderOffsetMinutes = reminderOffset,
-                                    completed = task != null && completed
-                                )
-                            )
-                            onDismiss()
+                            checkingConflicts = true
+                            scope.launch {
+                                // 截止是时间点：落在忙事件内部才算冲突。
+                                val conflicts = runCatching {
+                                    viewModel.icsConflictsForInstants(listOf(dueAt))
+                                }.getOrDefault(emptyList())
+                                checkingConflicts = false
+                                if (conflicts.isEmpty()) {
+                                    doSave()
+                                } else {
+                                    pendingConflicts = conflicts
+                                }
+                            }
                         }
-                    ) { Text("保存") }
+                    ) { Text(if (checkingConflicts) "检查中…" else "保存") }
                 }
             }
         }
+    }
+    pendingConflicts?.let { conflicts ->
+        IcsConflictConfirmDialog(
+            conflicts = conflicts,
+            onConfirm = {
+                pendingConflicts = null
+                doSave()
+            },
+            onDismiss = { pendingConflicts = null }
+        )
     }
 }
 

@@ -1,6 +1,7 @@
 package com.example.focusreminder.calendar.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.focusreminder.FocusBookApplication
@@ -15,9 +16,12 @@ import com.example.focusreminder.calendar.data.ReminderOverviewItem
 import com.example.focusreminder.calendar.data.ReminderRules
 import com.example.focusreminder.calendar.data.ReminderScheduleCalculator
 import com.example.focusreminder.calendar.data.ReminderSlot
+import com.example.focusreminder.calendar.data.IcsEngine
+import com.example.focusreminder.calendar.data.IcsRepository
 import com.example.focusreminder.core.database.CalendarCategoryEntity
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
+import com.example.focusreminder.core.database.IcsEventEntity
 import com.example.focusreminder.core.database.ReminderItemEntity
 import com.example.focusreminder.core.database.ReminderOccurrenceEntity
 import com.example.focusreminder.core.database.TodoEntity
@@ -66,6 +70,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private val repository = (application as FocusBookApplication).container.calendarRepository
     private val reminderRepository = (application as FocusBookApplication).container.reminderRepository
     private val todoRepository = (application as FocusBookApplication).container.todoRepository
+    private val icsRepository = (application as FocusBookApplication).container.icsRepository
     private val zone = ZoneId.systemDefault()
 
     /** 活跃代办（未完成、未停用），日视图"代办"区块直接展示。 */
@@ -79,6 +84,69 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     /** 已完成代办：在代办总览中展示，可撤销或手动清空。 */
     val completedTodos: StateFlow<List<TodoEntity>> = todoRepository.observeCompleted()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // ── Outlook .ics 日历（第二页）───────────────────────────────────────
+
+    val icsEvents: StateFlow<List<IcsEventEntity>> = icsRepository.events
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _icsImporting = MutableStateFlow(false)
+    val icsImporting: StateFlow<Boolean> = _icsImporting.asStateFlow()
+
+    private val _icsMessage = MutableStateFlow<String?>(null)
+    val icsMessage: StateFlow<String?> = _icsMessage.asStateFlow()
+
+    fun importIcs(uri: Uri) {
+        if (_icsImporting.value) return
+        viewModelScope.launch {
+            _icsImporting.value = true
+            runCatching { icsRepository.importFromUri(uri) }
+                .onSuccess { _icsMessage.value = "导入成功：${it.total} 个事件" }
+                .onFailure { _icsMessage.value = "导入失败：${it.message ?: "未知错误"}" }
+            _icsImporting.value = false
+        }
+    }
+
+    fun clearIcs() {
+        viewModelScope.launch {
+            icsRepository.clear()
+            _icsMessage.value = "已清空 Outlook 日历"
+        }
+    }
+
+    fun dismissIcsMessage() {
+        _icsMessage.value = null
+    }
+
+    fun icsLastImportLabel(): String? = icsRepository.lastImportLabel()
+
+    suspend fun icsOccurrencesBetween(
+        windowStart: Long,
+        windowEnd: Long
+    ): List<IcsEngine.IcsOccurrence> = icsRepository.occurrencesBetween(windowStart, windowEnd)
+
+    suspend fun icsDatesInRange(startAt: Long, endAt: Long): Set<LocalDate> =
+        icsRepository.occurrencesBetween(startAt, endAt)
+            .map { Instant.ofEpochMilli(it.startAt).atZone(zone).toLocalDate() }
+            .toSet()
+
+    suspend fun icsConflictsForRange(
+        startAt: Long,
+        endAt: Long
+    ): List<IcsEngine.IcsOccurrence> = icsRepository.findConflicts(startAt, endAt)
+
+    /** 时间点（截止/提醒触发时刻）落在忙事件内部才算冲突。 */
+    suspend fun icsConflictsForInstants(
+        instants: List<Long>
+    ): List<IcsEngine.IcsOccurrence> = icsRepository.findConflictsForInstants(instants)
+
+    /** 代办：窗口策略按区间重叠，时间点/间隔策略按 startAt 落点判定。 */
+    suspend fun icsConflictsForTodo(todo: TodoEntity): List<IcsEngine.IcsOccurrence> =
+        if (todo.strategy == TodoEntity.STRATEGY_WINDOW && todo.endAt != null) {
+            icsRepository.findConflicts(todo.startAt, todo.endAt!!)
+        } else {
+            icsRepository.findConflictsForInstants(listOf(todo.startAt))
+        }
 
     fun saveTodo(todo: TodoEntity) {
         viewModelScope.launch { todoRepository.save(todo) }

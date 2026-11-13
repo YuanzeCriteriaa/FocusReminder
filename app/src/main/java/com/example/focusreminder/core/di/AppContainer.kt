@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.example.focusreminder.bookkeeping.data.BookkeepingRepository
 import com.example.focusreminder.calendar.data.CalendarRepository
+import com.example.focusreminder.calendar.data.IcsRepository
 import com.example.focusreminder.calendar.data.ReminderRepository
 import com.example.focusreminder.core.backup.BackupRepository
 import com.example.focusreminder.core.database.FocusBookDatabase
@@ -18,6 +19,7 @@ import com.example.focusreminder.core.database.MIGRATION_8_9
 import com.example.focusreminder.core.database.MIGRATION_9_10
 import com.example.focusreminder.core.database.MIGRATION_10_11
 import com.example.focusreminder.core.database.MIGRATION_11_12
+import com.example.focusreminder.core.database.MIGRATION_12_13
 import com.example.focusreminder.core.database.TodoDao
 import com.example.focusreminder.todo.data.TodoRepository
 import com.example.focusreminder.focus.data.FocusRuleRepository
@@ -55,7 +57,8 @@ class AppContainer(context: Context) {
             MIGRATION_8_9,
             MIGRATION_9_10,
             MIGRATION_10_11,
-            MIGRATION_11_12
+            MIGRATION_11_12,
+            MIGRATION_12_13
         ).build()
     }
 
@@ -103,6 +106,10 @@ class AppContainer(context: Context) {
             itemDao = database.reminderItemDao(),
             occurrenceDao = database.reminderOccurrenceDao()
         )
+    }
+
+    val icsRepository: IcsRepository by lazy {
+        IcsRepository(appContext, database, database.icsEventDao())
     }
 
     val v1Migration: V1Migration by lazy {

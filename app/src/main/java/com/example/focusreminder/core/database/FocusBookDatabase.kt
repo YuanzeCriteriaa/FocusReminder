@@ -29,9 +29,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReminderOccurrenceEntity::class,
         NotificationRuleEntity::class,
         PaymentDraftEntity::class,
-        TodoEntity::class
+        TodoEntity::class,
+        IcsEventEntity::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -52,6 +53,7 @@ abstract class FocusBookDatabase : RoomDatabase() {
     abstract fun notificationRuleDao(): NotificationRuleDao
     abstract fun paymentDraftDao(): PaymentDraftDao
     abstract fun todoDao(): TodoDao
+    abstract fun icsEventDao(): IcsEventDao
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -562,5 +564,33 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
 val MIGRATION_11_12 = object : Migration(11, 12) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE book_transaction ADD COLUMN mealTag TEXT")
+    }
+}
+
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ics_event (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                uid TEXT NOT NULL,
+                recurrenceIdAt INTEGER,
+                sequence INTEGER NOT NULL,
+                lastModified INTEGER,
+                title TEXT NOT NULL,
+                location TEXT,
+                description TEXT,
+                allDay INTEGER NOT NULL,
+                startAt INTEGER NOT NULL,
+                endAt INTEGER NOT NULL,
+                timeZoneId TEXT NOT NULL,
+                rrule TEXT,
+                exDates TEXT,
+                transparent INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_ics_event_uid ON ics_event (uid)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_ics_event_startAt ON ics_event (startAt)")
     }
 }

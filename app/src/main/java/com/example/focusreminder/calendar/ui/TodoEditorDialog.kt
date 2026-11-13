@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,10 +39,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.focusreminder.calendar.data.IcsEngine
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.ui.DateTimePickerField
 import com.example.focusreminder.core.ui.IntervalPickerField
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 /** 间隔滚轮的单位选项，顺序对应 [IntervalPickerField] 的 unitIndex。 */
 private val INTERVAL_UNIT_LABELS = listOf("小时", "天")
@@ -63,7 +66,8 @@ fun TodoEditorDialog(
     initial: TodoEntity?,
     onDismiss: () -> Unit,
     onSave: (TodoEntity) -> Unit,
-    onDelete: ((Long) -> Unit)?
+    onDelete: ((Long) -> Unit)?,
+    conflictChecker: (suspend (TodoEntity) -> List<IcsEngine.IcsOccurrence>)? = null
 ) {
     val zone = ZoneId.systemDefault()
     fun defaultStart(): Long {
@@ -92,6 +96,35 @@ fun TodoEditorDialog(
         mutableStateOf(initial?.notifyMode ?: TodoEntity.NOTIFY_NORMAL)
     }
     var error by remember { mutableStateOf<String?>(null) }
+    var pendingConflicts by remember {
+        mutableStateOf<List<IcsEngine.IcsOccurrence>?>(null)
+    }
+    var checkingConflicts by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun buildTodo() = TodoEntity(
+        id = initial?.id ?: 0L,
+        title = title.trim(),
+        notes = notes.trim().ifBlank { null },
+        strategy = strategy,
+        startAt = startAt,
+        endAt = if (strategy == TodoEntity.STRATEGY_WINDOW) endAt else null,
+        intervalCount = if (strategy == TodoEntity.STRATEGY_INTERVAL) {
+            intervalCount.coerceAtLeast(1)
+        } else null,
+        intervalUnit = if (strategy == TodoEntity.STRATEGY_INTERVAL) {
+            intervalUnit
+        } else null,
+        notifyMode = notifyMode,
+        completedAt = initial?.completedAt,
+        enabled = initial?.enabled ?: true,
+        createdAt = initial?.createdAt ?: 0L
+    )
+
+    fun doSave(todo: TodoEntity) {
+        onSave(todo)
+        onDismiss()
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -280,35 +313,42 @@ fun TodoEditorDialog(
                                     endAt <= System.currentTimeMillis() ->
                                     error = "窗口结束时间已过"
                                 else -> {
-                                    onSave(
-                                        TodoEntity(
-                                            id = initial?.id ?: 0L,
-                                            title = title.trim(),
-                                            notes = notes.trim().ifBlank { null },
-                                            strategy = strategy,
-                                            startAt = startAt,
-                                            endAt = if (strategy == TodoEntity.STRATEGY_WINDOW) endAt else null,
-                                            intervalCount = if (strategy == TodoEntity.STRATEGY_INTERVAL) {
-                                                intervalCount.coerceAtLeast(1)
-                                            } else null,
-                                            intervalUnit = if (strategy == TodoEntity.STRATEGY_INTERVAL) {
-                                                intervalUnit
-                                            } else null,
-                                            notifyMode = notifyMode,
-                                            completedAt = initial?.completedAt,
-                                            enabled = initial?.enabled ?: true,
-                                            createdAt = initial?.createdAt ?: 0L
-                                        )
-                                    )
-                                    onDismiss()
+                                    val todo = buildTodo()
+                                    val checker = conflictChecker
+                                    if (checker == null) {
+                                        doSave(todo)
+                                    } else {
+                                        checkingConflicts = true
+                                        scope.launch {
+                                            val conflicts = runCatching {
+                                                checker(todo)
+                                            }.getOrDefault(emptyList())
+                                            checkingConflicts = false
+                                            if (conflicts.isEmpty()) {
+                                                doSave(todo)
+                                            } else {
+                                                pendingConflicts = conflicts
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("保存") }
+                    ) { Text(if (checkingConflicts) "检查中…" else "保存") }
                 }
             }
         }
+    }
+    pendingConflicts?.let { conflicts ->
+        IcsConflictConfirmDialog(
+            conflicts = conflicts,
+            onConfirm = {
+                pendingConflicts = null
+                doSave(buildTodo())
+            },
+            onDismiss = { pendingConflicts = null }
+        )
     }
 }
 
