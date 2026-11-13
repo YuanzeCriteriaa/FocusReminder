@@ -45,6 +45,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.focusreminder.bookkeeping.notify.DailySummaryConfig
+import com.example.focusreminder.bookkeeping.notify.DailySummaryScheduler
 import com.example.focusreminder.core.notification.QuietHours
 import com.example.focusreminder.core.ui.TimeOfDayField
 import com.example.focusreminder.FocusBookApplication
@@ -262,6 +264,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 
         item {
             QuietHoursCard(context)
+        }
+
+        item {
+            DailySummaryCard(context)
         }
 
         item {
@@ -509,6 +515,44 @@ private fun QuietHoursCard(context: android.content.Context) {
                     color = MaterialTheme.colorScheme.error
                 )
             }
+        }
+    }
+}
+
+/** 每日记账汇总提醒：开关 + 每日时间（默认 21:30），改后立即重排 WorkManager 任务。 */
+@Composable
+private fun DailySummaryCard(context: android.content.Context) {
+    var config by remember {
+        mutableStateOf(DailySummaryConfig.load(context))
+    }
+    fun persist(updated: DailySummaryConfig.Config) {
+        config = updated
+        DailySummaryConfig.save(context, updated)
+        DailySummaryScheduler.schedule(context, updated)
+    }
+    SettingsCard("记账每日提醒") {
+        Text(
+            "每天在设定时间推送当日记账汇总（支出/收入/预算），点击通知可去记账。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("每日汇总提醒", modifier = Modifier.weight(1f))
+            Switch(
+                checked = config.enabled,
+                onCheckedChange = { persist(config.copy(enabled = it)) }
+            )
+        }
+        if (config.enabled) {
+            TimeOfDayField(
+                label = "提醒时间",
+                minuteOfDay = config.minuteOfDay,
+                modifier = Modifier.fillMaxWidth(),
+                onTimeChange = { persist(config.copy(minuteOfDay = it)) }
+            )
         }
     }
 }

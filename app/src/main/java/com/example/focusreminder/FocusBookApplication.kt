@@ -27,7 +27,7 @@ class FocusBookApplication : Application() {
             container.reminderRepository.rescheduleAll()
             container.todoRepository.rescheduleAll()
         }
-        DailySummaryScheduler.schedule(this)
+        DailySummaryScheduler.scheduleFromConfig(this)
     }
 
     /**
