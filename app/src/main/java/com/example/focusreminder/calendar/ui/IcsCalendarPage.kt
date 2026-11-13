@@ -468,15 +468,15 @@ private fun TimetableBlockBox(block: TimetableBlock, dayWidth: Dp, rowHeight: Dp
                     Modifier
                 }
             )
-            .padding(horizontal = 3.dp, vertical = 1.dp)
+            .padding(horizontal = 2.dp, vertical = 1.dp)
     ) {
+        // 不限行数、超出裁剪：窄格内自动逐字竖排，捏合放大后可读全名；字号固定不随缩放。
         Text(
             block.title,
             fontSize = 9.sp,
             lineHeight = 11.sp,
             color = if (block.conflicts) CONFLICT_RED else Color.White,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Clip
         )
     }
 }
