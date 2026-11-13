@@ -13,6 +13,7 @@ import com.example.focusreminder.core.notification.NotificationIds
 import com.example.focusreminder.focus.overlay.FocusOverlayConfigStore
 import com.example.focusreminder.focus.overlay.FocusOverlayController
 import com.example.focusreminder.focus.service.HealthCheckScheduler
+import com.example.focusreminder.notifications.PaymentScreenDetector
 import kotlinx.coroutines.launch
 
 /**
@@ -32,6 +33,7 @@ class MonitorAccessibilityService : AccessibilityService() {
     private var lastEventTick = 0L
     private var cachedHeartbeat = 0L
     private var lastHeartbeatFlush = 0L
+    private var paymentDetector: PaymentScreenDetector? = null
 
     private val repository
         get() = (application as FocusBookApplication).container.focusRuleRepository
@@ -112,12 +114,20 @@ class MonitorAccessibilityService : AccessibilityService() {
 
         instance = this
         isConnectedFlag(this, true)
+        paymentDetector = PaymentScreenDetector(
+            application as FocusBookApplication,
+            (application as FocusBookApplication).container.appScope
+        )
         Log.d(TAG, "无障碍服务已连接，检测已开始（事件 + 5s + 30s+ 健康告警）")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
         lastEventPkg = pkg
+        // 读屏捕捉微信支付成功页：独立于专注检测，不受下方节流影响
+        if (pkg == PaymentScreenDetector.WECHAT_PACKAGE) {
+            paymentDetector?.onAccessibilityEvent(event, rootInActiveWindow)
+        }
         // 遮罩事件可能来自本应用，不能把它当成离开目标应用。
         if (pkg == packageName && helper?.isOverlayShowing() == true) return
         if (pkg != packageName && !DetectionHelper.isTransientPackage(pkg)) {
