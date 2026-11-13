@@ -11,6 +11,7 @@ import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.database.BookTransactionEntity
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -64,6 +65,8 @@ data class BookkeepingUiState(
     val dayProgress: Float? = null,
     /** 照当前速度月底预计支出；仅当月且已过至少一天时有值。 */
     val monthProjectionCents: Long? = null,
+    /** 今天已过时段但没打对应餐次标的餐（BREAKFAST/LUNCH/DINNER）。 */
+    val missingMeals: List<String> = emptyList(),
     val categoryBudgetRows: List<CategoryBudgetRow> = emptyList(),
     val dayGroups: List<DayGroup> = emptyList()
 ) {
@@ -274,6 +277,15 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         _state.update { it.copy(livingExpenseCents = cents.coerceAtLeast(0L)) }
     }
 
+    /** 忽略今天的某餐缺餐提示（只对今天生效，明天自动重置）。 */
+    fun dismissMealHint(tag: String) {
+        val today = LocalDate.now(zone)
+        val updated = prefs.getStringSet(KEY_MEAL_DISMISSED, emptySet()).orEmpty()
+            .filter { it.startsWith("$today:") } + "$today:$tag"
+        prefs.edit().putStringSet(KEY_MEAL_DISMISSED, updated.toSet()).apply()
+        recompute()
+    }
+
     fun completeOnboarding() {
         prefs.edit().putBoolean(KEY_ONBOARDED, true).apply()
         _showOnboarding.value = false
@@ -306,6 +318,28 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         val monthProjectionCents = dayProgress
             ?.takeIf { it > 0f }
             ?.let { (current.netExpenseCents / it).toLong() }
+
+        // 缺餐提示：某餐时段已过、今天没有带该餐次标的支出、且未被用户忽略
+        val missingMeals = if (current.month == YearMonth.from(today)) {
+            val dismissed = prefs.getStringSet(KEY_MEAL_DISMISSED, emptySet()).orEmpty()
+            val taggedToday = current.transactions
+                .filter {
+                    it.type == "EXPENSE" && it.mealTag != null &&
+                        Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() == today
+                }
+                .mapNotNull { it.mealTag }
+                .toSet()
+            val hour = LocalTime.now(zone).hour
+            listOf(
+                BookTransactionEntity.MEAL_BREAKFAST to 10,
+                BookTransactionEntity.MEAL_LUNCH to 14,
+                BookTransactionEntity.MEAL_DINNER to 20
+            ).filter { (tag, endHour) ->
+                hour >= endHour && tag !in taggedToday && "$today:$tag" !in dismissed
+            }.map { it.first }
+        } else {
+            emptyList()
+        }
 
         val expenseByCategory = mutableMapOf<Long, Long>()
         current.transactions
@@ -419,6 +453,7 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
                 livingExpenseCents = current.livingExpenseCents,
                 dayProgress = dayProgress,
                 monthProjectionCents = monthProjectionCents,
+                missingMeals = missingMeals,
                 categoryBudgetRows = categoryBudgetRows,
                 dayGroups = dayGroups,
                 visibleDayGroups = visibleGroups
@@ -453,5 +488,6 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         private const val PREFS_NAME = "focusbook_prefs"
         private const val KEY_ONBOARDED = "bookkeeping_onboarded"
         private const val KEY_LIVING_EXPENSE = "bookkeeping_living_expense_cents"
+        private const val KEY_MEAL_DISMISSED = "bookkeeping_meal_hint_dismissed"
     }
 }

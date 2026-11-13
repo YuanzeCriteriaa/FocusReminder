@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -107,6 +108,7 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     var showDraftDialog by remember { mutableStateOf(false) }
     var showOcrDialog by remember { mutableStateOf(false) }
     var showTransactionEditor by remember { mutableStateOf(false) }
+    var prefillMealTag by remember { mutableStateOf<String?>(null) }
     var editingTransaction by remember { mutableStateOf<BookTransactionEntity?>(null) }
     var showEditTransactionDialog by remember { mutableStateOf(false) }
     var showBudgetEditor by remember { mutableStateOf(false) }
@@ -288,6 +290,17 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                 }
             }
 
+            items(state.missingMeals, key = { "meal_hint_$it" }) { tag ->
+                MissingMealHintRow(
+                    mealLabel = BookTransactionEntity.mealLabel(tag).orEmpty(),
+                    onDismiss = { viewModel.dismissMealHint(tag) },
+                    onAdd = {
+                        prefillMealTag = tag
+                        showTransactionEditor = true
+                    }
+                )
+            }
+
             item {
                 BudgetCard(
                     state = state,
@@ -384,7 +397,10 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
         }
 
         androidx.compose.material3.ExtendedFloatingActionButton(
-            onClick = { showTransactionEditor = true },
+            onClick = {
+                prefillMealTag = null
+                showTransactionEditor = true
+            },
             icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
             text = { Text("记一笔") },
             modifier = Modifier
@@ -397,7 +413,11 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
         TransactionEditorDialog(
             state = state,
             viewModel = viewModel,
-            onDismiss = { showTransactionEditor = false }
+            prefillMealTag = prefillMealTag,
+            onDismiss = {
+                showTransactionEditor = false
+                prefillMealTag = null
+            }
         )
     }
 
@@ -530,6 +550,38 @@ private fun MoneyItem(label: String, cents: Long, color: Color, viewModel: Bookk
             fontWeight = FontWeight.SemiBold,
             color = color
         )
+    }
+}
+
+@Composable
+private fun MissingMealHintRow(
+    mealLabel: String,
+    onDismiss: () -> Unit,
+    onAdd: () -> Unit
+) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E1))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "今天 $mealLabel 还没记",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFFE65100),
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onDismiss) {
+                Text("忽略", color = Color(0xFFE65100))
+            }
+            TextButton(onClick = onAdd) {
+                Text("去补记", color = Color(0xFFE65100), fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
@@ -788,6 +840,7 @@ private fun TransactionEditorDialog(
     state: BookkeepingUiState,
     viewModel: BookkeepingViewModel,
     transaction: BookTransactionEntity? = null,
+    prefillMealTag: String? = null,
     onDismiss: () -> Unit
 ) {
     var type by remember(transaction?.id) {
@@ -827,11 +880,14 @@ private fun TransactionEditorDialog(
     var occurredAtMillis by remember(transaction?.id) {
         mutableStateOf(transaction?.occurredAt ?: System.currentTimeMillis())
     }
-    // 餐次：编辑时保留原值；新增时按当前时间自动预选（6–10 早餐 / 11–14 午餐 / 17–20 晚餐）
+    // 餐次：编辑时保留原值；新增时按缺餐预填或当前时间自动预选（6–10 早餐 / 11–14 午餐 / 17–20 晚餐）
     var mealTag by remember(transaction?.id) {
         mutableStateOf(
-            transaction?.mealTag
-                ?: BookTransactionEntity.mealTagFor(System.currentTimeMillis()).takeIf { transaction == null }
+            if (transaction != null) {
+                transaction.mealTag
+            } else {
+                prefillMealTag ?: BookTransactionEntity.mealTagFor(System.currentTimeMillis())
+            }
         )
     }
     var error by remember { mutableStateOf<String?>(null) }
