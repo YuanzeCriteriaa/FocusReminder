@@ -71,7 +71,9 @@ import kotlin.math.min
 private const val MINUTES_PER_ROW = 30
 private val ROW_HEIGHT = 28.dp
 private val GUTTER_WIDTH = 42.dp
-private val GRID_LINE = Color(0xFFE0E0E0)
+/** 色块与格子边缘的留缝：块之间出现明显间隙，借鉴课程表类 App 的疏朗排版。 */
+private val BLOCK_GAP = 2.dp
+private val GRID_LINE = Color(0xFFEAEAEA)
 private val ICS_BLUE = Color(0xFF1E88E5)
 private val OWN_EVENT_GREEN = Color(0xFF43A047)
 private val OWN_TODO_ORANGE = Color(0xFFFB8C00)
@@ -85,6 +87,7 @@ data class TimetableBlock(
     val startMinute: Int,   // 当日分钟
     val endMinute: Int,
     val title: String,
+    val location: String? = null,
     val color: Color,
     val isIcs: Boolean,
     val transparent: Boolean = false,
@@ -443,17 +446,17 @@ private fun WeekTimetable(
 private fun TimetableBlockBox(block: TimetableBlock, dayWidth: Dp, rowHeight: Dp) {
     val lanes = block.lanes.coerceAtLeast(1)
     val laneWidth = dayWidth / lanes
-    val height = (rowHeight * ((block.endMinute - block.startMinute) / MINUTES_PER_ROW.toFloat()))
-        .coerceAtLeast(14.dp)
+    val height = (rowHeight * ((block.endMinute - block.startMinute) / MINUTES_PER_ROW.toFloat()) - BLOCK_GAP * 2)
+        .coerceAtLeast(12.dp)
     Box(
         Modifier
             .offset(
-                x = dayWidth * block.dayIndex + laneWidth * block.lane + 1.dp,
-                y = rowHeight * (block.startMinute / MINUTES_PER_ROW.toFloat()) + 1.dp
+                x = dayWidth * block.dayIndex + laneWidth * block.lane + BLOCK_GAP,
+                y = rowHeight * (block.startMinute / MINUTES_PER_ROW.toFloat()) + BLOCK_GAP
             )
-            .width(laneWidth - 2.dp)
+            .width(laneWidth - BLOCK_GAP * 2)
             .height(height)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(
                 when {
                     block.conflicts -> CONFLICT_RED.copy(alpha = 0.30f)
@@ -463,21 +466,34 @@ private fun TimetableBlockBox(block: TimetableBlock, dayWidth: Dp, rowHeight: Dp
             )
             .then(
                 if (block.conflicts) {
-                    Modifier.border(1.5.dp, CONFLICT_RED, RoundedCornerShape(4.dp))
+                    Modifier.border(1.5.dp, CONFLICT_RED, RoundedCornerShape(6.dp))
                 } else {
                     Modifier
                 }
             )
-            .padding(horizontal = 2.dp, vertical = 1.dp)
+            .padding(horizontal = 3.dp, vertical = 2.dp)
     ) {
+        // 两段式：标题在上，地点「@…」在下（小一号、半透明），借鉴课程表类 App 排版。
         // 不限行数、超出裁剪：窄格内自动逐字竖排，捏合放大后可读全名；字号固定不随缩放。
-        Text(
-            block.title,
-            fontSize = 9.sp,
-            lineHeight = 11.sp,
-            color = if (block.conflicts) CONFLICT_RED else Color.White,
-            overflow = TextOverflow.Clip
-        )
+        Column {
+            Text(
+                block.title,
+                fontSize = 9.sp,
+                lineHeight = 11.sp,
+                color = if (block.conflicts) CONFLICT_RED else Color.White,
+                overflow = TextOverflow.Clip
+            )
+            block.location?.takeIf { it.isNotBlank() }?.let { loc ->
+                Text(
+                    "@$loc",
+                    fontSize = 8.sp,
+                    lineHeight = 10.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Clip,
+                    color = if (block.conflicts) CONFLICT_RED else Color.White.copy(alpha = 0.75f)
+                )
+            }
+        }
     }
 }
 
@@ -515,7 +531,7 @@ private fun buildOwnBlocks(
         forEachWeekDay(event.startAt, event.endAt, weekStart, zone) { dayIndex, date ->
             if (event.allDay) {
                 blocks += TimetableBlock(
-                    dayIndex, 0, 1440, event.title, OWN_EVENT_GREEN, isIcs = false
+                    dayIndex, 0, 1440, event.title, color = OWN_EVENT_GREEN, isIcs = false
                 )
             } else {
                 clipToDay(event.startAt, event.endAt, date, zone)?.let { (s, e) ->
@@ -529,7 +545,7 @@ private fun buildOwnBlocks(
         forEachWeekDay(due, due + 1, weekStart, zone) { dayIndex, date ->
             if (task.allDay) {
                 blocks += TimetableBlock(
-                    dayIndex, 0, 1440, "截止：${task.title}", OWN_TASK_PURPLE, isIcs = false
+                    dayIndex, 0, 1440, "截止：${task.title}", color = OWN_TASK_PURPLE, isIcs = false
                 )
             } else {
                 clipToDay(due, due + 30 * 60_000L, date, zone)?.let { (s, e) ->
@@ -587,13 +603,15 @@ private fun buildIcsBlocks(
         forEachWeekDay(occ.startAt, occ.endAt, weekStart, zone) { dayIndex, date ->
             if (occ.allDay) {
                 blocks += TimetableBlock(
-                    dayIndex, 0, 1440, occ.title, ICS_BLUE,
+                    dayIndex, 0, 1440, occ.title, color = ICS_BLUE,
+                    location = occ.location,
                     isIcs = true, transparent = occ.transparent
                 )
             } else {
                 clipToDay(occ.startAt, occ.endAt, date, zone)?.let { (s, e) ->
                     blocks += TimetableBlock(
-                        dayIndex, s, e, occ.title, ICS_BLUE,
+                        dayIndex, s, e, occ.title, color = ICS_BLUE,
+                        location = occ.location,
                         isIcs = true, transparent = occ.transparent
                     )
                 }
