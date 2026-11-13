@@ -222,8 +222,17 @@ class NotificationDraftRepository(
             amountCents = draft.amountCents,
             merchant = draft.merchant,
             occurredAt = draft.occurredAt,
-            windowMillis = 24L * 60 * 60 * 1000
+            // 5 分钟内视为同一笔（同笔通知重发）；更早的同金额同商户（如同日同价地铁两笔）
+            // 照常入账，仅标记疑似重复。
+            windowMillis = DUPLICATE_WINDOW_MILLIS
         )
+        val suspected = similar == null && transactionDao.findSimilarTransaction(
+            type = type,
+            amountCents = draft.amountCents,
+            merchant = draft.merchant,
+            occurredAt = draft.occurredAt,
+            windowMillis = SUSPECTED_WINDOW_MILLIS
+        ) != null
         val now = System.currentTimeMillis()
         if (similar == null) {
             transactionDao.insert(
@@ -239,6 +248,7 @@ class NotificationDraftRepository(
                     source = "NOTIFY",
                     dedupKey = "NOTIFY:${draft.dedupKey}",
                     matchStatus = "NONE",
+                    suspectedDuplicate = suspected,
                     createdAt = now,
                     updatedAt = now,
                     syncId = UUID.randomUUID().toString()
@@ -430,6 +440,12 @@ class NotificationDraftRepository(
         const val WECHAT_PACKAGE = "com.tencent.mm"
         const val ALIPAY_PACKAGE = "com.eg.android.AlipayGphone"
         val SUPPORTED_PACKAGES = setOf(WECHAT_PACKAGE, ALIPAY_PACKAGE)
+
+        /** 5 分钟内同类型+同金额+同商户视为同一笔，确认时跳过。 */
+        private const val DUPLICATE_WINDOW_MILLIS = 5L * 60 * 1000
+
+        /** 5 分钟外但 24 小时内的相似流水照常入账，仅标记疑似重复。 */
+        private const val SUSPECTED_WINDOW_MILLIS = 24L * 60 * 60 * 1000
 
         private const val PREFS_NAME = "focusbook_prefs"
         private const val KEY_ENABLED = "notification_draft_enabled"

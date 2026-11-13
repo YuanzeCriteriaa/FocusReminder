@@ -38,6 +38,7 @@ data class BookTransactionEntity(
     val importBatchId: Long? = null,
     val refundOfTransactionId: Long? = null,
     val matchStatus: String = "NONE",
+    val suspectedDuplicate: Boolean = false,
     val rawJson: String? = null,
     val createdAt: Long,
     val updatedAt: Long,

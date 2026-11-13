@@ -31,7 +31,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PaymentDraftEntity::class,
         TodoEntity::class
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -550,5 +550,11 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
             )
             """.trimIndent()
         )
+    }
+}
+
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE book_transaction ADD COLUMN suspectedDuplicate INTEGER NOT NULL DEFAULT 0")
     }
 }

@@ -669,6 +669,13 @@ private fun TransactionRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (transaction.suspectedDuplicate) {
+                    Text(
+                        "疑似重复",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFF9A825)
+                    )
+                }
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.labelSmall,
