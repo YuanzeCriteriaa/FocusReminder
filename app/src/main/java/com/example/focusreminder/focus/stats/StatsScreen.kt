@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.focusreminder.bookkeeping.ui.BookkeepingReportContent
 import com.example.focusreminder.bookkeeping.ui.BookkeepingViewModel
+import com.example.focusreminder.core.ui.ChartBarPopup
 import com.example.focusreminder.focus.data.AppTotal
 import com.example.focusreminder.focus.data.DailyTotal
 import com.example.focusreminder.focus.data.FocusStatsData
@@ -365,7 +366,16 @@ private fun DailyTrendCard(
                                                 Modifier
                                             }
                                         )
-                                )
+                                ) {
+                                    if (selectedDay?.date == day.date) {
+                                        ChartBarPopup(
+                                            title = viewModel.formatDate(day.date),
+                                            detail = viewModel.formatDuration(day.millis) +
+                                                " · " + if (day.fromSystem) "系统回填" else "本地精确",
+                                            onDismiss = { selectedDay = null }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -414,14 +424,6 @@ private fun DailyTrendCard(
                         )
                         Text("系统回填", style = MaterialTheme.typography.labelSmall)
                     }
-                }
-                selectedDay?.let { day ->
-                    Text(
-                        "已选 ${viewModel.formatDate(day.date)}：${viewModel.formatDuration(day.millis)}" +
-                            " · ${if (day.fromSystem) "系统回填" else "本地精确"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
         }

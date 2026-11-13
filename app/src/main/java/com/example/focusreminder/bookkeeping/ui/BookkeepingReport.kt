@@ -1,6 +1,8 @@
 package com.example.focusreminder.bookkeeping.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +21,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.focusreminder.core.ui.ChartBarPopup
+import java.time.LocalDate
 
 @Composable
 fun BookkeepingReportContent(
@@ -210,6 +218,7 @@ private fun CategoryShareCard(state: BookkeepingUiState, viewModel: BookkeepingV
 private fun DailyExpenseCard(state: BookkeepingUiState, viewModel: BookkeepingViewModel) {
     val groups = state.dayGroups.sortedBy { it.date }
     val maxExpense = groups.maxOfOrNull { state.netExpenseByDay[it.date] ?: 0L } ?: 0L
+    var selectedDay by remember { mutableStateOf<LocalDate?>(null) }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("每日支出", style = MaterialTheme.typography.titleMedium)
@@ -243,7 +252,27 @@ private fun DailyExpenseCard(state: BookkeepingUiState, viewModel: BookkeepingVi
                                     MaterialTheme.colorScheme.primary,
                                     RoundedCornerShape(3.dp)
                                 )
-                        )
+                                .clickable { selectedDay = group.date }
+                                .then(
+                                    if (selectedDay == group.date) {
+                                        Modifier.border(
+                                            2.dp,
+                                            MaterialTheme.colorScheme.onSurface,
+                                            RoundedCornerShape(3.dp)
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            if (selectedDay == group.date) {
+                                ChartBarPopup(
+                                    title = viewModel.formatDate(group.date),
+                                    detail = "支出 ¥${viewModel.formatMoney(dayExpense)}",
+                                    onDismiss = { selectedDay = null }
+                                )
+                            }
+                        }
                     }
                 }
             }
