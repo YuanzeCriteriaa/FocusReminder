@@ -317,7 +317,7 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         }
         val monthProjectionCents = dayProgress
             ?.takeIf { it > 0f }
-            ?.let { (current.netExpenseCents / it).toLong() }
+            ?.let { (netExpense / it).toLong() }
 
         // 缺餐提示：某餐时段已过、今天没有带该餐次标的支出、且未被用户忽略
         val missingMeals = if (current.month == YearMonth.from(today)) {

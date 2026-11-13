@@ -662,7 +662,7 @@ private fun BudgetCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (state.totalBudgetCents in 1 until budgetCents && state.livingExpenseCents >= budgetCents) {
+                if (state.totalBudgetCents > 0L && state.livingExpenseCents > state.totalBudgetCents) {
                     Text(
                         "储蓄目标 ¥${viewModel.formatMoney(state.livingExpenseCents - state.totalBudgetCents)} / 月",
                         style = MaterialTheme.typography.bodySmall,
