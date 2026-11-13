@@ -1,5 +1,18 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.9.4 补丁：真实课表导入失败两修复（2026-11-14，真机验证 ✅）
+
+> 用户反馈 Download/QQ/26Fall课表 (1).ics 无法导入，两个根因均已修：
+> 1. **MIME 过滤**：OpenDocument 限 `text/calendar` 等类型，QQ 下载的 .ics
+>    无标准类型被过滤不可选 → 改 `arrayOf("*/*")`（解析失败有错误提示兜底）。
+> 2. **UTF-8 BOM**：KejianToIcs 导出的 ics 带 BOM，biweekly 把
+>    `\uFEFFBEGIN:VCALENDAR` 当非法标记 → 「导入成功：0 个事件」。
+>    `IcsEngine.parse` 改读全文 `trimStart('\uFEFF')` 再解析（ics 均为 KB 级）。
+>    单测新增 BOM 回归用例。
+> 真机复验：26Fall 课表 17 门课（WEEKLY COUNT=17）全进，月网格 9–12 月蓝点
+> 密布、周课表 生物/化学 块位置正确。注意该文件 02:40 首次导入时其实成功过
+> （当时可能经不同路径），被验收测试数据覆盖后重导才暴露问题。
+
 ## v2.9.4：Outlook .ics 日历接入（2026-11-14，`c809d81`，**待真机验收**）
 
 > 设计经三轮问答定稿（见记忆 ics-calendar-v2-9-4-design）：手动导入 .ics +
