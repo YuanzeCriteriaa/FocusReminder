@@ -203,14 +203,15 @@ private fun ModePill(label: String, selected: Boolean, mode: String) {
     Box(
         modifier = GlanceModifier
             .background(background)
-            .cornerRadius(11.dp)
+            .cornerRadius(15.dp)
             .clickable(actionRunCallback<SwitchModeAction>(actionParametersOf(SwitchModeParam to mode)))
-            .padding(horizontal = 10.dp, vertical = 3.dp)
+            // 热区加大：3dp 内边距时胶囊仅 ~4mm 高，手指易点偏落到整卡点击（打开 APP）
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Text(
             text = label,
             style = TextStyle(
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 color = content
             )
