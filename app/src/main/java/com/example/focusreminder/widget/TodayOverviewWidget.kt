@@ -231,10 +231,15 @@ private fun ModePill(label: String, selected: Boolean, mode: String) {
     }
     Box(
         modifier = GlanceModifier
+            // 命中区=胶囊本体（48×28dp，Material 最小触控目标）：背景直接放在
+            // 可点击框上，涟漪与外形一致。真机日志实锤 3.7mm 高的胶囊脱靶率
+            // 极高——脱靶落到整卡点击会误开 APP，用户感知为「点了没反应」
+            .width(48.dp)
+            .height(28.dp)
             .background(background)
             .cornerRadius(12.dp)
-            .clickable(actionSendBroadcast(WidgetModeReceiver.switchIntent(mode)))
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clickable(actionSendBroadcast(WidgetModeReceiver.switchIntent(mode))),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,

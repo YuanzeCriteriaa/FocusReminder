@@ -18,12 +18,20 @@ import kotlinx.coroutines.withTimeoutOrNull
  * 关键：Glance 内置 actionRunCallback 的广播在 ColorOS 会被已停止/冻结进程
  * 丢弃（v2.9.6 真机实锤）。这里改用自定义 receiver，intent 显式加
  * FLAG_INCLUDE_STOPPED_PACKAGES（标准 Android 默认拒收已停止包的广播，
- * Glance 内置 PendingIntent 没加该标志——疑似冷丢真因，装机 force-stop 验证）。
- * 无 Activity = 无转场动画 + 无启动开销。
+ * Glance 内置 PendingIntent 没加该标志——真机验证冷进程可达）。
+ * 无 Activity = 无转场动画 + 无启动开销。数据链路（写模式+渲染+推送）
+ * 热态 5-30ms 全通。
  *
- * 渲染走快照缓存（不查 Room，目标 ~1s）：快照缺失（跨天/缓存被清）或渲染
- * 超时/失败时，fallback 拉起透明中转 Activity（保持前台保活 20s 的老路径，
- * 两个方案都在手，不单方案赌死）。
+ * 渲染走快照缓存（不查 Room）：快照缺失（跨天/缓存被清）或渲染
+ * 超时/失败时，fallback 拉起透明中转 Activity（保持前台保活 20s 的老路径）。
+ *
+ * 已知限制（2026-11-14 真机深度排查，8 种 APP 端手段均无法绕过）：
+ * ColorOS 桌面把 widget 画进快照纹理，RemoteViews 更新只落到离屏视图，
+ * 可见画面要等下一次 widget 触摸才用「上一次」的内容重截（慢一拍）。
+ * 已试无效：原样 options 回发、MIN_WIDTH 抖动、updateAppWidget(null)
+ * （ROM 直接 NPE）、加载布局硬复位（会让桌面把加载圈画上去，更糟）、
+ * 延迟补推（还会被 inflateAsync 的取消信号掐掉）、重加 widget、
+ * 移到第一屏、重启手机。模式数据永远即时正确，仅可见纹理滞后一次交互。
  */
 class WidgetModeReceiver : BroadcastReceiver() {
 

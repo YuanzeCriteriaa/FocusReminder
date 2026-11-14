@@ -78,8 +78,36 @@
     重渲染换 RemoteViews 导致点到整卡——冷态测试要等 ~5s 再点。
 
 **剩余验证（用户日常使用）**：深色模式观感（下次主动提醒）；整卡点击进
-总览页；0 点自动刷新实际跨天效果（改系统时间或等次日）。装机后记得重开
+总览页（16:28 实测已通：整卡点击正确打开日历页，open_route 编组无恙）；
+0 点自动刷新实际跨天效果（改系统时间或等次日）。装机后记得重开
 MonitorAccessibilityService。
+
+### 总览卡项目收尾（2026-11-14 用户决定：放弃继续优化，保留现状，后续做 B/C/D）
+
+**ColorOS 桌面懒应用（本项目最终 boss，APP 端无解，已实锤）**：桌面把
+widget 画进快照纹理，RemoteViews 更新只落到离屏视图（`AppWidgetHostView
+inflateAsync` 都执行），可见画面要等**下一次 widget 触摸**才用「上一次」
+的内容重截——「慢一拍」。数据链路（广播→写模式→快照渲染→推送→系统接收）
+100% 可靠（5-30ms），仅可见纹理滞后。已试无效的手段（别再试）：
+原样 options 回发、MIN_WIDTH ±1 抖动、updateAppWidget(id,null)（ROM NPE：
+RemoteViews.setOriginalDensity null）、加载布局硬复位（更糟：桌面把加载圈
+画上去）、1.5s 延迟补推（还会被 inflateAsync 的 CancellationSignal 掐掉，
+AOSP 异步应用每次新推送会 cancel 上一次）、重加 widget、移到第一屏、
+重启手机、翻页可见性。框架机制见 /tmp/fw_dis.txt（framework.jar 反汇编，
+AppWidgetHostView.inflateAsync/ViewApplyListener）。
+
+**对 B/C/D 卡的强制设计约束（血泪教训）**：
+1. 任何「点击后卡片画面要变」的交互（如 B 卡的打卡按钮变✓）都会慢一拍，
+   且再点一下才显示——交互反馈不能依赖 RemoteViews 重绘，**点击后的反馈
+   应走通知/APP 内**，卡片只做「状态展示 + 跳转入口」；
+2. 胶囊/按钮命中区 ≥48×28dp（Material 最小触控），小热区脱靶会误触整卡
+   点击（真机实锤脱靶打开 APP 被当成「没反应」）；
+3. 自定义广播 receiver + FLAG_INCLUDE_STOPPED_PACKAGES 是可靠的冷进程
+   触达方式（actionRunCallback 会丢）；别用 Glance 的 goAsync 扩展
+   （internal），用原生 goAsync()+自管协程；
+4. 渲染必须持进程内 Mutex（provideGlance 全程），否则系统慢渲染与快速
+   切换并发会顶回旧内容；
+5. 0 点/状态类刷新用精确闹钟（WidgetMidnightRefresher 模式可复用）。
 
 
 ## v2.9.6 准备：桌面小组件（2026-11-14，设计已定稿，待实现）
