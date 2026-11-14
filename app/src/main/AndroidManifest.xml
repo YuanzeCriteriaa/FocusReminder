@@ -153,6 +153,18 @@
                 android:resource="@xml/today_timetable_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.TodaySummaryReceiver"
+            android:exported="true"
+            android:label="@string/widget_summary_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/today_summary_widget_info" />
+        </receiver>
+
         <!-- C 卡精确闹钟（0 点/课程边界）触发器：仅系统闹钟显式投递，不对外暴露 -->
         <receiver
             android:name=".widget.WidgetTimetableRefreshReceiver"

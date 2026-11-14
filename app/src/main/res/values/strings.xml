@@ -5,4 +5,6 @@
     <string name="widget_quick_description">常用分类一键记账，直达预填弹窗</string>
     <string name="widget_timetable_label">今日课表</string>
     <string name="widget_timetable_description">今天的课程安排，进行中高亮，下一节倒计时</string>
+    <string name="widget_summary_label">今日摘要</string>
+    <string name="widget_summary_description">今日支出与专注、屏幕使用时间，分块直达对应页面</string>
 </resources>

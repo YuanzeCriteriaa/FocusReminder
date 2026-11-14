@@ -271,7 +271,7 @@ object WidgetTimetableScheduler {
     }
 }
 
-/** 闹钟触发：重渲染 C 卡（provideGlance 内部会排下一条闹钟）。 */
+/** 闹钟触发：重渲染 C 卡（provideGlance 内部会排下一条闹钟）；D 摘要卡跨天清零搭同一链。 */
 class WidgetTimetableRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_REFRESH) return
@@ -280,6 +280,7 @@ class WidgetTimetableRefreshReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             try {
                 runCatching { TodayTimetableWidget().updateAll(context) }
+                runCatching { TodaySummaryWidget().updateAll(context) }
             } finally {
                 pending.finish()
             }
