@@ -258,6 +258,15 @@ class MonitorAccessibilityService : AccessibilityService() {
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getLong(KEY_LAST_HEARTBEAT, 0L)
 
+        /**
+         * UI 实时心跳：优先读本进程内存缓存（prefs 落盘节流 15s，直接读会显示
+         * 「缓慢 20 秒前」假警报）；服务未连接时退回 prefs（进程被杀后仍有值）。
+         */
+        fun currentHeartbeat(context: Context): Long {
+            val svc = instance ?: return getLastHeartbeat(context)
+            return svc.cachedHeartbeat.takeIf { it > 0L } ?: getLastHeartbeat(context)
+        }
+
         /** 取消健康告警。 */
         fun cancelHealthNotification(context: Context) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

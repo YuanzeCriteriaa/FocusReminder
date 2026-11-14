@@ -126,7 +126,7 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
                 now = now,
                 monitorEnabled = monitorState.enabled,
                 pausedUntil = monitorState.pausedUntil,
-                heartbeat = MonitorAccessibilityService.getLastHeartbeat(context),
+                heartbeat = MonitorAccessibilityService.currentHeartbeat(context),
                 migrationError = prefs.getBoolean(V1Migration.KEY_ERROR, false),
                 duplicateCount = prefs.getInt(V1Migration.KEY_DUPLICATES, 0)
             )
