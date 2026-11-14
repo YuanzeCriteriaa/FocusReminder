@@ -1,12 +1,56 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.9.9：桌面小组件·D 今日摘要卡 2×2（2026-11-14，已实现+单测+出包 code 32，**待装机验收**）
+
+> **D 卡改版（用户定稿）**：原「专注状态条 4×1」取消，改为 2×2 摘要卡。
+> 设计三轮确认：①「使用时间」= 专注时长 + 手机屏幕使用时间**两者都要**；
+> ②布局**上下两块**（上=记账摘要、下=时间摘要）；③**分块各自跳**（记账块→
+> bookkeeping 页，时间块→stats 页）。布局前提变化：B 2×2+C 4×2+D 2×2=6 行
+> （原定 5 行），同页放不下时 D 可放第二屏。
+
+- **新文件**（`widget/` 包 2 个 + 单测 + 资源 2 个）：
+  - `SummaryCardLogic.kt`：纯函数层（无 Android 依赖，可单测）。模型
+    `SummaryCardModel(expenseText/focusText/screenText)`；`formatMoney`（"%.2f"，
+    对齐 BookkeepingViewModel）；`formatDuration` 紧凑档（1小时25分/1小时/25分/0分）；
+    `build(expenseCents, expenseCount, focusMillis, focusCount, screenMillis?)`，
+    screenMillis=null（未授权/无数据）→「屏幕 --」。单测 `SummaryCardLogicTest`
+    4 例（金额/时长分档/常规构建/空态）。
+  - `TodaySummaryWidget.kt`：Glance 2×2 卡（`today_summary_widget_info.xml`
+    targetCell 2×2，min 125×110dp，updatePeriodMillis 30min 兜底）。布局仿 B 卡：
+    居中标题「今日摘要」→ 上块蓝格「今日支出 ¥xx.xx · N笔」→ 下块绿格两行
+    「专注 X · N次」「屏幕 X」（配色 ExpenseBg/TimeBg/OnBlockColor，日浅夜深）。
+    分块 `clickable(actionStartActivity + open_route)`，根 Column 无 clickable。
+    `TodaySummaryData.load`：支出=`bookkeepingRepository.loadTransactions(今日)`
+    filter EXPENSE（口径同 DailySummaryWorker）；专注=`focusStatsRepository.loadStats
+    (today, today, emptyList())`（rules 只影响 appTotals 标签，传空即可）取
+    dailyTotals 今日 millis + sessionCount；屏幕=`queryTodayScreenTime`——
+    `UsageStatsManager.queryUsageStats(INTERVAL_DAILY, 0点, now)`，同包多 bucket
+    **取 max**（口径同 backfillRecent）再跨包求和，无 PACKAGE_USAGE_STATS 权限
+    返回 null。provideGlance 全程持本卡独立 `renderMutex`。**无自建 Scheduler**。
+  - Manifest：`TodaySummaryReceiver`（APPWIDGET_UPDATE + meta-data，exported=true，
+    仿 B 卡声明）。
+- **改动 2 处小改**：
+  - `AppContainer.registerWidgetRefresh`：Observer 表扩为 `("book_category",
+    "ics_event", "book_transaction", "focus_segment")`，去抖 1.5s 后 updateAll
+    **三张卡**（记账写入/专注段落落库即时刷 D 卡）。
+  - `WidgetTimetableRefreshReceiver`（TodayTimetableWidget.kt 内）：闹钟触发时
+    顺带 `TodaySummaryWidget().updateAll`——**D 卡跨天清零搭 C 卡 0 点闹钟链**。
+  - 启动钩子不动（D 卡与 B 卡同策略：30min 周期 + DB 监听 + 闹钟搭车）。
+  - 版本 2.9.9/code 32。
+- **坑**：`androidx.glance.color.ColorProvider` 是**工厂函数**不是类型，别名只能
+  当构造器用；函数参数类型要写 `androidx.glance.unit.ColorProvider`。
+- **装机验收清单**（OPPO 3B163300JX500000）：添加 D 卡→数值与 App 内一致；
+  点上块进记账页/点下块进统计页；记一笔后 1.5s 去抖自动变；跨 0 点清零；
+  深浅色；未授权使用情况访问时「屏幕 --」不崩。
+- 提交 `67bb1cd`。
+
 ## v2.9.8：桌面小组件·C 今日课表卡（2026-11-14，已实现+单测+出包 code 31，**待装机验收**）
 
 > 设计定稿（本轮用户确认）：**C=4×2**（前提 B 2×2 + C 4×2 + D 4×1 共 5 行，B/C/D
 > 同页放下）；课表直显 3 节超出折叠「+N节」；空态/课后底部补「明天 第一节」。
 > 布局形式用户未逐字确认，按竖排列表实现（时间+课名+地点一行一节）。
 >
-> **下一步 = D 专注状态条 4×1**。B 卡实现细节仍见下节。
+> ~~下一步 = D 专注状态条 4×1~~ → **已改为 D 今日摘要卡 2×2，见上节**。B 卡实现细节仍见下节。
 
 - **新文件**（`widget/` 包 2 个 + 日历导航 1 个）：
   - `TimetableCardLogic.kt`：**纯函数层（无 Android 依赖，可单测）**。输入今天+明天
