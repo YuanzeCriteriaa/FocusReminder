@@ -125,7 +125,9 @@ private fun CategoryGrid(data: QuickCheckInData, modifier: GlanceModifier) {
     Column(modifier = modifier) {
         val slots = data.categories + List(QuickCheckInConfig.MAX_CATEGORIES - data.categories.size) { null }
         listOf(slots.take(2), slots.drop(2)).forEachIndexed { rowIndex, rowSlots ->
-            Row(modifier = GlanceModifier.defaultWeight().padding(top = if (rowIndex == 0) 0.dp else 6.dp)) {
+            // Row 必须显式 fillMaxWidth：Glance(Flexbox) 里行宽默认收缩成内容宽，
+            // 否则按钮横向被压成细长条（v2.9.7 真机实测）
+            Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (rowIndex == 0) 0.dp else 6.dp)) {
                 rowSlots.forEachIndexed { colIndex, slot ->
                     Box(modifier = GlanceModifier.defaultWeight().then(if (colIndex == 0) GlanceModifier else GlanceModifier.padding(start = 6.dp))) {
                         CategorySlot(slot)
