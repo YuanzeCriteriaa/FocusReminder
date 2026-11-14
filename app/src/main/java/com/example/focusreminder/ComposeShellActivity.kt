@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.app.NotificationManagerCompat
 import com.example.focusreminder.bookkeeping.ui.BookkeepingNavigation
 import com.example.focusreminder.calendar.ui.CalendarNavigation
+import com.example.focusreminder.calendar.ui.CalendarPageNavigation
 import com.example.focusreminder.core.notification.NotificationIds
 import com.example.focusreminder.core.ui.theme.FocusBookTheme
 import com.example.focusreminder.ui.FocusBookShell
@@ -80,6 +81,9 @@ class ComposeShellActivity : ComponentActivity() {
         intent.getStringExtra(EXTRA_PREFILL_CATEGORY)
             ?.let { runCatching { it.toLong() }.getOrNull() }
             ?.let(BookkeepingNavigation::requestPrefill)
+        intent.getStringExtra(EXTRA_CALENDAR_PAGE)
+            ?.let { runCatching { it.toInt() }.getOrNull() }
+            ?.let(CalendarPageNavigation::request)
         return route
     }
 
@@ -87,6 +91,7 @@ class ComposeShellActivity : ComponentActivity() {
         const val EXTRA_ROUTE = "open_route"
         const val EXTRA_CALENDAR_DATE = "calendar_date"
         const val EXTRA_PREFILL_CATEGORY = "prefill_category_id"
+        const val EXTRA_CALENDAR_PAGE = "calendar_page"
 
         /** APP 是否在前台；强提醒补发（HealthCheckReceiver）用它避免通知弹回。 */
         @Volatile

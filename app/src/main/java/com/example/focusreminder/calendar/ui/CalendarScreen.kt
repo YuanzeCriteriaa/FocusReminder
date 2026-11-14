@@ -135,6 +135,16 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
 
     val pagerState = rememberPagerState(pageCount = { 2 })
 
+    // C 今日课表卡直达：widget 跳转带 calendar_page，翻到 Outlook 课表页
+    LaunchedEffect(Unit) {
+        CalendarPageNavigation.requestedPage.collect { page ->
+            if (page != null && page in 0..1) {
+                pagerState.animateScrollToPage(page)
+                CalendarPageNavigation.consume()
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier

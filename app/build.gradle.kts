@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.focusreminder"
         minSdk = 24
         targetSdk = 37
-        versionCode = 30
-        versionName = "2.9.7"
+        versionCode = 31
+        versionName = "2.9.8"
     }
 
     buildTypes {

@@ -29,6 +29,7 @@ import com.example.focusreminder.focus.data.V1Migration
 import com.example.focusreminder.focus.preset.FocusPresetManager
 import com.example.focusreminder.notifications.data.NotificationDraftRepository
 import com.example.focusreminder.widget.QuickCheckInWidget
+import com.example.focusreminder.widget.TodayTimetableWidget
 import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -144,9 +145,10 @@ class AppContainer(context: Context) {
     private var widgetRefreshRegistered = false
 
     /**
-     * B 快捷打卡卡自动刷新：记账分类表变更（增删改/归档）→ 去抖 1.5s 后
-     * updateAll。配置保存各自手动刷新，不经过这里。30min updatePeriodMillis
-     * 仍是最终兜底。
+     * 桌面小组件自动刷新：B 卡听 book_category（分类增删改/归档）、C 课表卡听
+     * ics_event（重新导入课表/清空），去抖 1.5s 后 updateAll。配置保存各自手动
+     * 刷新，不经过这里；C 卡另由精确闹钟（0 点/课程边界）+ 30min
+     * updatePeriodMillis 兜底。
      */
     fun registerWidgetRefresh() {
         synchronized(widgetRefreshLock) {
@@ -154,7 +156,7 @@ class AppContainer(context: Context) {
             widgetRefreshRegistered = true
             val signal = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
             database.invalidationTracker.addObserver(
-                object : InvalidationTracker.Observer("book_category") {
+                object : InvalidationTracker.Observer("book_category", "ics_event") {
                     override fun onInvalidated(tables: Set<String>) {
                         signal.tryEmit(Unit)
                     }
@@ -164,6 +166,7 @@ class AppContainer(context: Context) {
                 signal.collectLatest {
                     kotlinx.coroutines.delay(1_500)
                     runCatching { QuickCheckInWidget().updateAll(appContext) }
+                    runCatching { TodayTimetableWidget().updateAll(appContext) }
                 }
             }
         }

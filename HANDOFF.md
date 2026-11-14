@@ -1,5 +1,52 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.9.8：桌面小组件·C 今日课表卡（2026-11-14，已实现+单测+出包 code 31，**待装机验收**）
+
+> 设计定稿（本轮用户确认）：**C=4×2**（前提 B 2×2 + C 4×2 + D 4×1 共 5 行，B/C/D
+> 同页放下）；课表直显 3 节超出折叠「+N节」；空态/课后底部补「明天 第一节」。
+> 布局形式用户未逐字确认，按竖排列表实现（时间+课名+地点一行一节）。
+>
+> **下一步 = D 专注状态条 4×1**。B 卡实现细节仍见下节。
+
+- **新文件**（`widget/` 包 2 个 + 日历导航 1 个）：
+  - `TimetableCardLogic.kt`：**纯函数层（无 Android 依赖，可单测）**。输入今天+明天
+    两窗 `IcsOccurrence`，输出 `TimetableCardModel`（dateText/rows≤3/hiddenCount/
+    nextText/empty）。口径：只取**有时间的忙事件**（非 allDay、非 transparent），
+    排序按 startAt；进行中=`startAt<=now<endAt`；下一节=今天第一节未开始的，
+    没有则「明天 课名 · HH:mm」；`formatCountdown`（40分钟后/1小时5分后/马上开始）；
+    `nextTriggerAt`（0点+每节上/下课边界+明天第一节的最早值）。
+    单测 `TimetableCardLogicTest` 6 例（排序/高亮/折叠/空态/倒计时分档/触发点）。
+  - `TodayTimetableWidget.kt`：Glance 4×2 卡（`today_timetable_widget_info.xml`
+    targetCell 4×2，min 250×110dp，updatePeriodMillis 30min 兜底）。布局：居中
+    日期头（11月14日 · 周六）→ 最多 3 行课程（时间+课名+@地点一行一节，进行中
+    整行蓝底高亮+加粗，配色 OngoingBg/AccentColor/SecondaryText 日浅夜深）→
+    底部「下一节 …」强调行 +「+N节」。**整卡点击**跳 APP 课表页（open_route=
+    "calendar" + calendar_page="1"，无点击后画面变化的交互）。provideGlance
+    全程持本卡独立 `renderMutex`；渲染数据里带 `triggerAtMillis`，渲染时顺手
+    `WidgetTimetableScheduler.scheduleNext`——**闹钟链随渲染自续**。
+  - `WidgetTimetableScheduler`（同文件）：setExactAndAllowWhileIdle + 显式
+    component（复用 WidgetMidnightRefresher 模式，REQUEST_CODE 42001）；
+    `canScheduleExactAlarms()` 为 false 时跳过（30min 周期兜底）；
+    `scheduleFromData(context)` 只排闹钟不渲染（Application/BOOT/覆盖安装调用）。
+    `WidgetTimetableRefreshReceiver`（Manifest exported=false）：原生 goAsync +
+    自管协程 updateAll（Glance 的 goAsync 扩展是 internal，别用）。
+  - `calendar/ui/CalendarPageNavigation.kt`：单例 StateFlow 请求页码（仿
+    CalendarNavigation）。链路：widget 点击 → `ComposeShellActivity.handleIntent`
+    解析 `EXTRA_CALENDAR_PAGE`（"calendar_page"）→ CalendarScreen 在 pagerState
+    声明后新加 LaunchedEffect collect → `animateScrollToPage(page)` → consume。
+- **改动**：`AppContainer.registerWidgetRefresh` Observer 表扩为
+  `("book_category", "ics_event")`，去抖 1.5s 后 updateAll 两张卡；
+  `FocusBookApplication.onCreate` 与 `StartupReceiver`（BOOT/MY_PACKAGE_REPLACED）
+  各加 `WidgetTimetableScheduler.scheduleFromData`；版本 2.9.8/code 31。
+- **刷新机制三层**：精确闹钟（0点跨天+课程边界，倒计时/高亮准点）→ ics_event
+  表监听（重导课表/清空后 ~2s 刷新）→ 30min updatePeriodMillis 最终兜底。
+- **编译+6 单测全过，assembleDebug 出包成功（2026-11-14），未装真机**。
+  **待用户验收**：① 长按桌面添加「今日课表」卡 4×2；② 课表行与 APP 课表页一致
+  （时间/课名/地点）、进行中蓝底高亮；③「下一节 X · N分钟后」准确、上下课边界
+  卡片自动翻新；④ 4 节以上折叠「+N节」；⑤ 整卡点击直达 APP 课表页（第二页，
+  冷/热进程都试）；⑥ 重新导入 .ics 后 ~2s 卡片刷新；⑦ 深浅色观感。
+  装机后记得重开 MonitorAccessibilityService（覆盖安装会停）。
+
 ## v2.9.7：桌面小组件·B 快捷打卡卡（2026-11-14，已实现并装机 code 30，排版/配色已验收）
 
 > 设计定稿（用户确认，**后改为仅快捷记账**）：分类按钮=**跳转 APP 预填**（非一键入账）、

@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.focusreminder.focus.service.HealthCheckScheduler
+import com.example.focusreminder.widget.WidgetTimetableScheduler
 import kotlinx.coroutines.launch
 
 /**
@@ -24,6 +25,8 @@ class StartupReceiver : BroadcastReceiver() {
                 app.container.calendarRepository.rescheduleAll(context)
                 app.container.reminderRepository.rescheduleAll()
                 app.container.todoRepository.rescheduleAll()
+                // C 今日课表卡：开机/覆盖安装后重排 0 点/课程边界闹钟
+                WidgetTimetableScheduler.scheduleFromData(context)
             }
         }
 

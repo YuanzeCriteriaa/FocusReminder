@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import com.example.focusreminder.bookkeeping.notify.DailySummaryScheduler
 import com.example.focusreminder.core.di.AppContainer
+import com.example.focusreminder.widget.WidgetTimetableScheduler
 import kotlinx.coroutines.launch
 
 class FocusBookApplication : Application() {
@@ -26,6 +27,8 @@ class FocusBookApplication : Application() {
             container.notificationDraftRepository.ensureSeeded()
             container.reminderRepository.rescheduleAll()
             container.todoRepository.rescheduleAll()
+            // C 今日课表卡：重排 0 点/课程边界精确闹钟（进程死亡后闹钟仍在，此处兜底）
+            WidgetTimetableScheduler.scheduleFromData(this@FocusBookApplication)
         }
         DailySummaryScheduler.scheduleFromConfig(this)
         // B 快捷打卡卡：分类表/预设切换驱动的自动刷新（去抖 1.5s）
