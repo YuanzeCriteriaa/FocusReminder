@@ -27,6 +27,7 @@ import com.example.focusreminder.focus.data.FocusRuleRepository
 import com.example.focusreminder.focus.data.FocusStatsRepository
 import com.example.focusreminder.focus.data.V1Migration
 import com.example.focusreminder.focus.preset.FocusPresetManager
+import com.example.focusreminder.focus.preset.TimetableFocusScheduler
 import com.example.focusreminder.notifications.data.NotificationDraftRepository
 import com.example.focusreminder.widget.QuickCheckInWidget
 import com.example.focusreminder.widget.TodaySummaryWidget
@@ -145,6 +146,9 @@ class AppContainer(context: Context) {
     @Volatile
     private var widgetRefreshRegistered = false
 
+    @Volatile
+    private var timetableFocusRegistered = false
+
     /**
      * 桌面小组件自动刷新：B 卡听 book_category（分类增删改/归档）、C 课表卡听
      * ics_event（重新导入课表/清空）、D 摘要卡听 book_transaction + focus_segment
@@ -172,6 +176,31 @@ class AppContainer(context: Context) {
                     runCatching { QuickCheckInWidget().updateAll(appContext) }
                     runCatching { TodayTimetableWidget().updateAll(appContext) }
                     runCatching { TodaySummaryWidget().updateAll(appContext) }
+                }
+            }
+        }
+    }
+
+    /**
+     * 课表联动专注（v2.9.7）：听 ics_event 表（导入/重导/清空课表），
+     * 去抖 500ms 后对账重排边界闹钟链——新导入的课立刻生效。
+     */
+    fun registerTimetableFocusRefresh() {
+        synchronized(widgetRefreshLock) {
+            if (timetableFocusRegistered) return
+            timetableFocusRegistered = true
+            val signal = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+            database.invalidationTracker.addObserver(
+                object : InvalidationTracker.Observer("ics_event") {
+                    override fun onInvalidated(tables: Set<String>) {
+                        signal.tryEmit(Unit)
+                    }
+                }
+            )
+            appScope.launch {
+                signal.collectLatest {
+                    kotlinx.coroutines.delay(500)
+                    runCatching { TimetableFocusScheduler.reconcileAndSchedule(appContext) }
                 }
             }
         }

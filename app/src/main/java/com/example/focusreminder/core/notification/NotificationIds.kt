@@ -34,6 +34,9 @@ object NotificationIds {
     const val DAILY_SUMMARY = 90_002
     const val BOOK_DRAFT = 90_003
 
+    // 91xxx 固定段：课表联动专注（v2.9.7）
+    const val TIMETABLE_FOCUS = 91_001
+
     /**
      * 强提醒覆盖的 ID 段：专注规则提醒、日历事件提醒、定时条目提醒、
      * 健康告警与强提醒代办。这些通知不可划掉，进入 APP 时统一定点清理；

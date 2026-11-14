@@ -170,6 +170,11 @@
             android:name=".widget.WidgetTimetableRefreshReceiver"
             android:exported="false" />
 
+        <!-- 课表联动专注（v2.9.7）边界闹钟触发器：仅系统闹钟显式投递，不对外暴露 -->
+        <receiver
+            android:name=".focus.preset.TimetableFocusReceiver"
+            android:exported="false" />
+
         <service
             android:name=".MonitorAccessibilityService"
             android:exported="false"

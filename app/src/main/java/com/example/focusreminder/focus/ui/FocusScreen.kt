@@ -66,6 +66,7 @@ import com.example.focusreminder.MonitorAccessibilityService
 import com.example.focusreminder.Rule
 import com.example.focusreminder.core.ui.DurationPickerDialog
 import com.example.focusreminder.core.ui.DurationSpecial
+import com.example.focusreminder.focus.preset.TimetableFocusLink
 
 @Composable
 fun FocusScreen(
@@ -228,6 +229,14 @@ fun FocusScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                TimetableFocusLinkCard(
+                    presets = state.presets,
+                    initial = TimetableFocusLink.load(context),
+                    onSave = viewModel::saveTimetableFocusLink
+                )
             }
 
             if (state.migrationError) {

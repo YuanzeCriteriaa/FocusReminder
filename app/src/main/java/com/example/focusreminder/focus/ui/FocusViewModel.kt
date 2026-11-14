@@ -19,6 +19,8 @@ import com.example.focusreminder.SessionStore
 import com.example.focusreminder.focus.data.UpsertRuleResult
 import com.example.focusreminder.focus.data.V1Migration
 import com.example.focusreminder.focus.preset.FocusPreset
+import com.example.focusreminder.focus.preset.TimetableFocusLink
+import com.example.focusreminder.focus.preset.TimetableFocusScheduler
 import com.example.focusreminder.focus.service.HealthCheckScheduler
 import java.time.LocalDate
 import java.time.ZoneId
@@ -227,9 +229,44 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun switchPreset(id: String, durationMillis: Long) {
         viewModelScope.launch {
-            val success = presetManager.switchPreset(id, durationMillis)
+            // 课表联动（v2.9.7）：上课时段内手动开新专注一律收编为上课模式预设，
+            // 时长压到本节下课——避免同一时段两套规则打架（与强制覆盖原则一致）。
+            var targetId = id
+            var targetDuration = durationMillis
+            var coerced = false
+            val linkConfig = TimetableFocusLink.load(context)
+            if (linkConfig.configured && id != linkConfig.presetId) {
+                val window = TimetableFocusScheduler.currentWindow(context, linkConfig)
+                if (window != null) {
+                    targetId = linkConfig.presetId
+                    targetDuration = (window.endAt - System.currentTimeMillis())
+                        .coerceAtLeast(60_000L)
+                    coerced = true
+                }
+            }
+            val success = presetManager.switchPreset(targetId, targetDuration)
             repository.refresh()
-            if (success) emit(FocusEvent.Message("已切换提醒预设"))
+            if (success) {
+                emit(
+                    FocusEvent.Message(
+                        if (coerced) "当前处于上课时段，已沿用课表联动预设"
+                        else "已切换提醒预设"
+                    )
+                )
+            }
+        }
+    }
+
+    /** 保存课表联动配置并立即对账重排（开关/选预设/改提前量共用入口）。 */
+    fun saveTimetableFocusLink(config: TimetableFocusLink.Config) {
+        viewModelScope.launch {
+            TimetableFocusLink.save(context, config)
+            TimetableFocusScheduler.reconcileAndSchedule(context)
+            emit(
+                FocusEvent.Message(
+                    if (config.configured) "课表联动已保存" else "课表联动已关闭"
+                )
+            )
         }
     }
 

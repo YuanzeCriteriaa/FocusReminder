@@ -218,6 +218,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 container.reminderRepository.rescheduleAll()
                 container.todoRepository.rescheduleAll()
                 container.todoRepository.cancelRuntimeForMissing(oldTodoIds)
+                // 课表联动专注：恢复后对账重排（ICS 不进备份，课表可能为空，逻辑容忍无课）
+                com.example.focusreminder.focus.preset.TimetableFocusScheduler
+                    .reconcileAndSchedule(app)
                 importResult
             }
             result.onSuccess { restored ->
