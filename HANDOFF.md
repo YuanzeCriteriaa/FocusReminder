@@ -5,6 +5,45 @@
 > （B 快捷打卡卡）、v2.9.8→**v2.9.6(C)**（C 今日课表卡）、v2.9.9→**v2.9.6(D)**
 > （D 今日摘要卡）。versionCode 不变（29/30/31/32），历史提交不改。
 
+## v2.9.7：课表联动专注（2026-11-14，已实现+单测+构建通过，`5402715` tag `v2.9.7-timetable-focus`，code 33 **未装机未验收**）
+
+> **设计定稿（grilling 三轮用户确认）**：有课**自动开启**专注；**全局上课模式**=
+> 从现有预设选 1 个；**强制覆盖**手动会话，下课**切回默认不恢复**；提前量默认
+> **5 分钟**（0~10 可调）；课中手开**收编**为上课预设至下课；划掉**与手动一致**
+> （弹回族重建）；自动开启发**轻通知**；免打扰互不影响；入口在**专注页**；
+> 总开关**默认关**。
+
+- **架构关键**：本 app 专注会话=预设会话（`FocusPresetManager.switchPreset(id,duration)`
+  规则快照整体替换写回 `focus_rule` 表 + `activeUntil`；`checkExpiry` 2s 轮询兜底
+  切回默认）——接管/收编/划掉一致全部免费，新代码只做「调度+对账+轻通知」。
+- **新文件 5 个**（`focus/preset/` 4 + `focus/ui/` 1）：
+  - `TimetableFocusLink.kt`：配置（prefs+Gson 照 QuietHours）`Config(enabled=false,
+    presetId, leadMinutes=5)`；`markSessionActive/isSessionActive` 区分课表驱动与
+    手动会话（下课只回收课表驱动的）。
+  - `TimetableFocusLogic.kt`：纯函数。`classWindows(occs, lead)`——busy 口径同 C 卡
+    （`!allDay && !transparent`），窗=[startAt-lead, endAt)，下一节开启时刻≤上一节
+    下课即合并（连堂连续管控）；`currentWindow`/`nextTriggerAt`（边界+午夜兜底）。
+    单测 `TimetableFocusLogicTest` 6 例全过。
+  - `TimetableFocusScheduler.kt`：`reconcileAndSchedule` 唯一状态决策入口（幂等）——
+    课时窗内 `switchPreset(上课预设, 至窗末)`+标记+轻通知（预设=默认预设时静默）；
+    窗外有标记则切回默认；然后排下一条边界闹钟。8 天滚动窗+午夜兜底触发防断链；
+    精确闹钟未授权降级 `setAndAllowWhileIdle`。`currentWindow()` 供课中手开查询。
+  - `TimetableFocusNotification.kt`：轻通知渠道 `timetable_focus`
+    （IMPORTANCE_DEFAULT），id=91_001（NotificationIds 新 91xxx 固定段，不在
+    isStrongReminderId 内），setAutoCancel、点击跳 focus 页、不挂
+    StickyRepostReceiver。
+  - `TimetableFocusLinkCard.kt`：设置卡（开关+选预设 radio 弹窗+提前量±步进），
+    插在专注页「当前预设」卡之后，改动即调 `saveTimetableFocusLink` 保存+对账。
+- **挂接 4 处**：`FocusBookApplication.onCreate`（appScope 对账+注册 ics 监听）、
+  `StartupReceiver`（BOOT/覆盖安装）、`AppContainer.registerTimetableFocusRefresh()`
+  （听 `ics_event` 去抖 500ms——重导课表立即生效）、`SettingsViewModel.restoreBackup`
+  （容忍课表为空，ICS 不进备份）。`FocusViewModel.switchPreset` 加课中收编。
+  Manifest 注册 `TimetableFocusReceiver`（exported=false，仅显式投递）。
+- **无 DB 迁移**。**验收清单（装 code 33 后）**：设置卡开关/选预设/提前量、
+  课前自动开启+轻通知、强覆盖手动会话、下课切回默认、课中手开被收编、
+  重导 .ics 立即生效、开机/杀进程恢复、连堂连续管控、未导入课表时静默。
+
+
 ## v2.9.6(D)：桌面小组件·D 今日摘要卡 2×2（2026-11-14，已实现+单测+出包 code 32，**真机验收通过 ✅**）
 
 > **D 卡改版（用户定稿）**：原「专注状态条 4×1」取消，改为 2×2 摘要卡。
