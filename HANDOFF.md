@@ -37,6 +37,38 @@
 - **无障碍服务**：覆盖安装会停掉 MonitorAccessibilityService，需手动重开
   （系统弹「时账检测已停止」通知）。装机后常规动作，与 widget 无关。
 
+## v2.9.6 后续：widget 体验修复（2026-11-14 用户验收反馈，待实现）
+
+用户真机验收结论与决策（已确认，不要再问）：
+1. **点胶囊整卡变形未修好**（floating 主题无效）——变形来自「拉起 Activity」
+   本身（桌面当打开应用播缩放转场）。
+2. 整卡点击落点：用户说没影响，**不需要改**。
+3. extras 编组已被用户实测证明正常（切换方向始终正确），降级 toggle 路径
+   无需关心。
+4. **切换延迟 2-3s = 严重问题，要求即时切换**。物理下限：widget 画面只能由
+   APP 推送，目标「无变形 + 1s 内（热态）/2s 内（冷态）」。
+5. **跨天不主动刷新 = 比较严重，要做 0 点自动刷新**（复用 DailySummaryScheduler
+   的精确闹钟模式 + BOOT 重排；提醒：updatePeriodMillis 30min 兜底已有）。
+6. 深色模式观感未测——**下次会话要主动提醒用户测试深色模式**。
+7. 单设备 OPPO 适配未知：暂无影响。8. 无障碍副作用：用户接受。
+
+**统一修复方案（下一会话执行）**：胶囊切换从「透明中转 Activity」改回
+**广播**，但用自定义 Receiver + `PendingIntent.getBroadcast` 时给 intent 加
+`Intent.FLAG_INCLUDE_STOPPED_PACKAGES`（标准 Android 默认拒收已停止包的广播，
+Glance 内置广播没加这个标志——这就是冷进程被丢的真正机制，待实测验证）；
+无 Activity = 无变形 + 无 Activity 启动开销。配合**快照缓存**：load() 后把
+TodayOverviewData 序列化到缓存文件，切换路径用缓存+新模式直接渲染、不重查
+Room，热态 ~0.5-1s。实现注意：
+- 自定义 receiver 走 `actionStartBroadcastReceiver(Intent, params)`（Glance
+  appwidget 包有 Intent 重载）或自建 PendingIntent；receiver 里 goAsync() +
+  协程渲染，完成后自己 finish 语义（无 activity）。
+- 若 FLAG_INCLUDE_STOPPED_PACKAGES 实测仍被 ColorOS 丢（要真机 force-stop
+  验证），保留现有 Activity 方案作为冷态兜底：广播接收器内检测渲染失败时
+  fallback 启动中转页。两个方案都已在手，别重蹈「单方案赌死」。
+- 验收动作：force-stop 冷态 + 正常热态各点两个胶囊，确认方向正确、无变形、
+  记录延迟；跨天验证可改系统时间或等次日。
+
+
 ## v2.9.6 准备：桌面小组件（2026-11-14，设计已定稿，待实现）
 
 - **实现**（新包 `widget/`，3 文件 + xml + manifest + AppContainer 挂钩）：
