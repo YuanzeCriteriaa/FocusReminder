@@ -1,6 +1,7 @@
 package com.example.focusreminder.core.di
 
 import android.content.Context
+import androidx.room.InvalidationTracker
 import androidx.room.Room
 import com.example.focusreminder.bookkeeping.data.BookkeepingRepository
 import com.example.focusreminder.calendar.data.CalendarRepository
@@ -27,9 +28,14 @@ import com.example.focusreminder.focus.data.FocusStatsRepository
 import com.example.focusreminder.focus.data.V1Migration
 import com.example.focusreminder.focus.preset.FocusPresetManager
 import com.example.focusreminder.notifications.data.NotificationDraftRepository
+import com.example.focusreminder.widget.QuickCheckInWidget
+import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -131,5 +137,39 @@ class AppContainer(context: Context) {
             accountDao = database.bookAccountDao(),
             categoryDao = database.bookCategoryDao()
         )
+    }
+
+    private val widgetRefreshLock = object : Any() {}
+
+    @Volatile
+    private var widgetRefreshRegistered = false
+
+    /**
+     * B 快捷打卡卡自动刷新：记账分类表变更（增删改/归档）与专注预设切换
+     * （卡片显示预设名）→ 去抖 1.5s 后 updateAll。配置保存与专注广播各自
+     * 手动刷新，不经过这里。30min updatePeriodMillis 仍是最终兜底。
+     */
+    fun registerWidgetRefresh() {
+        synchronized(widgetRefreshLock) {
+            if (widgetRefreshRegistered) return
+            widgetRefreshRegistered = true
+            val signal = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+            database.invalidationTracker.addObserver(
+                object : InvalidationTracker.Observer("book_category") {
+                    override fun onInvalidated(tables: Set<String>) {
+                        signal.tryEmit(Unit)
+                    }
+                }
+            )
+            appScope.launch {
+                focusPresetManager.state.drop(1).collect { signal.tryEmit(Unit) }
+            }
+            appScope.launch {
+                signal.collectLatest {
+                    kotlinx.coroutines.delay(1_500)
+                    runCatching { QuickCheckInWidget().updateAll(appContext) }
+                }
+            }
+        }
     }
 }

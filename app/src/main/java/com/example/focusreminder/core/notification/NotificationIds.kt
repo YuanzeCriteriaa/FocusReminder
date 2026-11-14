@@ -33,6 +33,7 @@ object NotificationIds {
     const val HEALTH = 90_001
     const val DAILY_SUMMARY = 90_002
     const val BOOK_DRAFT = 90_003
+    const val WIDGET_QUICK = 90_004
 
     /**
      * 强提醒覆盖的 ID 段：专注规则提醒、日历事件提醒、定时条目提醒、

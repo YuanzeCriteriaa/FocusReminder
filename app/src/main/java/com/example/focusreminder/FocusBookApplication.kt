@@ -28,6 +28,8 @@ class FocusBookApplication : Application() {
             container.todoRepository.rescheduleAll()
         }
         DailySummaryScheduler.scheduleFromConfig(this)
+        // B 快捷打卡卡：分类表/预设切换驱动的自动刷新（去抖 1.5s）
+        container.registerWidgetRefresh()
     }
 
     /**

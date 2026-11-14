@@ -52,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +110,16 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     var showOcrDialog by remember { mutableStateOf(false) }
     var showTransactionEditor by remember { mutableStateOf(false) }
     var prefillMealTag by remember { mutableStateOf<String?>(null) }
+    var prefillCategoryId by remember { mutableStateOf<Long?>(null) }
+    // 小组件 B 卡分类按钮直达：消费外部预填请求并打开「记一笔」弹窗
+    val externalPrefill by BookkeepingNavigation.prefillCategoryId.collectAsStateWithLifecycle()
+    LaunchedEffect(externalPrefill) {
+        externalPrefill?.let { id ->
+            prefillCategoryId = id
+            showTransactionEditor = true
+            BookkeepingNavigation.consume()
+        }
+    }
     var editingTransaction by remember { mutableStateOf<BookTransactionEntity?>(null) }
     var showEditTransactionDialog by remember { mutableStateOf(false) }
     var showBudgetEditor by remember { mutableStateOf(false) }
@@ -399,6 +410,7 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
         androidx.compose.material3.ExtendedFloatingActionButton(
             onClick = {
                 prefillMealTag = null
+                prefillCategoryId = null
                 showTransactionEditor = true
             },
             icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
@@ -414,9 +426,11 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
             state = state,
             viewModel = viewModel,
             prefillMealTag = prefillMealTag,
+            prefillCategoryId = prefillCategoryId,
             onDismiss = {
                 showTransactionEditor = false
                 prefillMealTag = null
+                prefillCategoryId = null
             }
         )
     }
@@ -841,6 +855,7 @@ private fun TransactionEditorDialog(
     viewModel: BookkeepingViewModel,
     transaction: BookTransactionEntity? = null,
     prefillMealTag: String? = null,
+    prefillCategoryId: Long? = null,
     onDismiss: () -> Unit
 ) {
     var type by remember(transaction?.id) {
@@ -871,9 +886,10 @@ private fun TransactionEditorDialog(
     val categoryOptions = state.categories.filter {
         it.kind == type && it.parentId == null
     }
-    var categoryId by remember(transaction?.id) {
+    var categoryId by remember(transaction?.id, prefillCategoryId) {
         mutableStateOf(
             transaction?.categoryId?.takeIf { id -> categoryOptions.any { it.id == id } }
+                ?: prefillCategoryId?.takeIf { id -> categoryOptions.any { it.id == id } }
                 ?: categoryOptions.firstOrNull()?.id
         )
     }

@@ -1,6 +1,7 @@
 package com.example.focusreminder.settings
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -11,6 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,15 +49,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.focusreminder.bookkeeping.notify.DailySummaryConfig
 import com.example.focusreminder.bookkeeping.notify.DailySummaryScheduler
+import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.notification.QuietHours
 import com.example.focusreminder.core.ui.TimeOfDayField
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.MonitorAccessibilityService
 import com.example.focusreminder.notifications.ui.NotificationRuleViewModel
 import com.example.focusreminder.notifications.ui.NotificationRulesDialog
+import com.example.focusreminder.widget.QuickCheckInConfig
+import com.example.focusreminder.widget.QuickCheckInWidget
 import kotlinx.coroutines.launch
 
 @Composable
@@ -313,6 +322,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
+            WidgetQuickCard(context)
+        }
+
+        item {
             SettingsCard("诊断") {
                 Text(
                     "专注规则 ${state.focusRuleCount} 条 · 流水 ${state.transactionCount} 笔 · " +
@@ -553,6 +566,108 @@ private fun DailySummaryCard(context: android.content.Context) {
                 modifier = Modifier.fillMaxWidth(),
                 onTimeChange = { persist(config.copy(minuteOfDay = it)) }
             )
+        }
+    }
+}
+
+/**
+ * 桌面小组件卡（B 快捷打卡卡配置）：快捷分类（最多 4 个，点击直达记账页
+ * 预填弹窗）+ 「开始专注」按钮指向的预设。改动即保存并刷新卡片。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WidgetQuickCard(context: Context) {
+    val app = context.applicationContext as? FocusBookApplication ?: return
+    val container = app.container
+    val scope = rememberCoroutineScope()
+    var categories by remember { mutableStateOf<List<BookCategoryEntity>>(emptyList()) }
+    var selectedIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var selectedPresetId by remember { mutableStateOf("") }
+    val presetState by container.focusPresetManager.state.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        categories = container.bookkeepingRepository.loadCategories()
+            .filter { !it.archived && it.kind == "EXPENSE" && it.parentId == null }
+            .sortedBy { it.sortOrder }
+        container.focusPresetManager.ensureInitialized()
+        val config = QuickCheckInConfig.load(context)
+        selectedIds = config.categoryIds
+        selectedPresetId = config.presetId
+    }
+
+    fun refreshWidget() {
+        scope.launch { runCatching { QuickCheckInWidget().updateAll(context) } }
+    }
+
+    SettingsCard("桌面小组件") {
+        Text(
+            "桌面添加「快捷打卡」卡（2×2）：点分类按钮直达记账页预填弹窗，" +
+                "点「开始专注」按所选预设开启监控（反馈走通知）。长按桌面空白处 → 小组件 → 时账。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            "快捷分类（选 ${QuickCheckInConfig.MAX_CATEGORIES} 个以内，仅支出一级分类）",
+            style = MaterialTheme.typography.labelMedium
+        )
+        if (categories.isEmpty()) {
+            Text(
+                "暂无可用分类",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                categories.forEach { category ->
+                    val selected = category.id in selectedIds
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            val next = when {
+                                selected -> selectedIds - category.id
+                                selectedIds.size < QuickCheckInConfig.MAX_CATEGORIES ->
+                                    selectedIds + category.id
+                                else -> selectedIds
+                            }
+                            if (next != selectedIds) {
+                                selectedIds = next
+                                QuickCheckInConfig.saveCategoryIds(context, next)
+                                refreshWidget()
+                            }
+                        },
+                        label = { Text(category.name) }
+                    )
+                }
+            }
+        }
+        Text("「开始专注」使用的预设", style = MaterialTheme.typography.labelMedium)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = selectedPresetId.isEmpty(),
+                onClick = {
+                    selectedPresetId = ""
+                    QuickCheckInConfig.savePresetId(context, "")
+                    refreshWidget()
+                },
+                label = { Text("跟随当前") }
+            )
+            presetState.presets.forEach { preset ->
+                FilterChip(
+                    selected = selectedPresetId == preset.id,
+                    onClick = {
+                        selectedPresetId = preset.id
+                        QuickCheckInConfig.savePresetId(context, preset.id)
+                        refreshWidget()
+                    },
+                    label = { Text(preset.name) }
+                )
+            }
         }
     }
 }

@@ -1,5 +1,51 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.9.7：桌面小组件·B 快捷打卡卡（2026-11-14，已实现并装机 code 30，**待真机验收**）
+
+> 设计三问定稿（用户确认）：分类按钮=**跳转 APP 预填**（非一键入账）、按钮=**APP 内自选配置**、
+> 专注按钮=**一键开始指定预设**。全程遵守 v2.9.6 B/C/D 强制约束（见下「总览卡项目收尾」节）：
+> 无「点击后卡片画面要变」的交互，反馈走通知/APP 内；Trampoline/快照/0 点闹钟整套弃用
+> （B 卡无日期内容、无模式切换，均不需要）。
+
+- **新文件**（`widget/` 包，3 个）：
+  - `QuickCheckInWidget.kt`：Glance 卡（2×2，`targetCellWidth/Height=2`，min 125×110dp）。
+    布局：标题行（「快捷打卡」+ 右侧「监控中/时账」状态）→ 整宽「▶ 开始专注·预设名」钮
+    （广播）→ 2×2 分类格（`actionStartActivity` 直达记账页预填；空槽「去设置添加」跳设置页）。
+    provideGlance 全程持 `renderMutex`（companion 单例）。数据类 `QuickCheckInData.load`：
+    读配置+`focusPresetManager.state`（ensureInitialized 后取 activePreset 名）+
+    `MonitorState.enabled`。`QuickCheckInReceiver : GlanceAppWidgetReceiver`。
+  - `WidgetFocusReceiver.kt`：自定义广播（action
+    `com.example.focusreminder.widget.ACTION_START_FOCUS`，显式 component +
+    FLAG_INCLUDE_STOPPED_PACKAGES + 原生 goAsync 自管协程——照抄被删 WidgetModeReceiver
+    模板，从 git 71a7d9c~1 恢复参照）。链路：检查无障碍服务（未开→通知引导，不动状态）→
+    配置的 presetId 非空且≠当前激活则 `switchPreset` → MonitorState 开监控 + 
+    HealthCheckScheduler.schedule + cancelHealthNotification → 确认通知
+    （渠道 `widget_actions`「小组件操作」IMPORTANCE_LOW，id `NotificationIds.WIDGET_QUICK=90_004`，
+    autoCancel，点击进专注页）→ `updateAll`。日志 tag `WidgetQuick`。
+  - `QuickCheckInConfig.kt`：SharedPreferences `widget_quick_check_in`
+    （`focus_preset_id` 空串=跟随当前激活；`category_ids` 逗号串，最多 4 个）。
+- **跳转预填链路**（仿 calendar_date 先例）：
+  - `ComposeShellActivity.handleIntent` 新增解析 `prefill_category_id` extra →
+    新单例 `bookkeeping/ui/BookkeepingNavigation.kt`（仿 CalendarNavigation）requestPrefill。
+  - `BookkeepingScreen`：collect 该 flow → LaunchedEffect 置本地 `prefillCategoryId` +
+    打开弹窗 + consume；FAB 正常记账会清空预填。
+  - `TransactionEditorDialog` 新参 `prefillCategoryId`，categoryId 的 remember key
+    加入该值（init 优先级：transaction > prefill > 该类型第一个分类）。
+- **设置页配置卡**：`SettingsScreen` 新增 `WidgetQuickCard`（数据与备份与诊断之间）：
+  分类多选 FilterChip（仅支出一级未归档分类，≤4，超选忽略）+ 预设 chips
+  （「跟随当前」+ 各预设名）。改动即存即 `updateAll` 刷卡。
+- **自动刷新**：`AppContainer.registerWidgetRefresh()`（Application onCreate 调用）：
+  Room invalidationTracker 监听 `book_category` + `focusPresetManager.state.drop(1)`
+  → SharedFlow 去抖 1.5s → updateAll。注意 Glance 1.2 两个坑又踩了一遍：
+  `updateAll` 顶层扩展必须 import；`defaultWeight` 只能 Row/Column 作用域内取值，
+  CategoryGrid 改为调用处传 modifier。
+- **编译+单测通过，已覆盖安装真机（2026-11-14）**。**待用户验收**：
+  ① 装机后先重开 MonitorAccessibilityService（常规动作）；
+  ② 设置页「桌面小组件」卡选 2-4 个分类+预设；③ 长按桌面添加「快捷打卡」卡；
+  ④ 点分类按钮→记账页弹窗预填分类（冷/热进程都试）；⑤ 点开始专注→通知确认+
+  监控开启（无障碍未开时有引导通知）；⑥ 空槽「去设置添加」跳设置页；
+  ⑦ 深浅色观感。
+
 ## v2.9.6：桌面小组件·今日总览卡（2026-11-14，已装机 `b8915cd`+`a862459`，验收主体通过）
 
 > 真机 OPPO 实测：卡片渲染/本月收支/胶囊切换/待办进度全过（我 adb 实测），
