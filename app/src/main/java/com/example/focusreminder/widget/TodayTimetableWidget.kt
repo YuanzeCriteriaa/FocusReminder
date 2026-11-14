@@ -96,7 +96,7 @@ private data class TodayTimetableData(
 
 /**
  * C 今日课表卡（4×2）：展示今天 ICS 课表（进行中高亮+下一节倒计时），
- * 空态补明天第一节。遵守 v2.9.6 B/C/D 强制约束（HANDOFF）：
+ * 空态补明天第一节。遵守 v2.9.6 系列 B/C/D 强制约束（HANDOFF）：
  * 1. 卡片只做「状态展示 + 跳转入口」——整卡点击进 APP 课表页，无点击后画面变化的交互；
  * 2. provideGlance 全程持 renderMutex；
  * 3. 跨天/课程边界由精确闹钟（WidgetTimetableScheduler）重渲染，倒计时是渲染时

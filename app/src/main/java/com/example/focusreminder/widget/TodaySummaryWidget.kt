@@ -123,7 +123,7 @@ private data class TodaySummaryData(
 
 /**
  * D 今日摘要卡（2×2）：上块今日支出、下块专注+屏幕使用时间，分块各自跳转
- * （记账页/统计页）。遵守 v2.9.6 B/C/D 强制约束（HANDOFF）：
+ * （记账页/统计页）。遵守 v2.9.6 系列 B/C/D 强制约束（HANDOFF）：
  * 1. 无「点击后卡片画面要变」的交互——分块点击直达 APP 对应页（跳转入口）；
  * 2. provideGlance 全程持 renderMutex；
  * 3. 无自建精确闹钟——跨天清零搭 C 卡 0 点闹钟链（WidgetTimetableRefreshReceiver

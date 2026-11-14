@@ -80,7 +80,7 @@ private data class QuickCheckInData(
 /**
  * B 快捷打卡卡（2×2）：纯快捷记账入口。
  *
- * 遵守 v2.9.6 血泪约束（HANDOFF）：
+ * 遵守 v2.9.6(A) 血泪约束（HANDOFF）：
  * 1. 无「点击后卡片画面要变」的交互——分类按钮直达 APP 预填弹窗（跳转入口），
  *    卡片不依赖 RemoteViews 重绘做反馈；
  * 2. 所有按钮命中区 ≥48×28dp；
@@ -138,7 +138,7 @@ private fun CategoryGrid(data: QuickCheckInData, modifier: GlanceModifier) {
         val slots = data.categories + List(QuickCheckInConfig.MAX_CATEGORIES - data.categories.size) { null }
         listOf(slots.take(2), slots.drop(2)).forEachIndexed { rowIndex, rowSlots ->
             // Row 必须显式 fillMaxWidth：Glance(Flexbox) 里行宽默认收缩成内容宽，
-            // 否则按钮横向被压成细长条（v2.9.7 真机实测）
+            // 否则按钮横向被压成细长条（v2.9.6(B) 真机实测）
             Row(
                 modifier = GlanceModifier
                     .fillMaxWidth()
