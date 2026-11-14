@@ -26,6 +26,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -40,8 +41,16 @@ import kotlinx.coroutines.sync.withLock
 private val OpenRouteParam = ActionParameters.Key<String>("open_route")
 private val PrefillCategoryParam = ActionParameters.Key<String>("prefill_category_id")
 
-private val MutedColor = DayNightColorProvider(day = Color(0x8A000000), night = Color(0x8AFFFFFF))
-private val SlotBackground = DayNightColorProvider(day = Color(0x14000000), night = Color(0x14FFFFFF))
+/** 四格按位置配色（蓝/绿/橙/紫，与分类无关）：日间浅色底、夜间深色底。 */
+private val SlotColors = listOf(
+    DayNightColorProvider(day = Color(0xFFDCE8FB), night = Color(0xFF2A3B52)), // 蓝
+    DayNightColorProvider(day = Color(0xFFD6EFDD), night = Color(0xFF244032)), // 绿
+    DayNightColorProvider(day = Color(0xFFFAE8D3), night = Color(0xFF4A3826)), // 橙
+    DayNightColorProvider(day = Color(0xFFE8DEF8), night = Color(0xFF39304F))  // 紫
+)
+
+/** 格内文字/空槽提示：与四色底均保持对比。 */
+private val OnSlotColor = DayNightColorProvider(day = Color(0xE6000000), night = Color(0xE6FFFFFF))
 
 /** B 卡渲染数据：已配置分类（按配置顺序）。 */
 private data class QuickCheckInData(
@@ -106,14 +115,17 @@ private fun QuickCheckInContent(data: QuickCheckInData) {
             .background(GlanceTheme.colors.widgetBackground)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        Text(
-            text = "快捷记账",
-            style = TextStyle(
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = GlanceTheme.colors.onBackground
+        // 标题居中，与下方对称网格呼应
+        Box(modifier = GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(
+                text = "快捷记账",
+                style = TextStyle(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = GlanceTheme.colors.onBackground
+                )
             )
-        )
+        }
         Spacer(modifier = GlanceModifier.height(6.dp))
         // defaultWeight 只能在 Row/Column 作用域内取值，网格占位高度在调用处给出
         CategoryGrid(data, modifier = GlanceModifier.fillMaxWidth().defaultWeight())
@@ -127,10 +139,24 @@ private fun CategoryGrid(data: QuickCheckInData, modifier: GlanceModifier) {
         listOf(slots.take(2), slots.drop(2)).forEachIndexed { rowIndex, rowSlots ->
             // Row 必须显式 fillMaxWidth：Glance(Flexbox) 里行宽默认收缩成内容宽，
             // 否则按钮横向被压成细长条（v2.9.7 真机实测）
-            Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight().padding(top = if (rowIndex == 0) 0.dp else 6.dp)) {
+            Row(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .defaultWeight()
+                    // 行间 6dp 由两行各担 3dp，保证上下两行格高一致
+                    .padding(top = if (rowIndex == 0) 0.dp else 3.dp, bottom = if (rowIndex == 0) 3.dp else 0.dp)
+            ) {
                 rowSlots.forEachIndexed { colIndex, slot ->
-                    Box(modifier = GlanceModifier.defaultWeight().then(if (colIndex == 0) GlanceModifier else GlanceModifier.padding(start = 6.dp))) {
-                        CategorySlot(slot)
+                    val index = rowIndex * 2 + colIndex
+                    // 零基准+flexGrow：宽度设 0 后由 defaultWeight 均分剩余空间，
+                    // 分配与文字长短无关（match_parent 不收缩会挤出屏幕，wrap 基准会随文字不等宽）
+                    Box(
+                        modifier = GlanceModifier
+                            .width(0.dp)
+                            .defaultWeight()
+                            .padding(start = if (colIndex == 0) 0.dp else 3.dp, end = if (colIndex == 0) 3.dp else 0.dp)
+                    ) {
+                        CategorySlot(slot, index)
                     }
                 }
             }
@@ -139,12 +165,12 @@ private fun CategoryGrid(data: QuickCheckInData, modifier: GlanceModifier) {
 }
 
 @Composable
-private fun CategorySlot(slot: Pair<Long, String>?) {
+private fun CategorySlot(slot: Pair<Long, String>?, index: Int) {
     if (slot == null) {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(SlotBackground)
+                .background(SlotColors[index])
                 .cornerRadius(8.dp)
                 .clickable(
                     actionStartActivity<ComposeShellActivity>(
@@ -155,7 +181,7 @@ private fun CategorySlot(slot: Pair<Long, String>?) {
         ) {
             Text(
                 text = "去设置添加",
-                style = TextStyle(fontSize = 11.sp, color = MutedColor),
+                style = TextStyle(fontSize = 11.sp, color = OnSlotColor),
                 maxLines = 1
             )
         }
@@ -165,7 +191,7 @@ private fun CategorySlot(slot: Pair<Long, String>?) {
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(GlanceTheme.colors.secondary)
+            .background(SlotColors[index])
             .cornerRadius(8.dp)
             .clickable(
                 actionStartActivity<ComposeShellActivity>(
@@ -182,7 +208,7 @@ private fun CategorySlot(slot: Pair<Long, String>?) {
             style = TextStyle(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = GlanceTheme.colors.onSecondary
+                color = OnSlotColor
             ),
             maxLines = 1
         )
