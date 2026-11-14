@@ -1,5 +1,40 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.9.6：桌面小组件·今日总览卡（2026-11-14，已实现 `b8915cd`，**待真机验收**）
+
+> 设计定稿 → 本会话直接实现。编译 + 单测全过，APK 已出（code 29），
+> **手机当时未连接，尚未装机**。验收清单在下方末尾。
+
+- **实现**（新包 `widget/`，3 文件 + xml + manifest + AppContainer 挂钩）：
+  - `TodayOverviewWidget.kt`：Glance 卡片（provideGlance 一次性读 Room 快照渲染）
+    + `TodayOverviewReceiver` + `SwitchModeAction`（胶囊钮切换，DataStore
+    `widget_overview` 持久化）+ 整卡 `actionStartActivity` 带
+    `open_route="calendar"` extra（**extra 传递是否生效待真机确认**，不生效会落到
+    默认 focus 页；`ComposeShellActivity` 已加 `singleTask` 走 onNewIntent 路由）。
+  - `TodayOverviewData.kt`：快照加载（收支三列 / 日程=自建非全天+ICS 忙事件合并
+    排序，进行中高亮+剩余数；待办=今日完成/（完成+未完成）进度+前两条）+
+    `WidgetModePrefs` + `widgetMoney()` 紧凑金额（千元取整、万元 x.x万）。
+  - **刷新机制**：`AppContainer.registerWidgetRefresh()` 用 Room
+    invalidationTracker 监听 5 张表（book_transaction/todo/calendar_event/
+    calendar_task/ics_event），去抖 1.5s 后 `updateAll`；日期翻页/进行中状态由
+    provider info `updatePeriodMillis=30min` 兜底。未做 ViewModel 埋点。
+  - provider info：targetCell 4×2、initialLayout 用 `glance_default_loading_layout`。
+- **Glance 1.2 API 坑**（与 1.1 教程差异大，改了多轮）：① `ColorProvider(day,night)`
+  工厂在 `androidx.glance.color`，类型仍是 `unit.ColorProvider`（同名需 alias
+  import）；② GlanceTheme 色名改 Material3 对齐——`onWidgetBackground/primarySurface/
+  secondarySurface` 全没了，用 `onBackground/primary/secondary`；③
+  `defaultWeight` 变成 Row/Column **scope 成员扩展**，不能在 Row 外当参数传
+  （StatsRow 因此重构为 Row 内直接 Column）；④ Box/Row/Column 的 `content`
+  参数必填（空 Box 要 `{}`）；⑤ reified `actionStartActivity<T>()` 在
+  `androidx.glance.action`（core），appwidget 包只剩 Intent 重载；⑥
+  `GlanceAppWidget.updateAll` 是顶层扩展函数要 import；⑦ Room
+  invalidationTracker 的 lambda 版 `addObserver(tables){}` 不存在，用经典
+  `Observer` 子类，`onInvalidated` 签名是 `Set<String>`。
+- **验收清单**：① 长按桌面添加「时账」今日总览卡，深浅色跟随；② 收支三列与
+  APP 当日一致、记一笔后 ~2s 卡片自动刷新；③ 胶囊钮 日程⇄待办 即时切换且
+  重进后记住；④ 日程模式进行中高亮+剩余数、待办模式进度条+前两条；⑤ 整卡
+  点击进 APP 总览（日历）页——**重点验证**；⑥ 覆盖安装后记账数据完好。
+
 ## v2.9.6 准备：桌面小组件（2026-11-14，设计已定稿，待实现）
 
 > 本会话只做了设计，未写实现代码。`build.gradle.kts` 已把版本号预留为
