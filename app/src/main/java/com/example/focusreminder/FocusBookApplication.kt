@@ -28,6 +28,7 @@ class FocusBookApplication : Application() {
             container.todoRepository.rescheduleAll()
         }
         DailySummaryScheduler.scheduleFromConfig(this)
+        container.registerWidgetRefresh()
     }
 
     /**
