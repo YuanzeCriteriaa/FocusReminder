@@ -27,8 +27,13 @@
   分类多选 FilterChip（仅支出一级未归档分类，≤4，超选忽略）。改动即存即 `updateAll` 刷卡。
 - **自动刷新**：`AppContainer.registerWidgetRefresh()`（Application onCreate 调用）：
   Room invalidationTracker 监听 `book_category` → SharedFlow 去抖 1.5s → updateAll。
-  注意 Glance 1.2 两个坑又踩了一遍：`updateAll` 顶层扩展必须 import；`defaultWeight`
-  只能 Row/Column 作用域内取值，CategoryGrid 改为调用处传 modifier。
+  注意 Glance 1.2 三个坑又踩了一遍：`updateAll` 顶层扩展必须 import；`defaultWeight`
+  只能 Row/Column 作用域内取值，CategoryGrid 改为调用处传 modifier；**Row 里放
+  weighted 子元素时 Row 自身必须显式 `fillMaxWidth()`**——Glance 底层 FlexboxLayout
+  行宽默认收缩成内容宽（Compose UI 会自动撑满，Glance 不会），漏掉会把按钮压成
+  左侧细长条（be2e3bf 真机实测修复，C/D 卡同此约束）。
+- **排版压缩修复（`be2e3bf`，2026-11-14）**：真机截图确认按钮挤压后补 fillMaxWidth，
+  重新装机 adb 截图复核 2×2 铺满整卡、无截断。
 - **编译+单测通过，已覆盖安装真机（2026-11-14）**。**待用户验收**：
   ① 设置页「桌面小组件」卡选 2-4 个分类；② 长按桌面添加「快捷打卡」卡；
   ③ 点分类按钮→记账页弹窗预填分类（冷/热进程都试）；④ 空槽「去设置添加」跳设置页；
