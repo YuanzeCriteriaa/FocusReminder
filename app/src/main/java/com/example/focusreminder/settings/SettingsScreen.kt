@@ -572,7 +572,7 @@ private fun DailySummaryCard(context: android.content.Context) {
 
 /**
  * 桌面小组件卡（B 快捷打卡卡配置）：快捷分类（最多 4 个，点击直达记账页
- * 预填弹窗）+ 「开始专注」按钮指向的预设。改动即保存并刷新卡片。
+ * 预填弹窗）。改动即保存并刷新卡片。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -582,17 +582,12 @@ private fun WidgetQuickCard(context: Context) {
     val scope = rememberCoroutineScope()
     var categories by remember { mutableStateOf<List<BookCategoryEntity>>(emptyList()) }
     var selectedIds by remember { mutableStateOf<List<Long>>(emptyList()) }
-    var selectedPresetId by remember { mutableStateOf("") }
-    val presetState by container.focusPresetManager.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) {
         categories = container.bookkeepingRepository.loadCategories()
             .filter { !it.archived && it.kind == "EXPENSE" && it.parentId == null }
             .sortedBy { it.sortOrder }
-        container.focusPresetManager.ensureInitialized()
-        val config = QuickCheckInConfig.load(context)
-        selectedIds = config.categoryIds
-        selectedPresetId = config.presetId
+        selectedIds = QuickCheckInConfig.load(context).categoryIds
     }
 
     fun refreshWidget() {
@@ -601,8 +596,8 @@ private fun WidgetQuickCard(context: Context) {
 
     SettingsCard("桌面小组件") {
         Text(
-            "桌面添加「快捷打卡」卡（2×2）：点分类按钮直达记账页预填弹窗，" +
-                "点「开始专注」按所选预设开启监控（反馈走通知）。长按桌面空白处 → 小组件 → 时账。",
+            "桌面添加「快捷打卡」卡（2×2）：点分类按钮直达记账页预填弹窗。" +
+                "长按桌面空白处 → 小组件 → 时账。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -641,32 +636,6 @@ private fun WidgetQuickCard(context: Context) {
                         label = { Text(category.name) }
                     )
                 }
-            }
-        }
-        Text("「开始专注」使用的预设", style = MaterialTheme.typography.labelMedium)
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = selectedPresetId.isEmpty(),
-                onClick = {
-                    selectedPresetId = ""
-                    QuickCheckInConfig.savePresetId(context, "")
-                    refreshWidget()
-                },
-                label = { Text("跟随当前") }
-            )
-            presetState.presets.forEach { preset ->
-                FilterChip(
-                    selected = selectedPresetId == preset.id,
-                    onClick = {
-                        selectedPresetId = preset.id
-                        QuickCheckInConfig.savePresetId(context, preset.id)
-                        refreshWidget()
-                    },
-                    label = { Text(preset.name) }
-                )
             }
         }
     }

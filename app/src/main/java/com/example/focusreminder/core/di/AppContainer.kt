@@ -35,7 +35,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -145,9 +144,9 @@ class AppContainer(context: Context) {
     private var widgetRefreshRegistered = false
 
     /**
-     * B 快捷打卡卡自动刷新：记账分类表变更（增删改/归档）与专注预设切换
-     * （卡片显示预设名）→ 去抖 1.5s 后 updateAll。配置保存与专注广播各自
-     * 手动刷新，不经过这里。30min updatePeriodMillis 仍是最终兜底。
+     * B 快捷打卡卡自动刷新：记账分类表变更（增删改/归档）→ 去抖 1.5s 后
+     * updateAll。配置保存各自手动刷新，不经过这里。30min updatePeriodMillis
+     * 仍是最终兜底。
      */
     fun registerWidgetRefresh() {
         synchronized(widgetRefreshLock) {
@@ -161,9 +160,6 @@ class AppContainer(context: Context) {
                     }
                 }
             )
-            appScope.launch {
-                focusPresetManager.state.drop(1).collect { signal.tryEmit(Unit) }
-            }
             appScope.launch {
                 signal.collectLatest {
                     kotlinx.coroutines.delay(1_500)

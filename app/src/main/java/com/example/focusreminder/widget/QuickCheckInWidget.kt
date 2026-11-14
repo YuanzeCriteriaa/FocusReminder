@@ -14,7 +14,6 @@ import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -27,7 +26,6 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
-import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -35,7 +33,6 @@ import androidx.glance.unit.ColorProvider
 import androidx.glance.color.ColorProvider as DayNightColorProvider
 import com.example.focusreminder.ComposeShellActivity
 import com.example.focusreminder.FocusBookApplication
-import com.example.focusreminder.MonitorState
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -46,30 +43,14 @@ private val PrefillCategoryParam = ActionParameters.Key<String>("prefill_categor
 private val MutedColor = DayNightColorProvider(day = Color(0x8A000000), night = Color(0x8AFFFFFF))
 private val SlotBackground = DayNightColorProvider(day = Color(0x14000000), night = Color(0x14FFFFFF))
 
-/** B 卡渲染数据：预设名 + 监控状态 + 已配置分类（按配置顺序）。 */
+/** B 卡渲染数据：已配置分类（按配置顺序）。 */
 private data class QuickCheckInData(
-    val presetName: String?,
-    val monitoring: Boolean,
     val categories: List<Pair<Long, String>>
 ) {
     companion object {
         suspend fun load(context: Context): QuickCheckInData {
             val app = context.applicationContext as? FocusBookApplication
             val config = QuickCheckInConfig.load(context)
-            var presetName: String? = null
-            if (app != null) {
-                runCatching {
-                    val manager = app.container.focusPresetManager
-                    manager.ensureInitialized()
-                    val state = manager.state.value
-                    val preset = if (config.presetId.isEmpty()) {
-                        state.activePreset
-                    } else {
-                        state.presets.firstOrNull { it.id == config.presetId } ?: state.activePreset
-                    }
-                    presetName = preset?.name
-                }
-            }
             val names = if (app != null) {
                 runCatching {
                     app.container.bookkeepingRepository.loadCategories()
@@ -82,21 +63,17 @@ private data class QuickCheckInData(
             val categories = config.categoryIds.mapNotNull { id ->
                 names[id]?.let { id to it }
             }
-            return QuickCheckInData(
-                presetName = presetName,
-                monitoring = MonitorState(context).enabled,
-                categories = categories
-            )
+            return QuickCheckInData(categories = categories)
         }
     }
 }
 
 /**
- * B 快捷打卡卡（2×2）：状态展示 + 跳转入口。
+ * B 快捷打卡卡（2×2）：纯快捷记账入口。
  *
  * 遵守 v2.9.6 血泪约束（HANDOFF）：
  * 1. 无「点击后卡片画面要变」的交互——分类按钮直达 APP 预填弹窗（跳转入口），
- *    专注按钮反馈走通知；卡片不依赖 RemoteViews 重绘做反馈；
+ *    卡片不依赖 RemoteViews 重绘做反馈；
  * 2. 所有按钮命中区 ≥48×28dp；
  * 3. provideGlance 全程持 renderMutex。
  */
@@ -129,55 +106,17 @@ private fun QuickCheckInContent(data: QuickCheckInData) {
             .background(GlanceTheme.colors.widgetBackground)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "快捷打卡",
-                style = TextStyle(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = GlanceTheme.colors.onBackground
-                ),
-                modifier = GlanceModifier.defaultWeight()
-            )
-            Text(
-                text = if (data.monitoring) "监控中" else "时账",
-                style = TextStyle(fontSize = 10.sp, color = MutedColor)
-            )
-        }
-        FocusButton(data)
-        Spacer(modifier = GlanceModifier.height(6.dp))
-        // defaultWeight 只能在 Row/Column 作用域内取值，网格占位高度在调用处给出
-        CategoryGrid(data, modifier = GlanceModifier.fillMaxWidth().defaultWeight())
-    }
-}
-
-@Composable
-private fun FocusButton(data: QuickCheckInData) {
-    val label = buildString {
-        append("▶ 开始专注")
-        data.presetName?.let { append(" · ").append(it) }
-    }
-    Box(
-        modifier = GlanceModifier
-            .fillMaxWidth()
-            .height(34.dp)
-            .background(GlanceTheme.colors.primary)
-            .cornerRadius(10.dp)
-            .clickable(actionSendBroadcast(WidgetFocusReceiver.startIntent())),
-        contentAlignment = Alignment.Center
-    ) {
         Text(
-            text = label,
+            text = "快捷记账",
             style = TextStyle(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = GlanceTheme.colors.onPrimary
-            ),
-            maxLines = 1
+                color = GlanceTheme.colors.onBackground
+            )
         )
+        Spacer(modifier = GlanceModifier.height(6.dp))
+        // defaultWeight 只能在 Row/Column 作用域内取值，网格占位高度在调用处给出
+        CategoryGrid(data, modifier = GlanceModifier.fillMaxWidth().defaultWeight())
     }
 }
 
@@ -214,7 +153,7 @@ private fun CategorySlot(slot: Pair<Long, String>?) {
         ) {
             Text(
                 text = "去设置添加",
-                style = TextStyle(fontSize = 10.sp, color = MutedColor),
+                style = TextStyle(fontSize = 11.sp, color = MutedColor),
                 maxLines = 1
             )
         }
@@ -239,7 +178,7 @@ private fun CategorySlot(slot: Pair<Long, String>?) {
         Text(
             text = name,
             style = TextStyle(
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = GlanceTheme.colors.onSecondary
             ),

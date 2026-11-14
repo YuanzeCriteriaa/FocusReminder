@@ -141,10 +141,6 @@
                 android:resource="@xml/quick_check_in_widget_info" />
         </receiver>
 
-        <receiver
-            android:name=".widget.WidgetFocusReceiver"
-            android:exported="false" />
-
         <service
             android:name=".MonitorAccessibilityService"
             android:exported="false"
