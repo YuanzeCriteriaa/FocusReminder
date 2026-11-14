@@ -1,7 +1,6 @@
 package com.example.focusreminder.core.di
 
 import android.content.Context
-import androidx.room.InvalidationTracker
 import androidx.room.Room
 import com.example.focusreminder.bookkeeping.data.BookkeepingRepository
 import com.example.focusreminder.calendar.data.CalendarRepository
@@ -28,15 +27,9 @@ import com.example.focusreminder.focus.data.FocusStatsRepository
 import com.example.focusreminder.focus.data.V1Migration
 import com.example.focusreminder.focus.preset.FocusPresetManager
 import com.example.focusreminder.notifications.data.NotificationDraftRepository
-import com.example.focusreminder.widget.TodayOverviewWidget
-import androidx.glance.appwidget.updateAll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -137,37 +130,6 @@ class AppContainer(context: Context) {
             transactionDao = database.bookTransactionDao(),
             accountDao = database.bookAccountDao(),
             categoryDao = database.bookCategoryDao()
-        )
-    }
-
-    /**
-     * v2.9.6 今日总览卡：监听卡片用到的 5 张表，任一变更（手工记账/导入/OCR/
-     * 待办增删改/日程导入）去抖 1.5s 后整卡重绘。日期翻页与「进行中」状态由
-     * 系统 updatePeriodMillis（30 分钟）兜底刷新。
-     */
-    fun registerWidgetRefresh() {
-        val signal = MutableSharedFlow<Unit>(
-            extraBufferCapacity = 8,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST
-        )
-        appScope.launch {
-            signal.collectLatest {
-                delay(1_500)
-                runCatching { TodayOverviewWidget().updateAll(appContext) }
-            }
-        }
-        database.invalidationTracker.addObserver(
-            object : InvalidationTracker.Observer(
-                "book_transaction",
-                "todo",
-                "calendar_event",
-                "calendar_task",
-                "ics_event"
-            ) {
-                override fun onInvalidated(tables: Set<String>) {
-                    signal.tryEmit(Unit)
-                }
-            }
         )
     }
 }

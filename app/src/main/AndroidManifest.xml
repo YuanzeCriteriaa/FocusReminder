@@ -46,37 +46,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".widget.WidgetModeTrampolineActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.FocusReminder.Trampoline" />
-
-        <receiver
-            android:name=".widget.TodayOverviewReceiver"
-            android:exported="true"
-            android:label="@string/widget_overview_label">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/today_overview_widget_info" />
-        </receiver>
-
-        <!-- 胶囊切换广播（intent 带 FLAG_INCLUDE_STOPPED_PACKAGES，冷进程可达；
-             失败兜底拉起 WidgetModeTrampolineActivity）。显式 component 触发，无需 filter -->
-        <receiver
-            android:name=".widget.WidgetModeReceiver"
-            android:exported="false" />
-
-        <!-- 0 点自动刷新闹钟（WidgetMidnightRefresher 排程，显式 component 触发） -->
-        <receiver
-            android:name=".widget.WidgetMidnightReceiver"
-            android:exported="false" />
-
         <receiver
             android:name=".StartupReceiver"
             android:exported="true">

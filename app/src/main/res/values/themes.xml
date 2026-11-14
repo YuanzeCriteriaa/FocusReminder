@@ -4,17 +4,4 @@
         <item name="colorPrimaryVariant">@color/black</item>
         <item name="colorOnPrimary">@color/white</item>
     </style>
-
-    <!-- widget 胶囊切换中转页：悬浮窗+全透明。不能用全屏半透明主题——
-         ColorOS 桌面会当成「打开应用」给卡片播缩放转场动画，卡片变形 ~2-3s；
-         floating 窗口不产生任务转场，内容为空即完全无感 -->
-    <style name="Theme.FocusReminder.Trampoline">
-        <item name="android:windowIsFloating">true</item>
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:backgroundDimEnabled">false</item>
-        <item name="android:windowAnimationStyle">@null</item>
-        <item name="android:windowContentOverlay">@null</item>
-    </style>
 </resources>

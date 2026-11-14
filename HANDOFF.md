@@ -84,6 +84,14 @@ MonitorAccessibilityService。
 
 ### 总览卡项目收尾（2026-11-14 用户决定：放弃继续优化，保留现状，后续做 B/C/D）
 
+> **2026-11-14 更新：今日总览卡已整体删除**（用户决定不要这张卡）。
+> 已删：`widget/` 全部源码（TodayOverviewWidget/Data、WidgetModeReceiver、
+> WidgetModeTrampolineActivity、WidgetSnapshotCache、WidgetMidnightRefresher、
+> WidgetModePrefs）、provider XML、Manifest 四个组件声明、Trampoline 主题、
+> strings 两条、AppContainer.registerWidgetRefresh、Application/StartupReceiver
+> 的 0 点闹钟排程。Glance 依赖仍在 build.gradle.kts（无害）。Git 历史可随时找回。
+> **删卡后的经验与 B/C/D 设计约束仍然有效**，见下。
+
 **ColorOS 桌面懒应用（本项目最终 boss，APP 端无解，已实锤）**：桌面把
 widget 画进快照纹理，RemoteViews 更新只落到离屏视图（`AppWidgetHostView
 inflateAsync` 都执行），可见画面要等**下一次 widget 触摸**才用「上一次」
