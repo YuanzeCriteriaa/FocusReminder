@@ -12,15 +12,28 @@
 - **误报澄清**：「今天没有日程」是对的——日历历史记录弹窗列的是**整月**日程，
   当天没有就是空态。加了一行 `Log.d("WidgetOverview")` 诊断（tx/selfEvents/
   ics/todos 数量+当日窗口），排查用，保留。
-- **「待办切不过去」已定位并修复**：根因是**胶囊热区过小**（11sp 文字+3dp 内边距，
-  实际高约 4mm），手指稍偏就落到整卡点击上→打开 APP，看起来像切换失灵；
-  切换广播链路本身一直是通的。修复：内边距加大到 16dp/8dp、字号 12sp
-  （uiautomator 实测触摸盒 [819,975][969,1062]，约 6mm 高），边缘偏位点击
-  (850,1052) 实测也能切中且不触发整卡点击。
-- **DataStore 持久化已验证**：覆盖安装后模式仍是「待办」，此前「回到日程」的
-  疑点不复现。两项遗留验证只剩「整卡点击进总览页」。
-- **调试技巧**：widget 内元素坐标别按截图目测（截图被缩放，误差 ~19%），
-  用 `uiautomator dump` 拿 `glance_view_id_*` 节点的真实 bounds 再 `input tap`。
+- **「待办切不过去」根因链已查明并修复（`dbe0857`+`f347bbc`）**：两层问题。
+  ①热区过小（11sp+3dp 内边距 ≈4mm 高），点偏落到整卡点击打开 APP——已恢复
+  紧凑尺寸（12dp/4dp），命中问题不再依赖热区。②**主因：ColorOS 丢弃发往
+  已停止/冻结进程的 glance-action 广播**（force-stop、am kill 后实测 0 投递
+  日志），暖进程一直正常所以 adb 测试复现不了。修复：胶囊改
+  `actionStartActivity<WidgetModeTrampolineActivity>`（透明中转页，
+  widget PendingIntent 拉起 Activity 不受限制）。中转页三坑（都实测过）：
+  - finish 后进程被秒回收 → 后台协程随机被掐，写模式必须等渲染完一起完成；
+  - 主线程 runBlocking 阻塞 looper → Glance 的 Compose 渲染依赖主线程
+    消息队列，随机死锁（load 跑了但画面不刷新）；
+  - 冷启动渲染尾部（Room+组合+binder 推送）可超 12s，超时窗口 20s。
+  最终：透明页保持前台保活进程，Dispatchers.Default 写模式+updateAll，
+  完成（或 20s 超时兜底）后 finish；Log.d("WidgetOverview","trampoline
+  finished=...") 可观测；WorkManager 兜底 worker 仅作保险（force-stop 后
+  不调度，别依赖它）。冷进程双向切换实测通过（~2s 完成）。
+- **调试经验**：widget 元素坐标用 `uiautomator dump` 拿 `glance_view_id_*`
+  bounds（截图目测有 ~19% 缩放误差）；`adb shell screenrecord` 录屏可回放
+  点击时序（本模型读不了视频，用截图+日志替代）。
+- **DataStore 持久化已验证**：覆盖安装后模式保留。
+- **装机副作用（重要）**：每次 `adb install -r` 都会停掉 MonitorAccessibilityService
+  并弹风险确认弹窗（需手动重开）；调试用 `am force-stop` 也会停服务。
+  今天调试共触发多次，用户问过原因——日常使用不会发生。
 - **无障碍服务**：覆盖安装会停掉 MonitorAccessibilityService，需手动重开
   （系统弹「时账检测已停止」通知）。装机后常规动作，与 widget 无关。
 
