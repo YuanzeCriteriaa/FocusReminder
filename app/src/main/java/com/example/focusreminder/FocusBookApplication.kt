@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import com.example.focusreminder.bookkeeping.notify.DailySummaryScheduler
 import com.example.focusreminder.core.di.AppContainer
+import com.example.focusreminder.widget.WidgetMidnightRefresher
 import kotlinx.coroutines.launch
 
 class FocusBookApplication : Application() {
@@ -28,6 +29,7 @@ class FocusBookApplication : Application() {
             container.todoRepository.rescheduleAll()
         }
         DailySummaryScheduler.scheduleFromConfig(this)
+        WidgetMidnightRefresher.schedule(this)
         container.registerWidgetRefresh()
     }
 

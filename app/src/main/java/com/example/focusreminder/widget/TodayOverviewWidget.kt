@@ -17,6 +17,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.action.actionStartActivity
+import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -41,12 +42,13 @@ import com.example.focusreminder.R
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** 整卡点击：带 open_route extra 进入 APP 总览（日历）页。 */
 private val OpenRouteParam = ActionParameters.Key<String>("open_route")
 
-/** 胶囊钮：切到指定模式。经透明中转 Activity（广播在 ColorOS 冷进程被丢弃）。 */
-private val ModeParam = ActionParameters.Key<String>(WidgetModeTrampolineActivity.EXTRA_WIDGET_MODE)
+/** 胶囊钮：切到指定模式。经自定义广播（含 INCLUDE_STOPPED_PACKAGES，冷进程可达）。 */
 
 /** 语义色：支出红 / 收入绿，深浅色各自取值（与 APP 内 0xFFE53935 / 0xFF2E7D32 同源）。 */
 private val ExpenseColor = DayNightColorProvider(day = Color(0xFFE53935), night = Color(0xFFEF9A9A))
@@ -56,13 +58,55 @@ private val OngoingBackground = DayNightColorProvider(day = Color(0x1A2E7D32), n
 
 class TodayOverviewWidget : GlanceAppWidget() {
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val data = TodayOverviewData.load(context)
+    override suspend fun provideGlance(context: Context, id: GlanceId) = renderMutex.withLock {
+        // 胶囊切换触发的快速路径：用当日快照+新模式渲染，不重查 Room（~1s 内）；
+        // 普通刷新走全量 load() 并落快照，供下次切换使用
+        val fastMode = consumePendingFastMode()
+        var data = if (fastMode != null) {
+            WidgetSnapshotCache.load(context)
+                ?.withFreshOngoing()
+                ?.copy(mode = fastMode)
+                ?: TodayOverviewData.load(context)
+        } else {
+            TodayOverviewData.load(context)
+        }
+        // 兜底：load 期间模式可能已被切换广播改写，以 DataStore 当前值为准
+        val currentMode = WidgetModePrefs.get(context)
+        if (data.mode != currentMode) data = data.copy(mode = currentMode)
+        if (fastMode == null) {
+            WidgetSnapshotCache.save(context, data)
+        }
         provideContent {
             GlanceTheme {
                 TodayOverviewContent(data)
             }
         }
+    }
+
+    /** 快照里 ongoing/remainingCount 是上次 load 时算的，渲染前按当前时刻重算。 */
+    private fun TodayOverviewData.withFreshOngoing(): TodayOverviewData {
+        val now = System.currentTimeMillis()
+        val schedule = schedule.map { it.copy(ongoing = now >= it.startAt && now < it.endAt) }
+        return copy(schedule = schedule, remainingCount = schedule.count { it.startAt > now })
+    }
+
+    companion object {
+        /**
+         * 渲染串行锁：系统触发的重渲染（如进程重启后的 APPWIDGET_UPDATE）与胶囊
+         * 切换的快速渲染可能并发，慢的全量渲染若后推完会把切换结果顶回去
+         * （真机实测复现）。互斥锁保证最后推送的一定是最新请求。
+         */
+        internal val renderMutex = Mutex()
+
+        /**
+         * 胶囊广播设置：下次渲染走快照快速路径。同进程传递（冷进程时广播
+         * receiver 与本次 updateAll 也在同一新进程），@Volatile 保证可见性。
+         */
+        @Volatile
+        internal var pendingFastMode: String? = null
+
+        private fun consumePendingFastMode(): String? =
+            pendingFastMode.also { pendingFastMode = null }
     }
 }
 
@@ -189,11 +233,7 @@ private fun ModePill(label: String, selected: Boolean, mode: String) {
         modifier = GlanceModifier
             .background(background)
             .cornerRadius(12.dp)
-            .clickable(
-                actionStartActivity<WidgetModeTrampolineActivity>(
-                    actionParametersOf(ModeParam to mode)
-                )
-            )
+            .clickable(actionSendBroadcast(WidgetModeReceiver.switchIntent(mode)))
             .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         Text(

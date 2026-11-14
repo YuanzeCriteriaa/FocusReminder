@@ -40,13 +40,13 @@ data class WidgetScheduleItem(
     val startAt: Long,
     val endAt: Long,
     val ongoing: Boolean
-)
+) : java.io.Serializable
 
 /** 待办条目。 */
 data class WidgetTodoItem(
     val title: String,
     val timeLabel: String?
-)
+) : java.io.Serializable
 
 /** 今日总览卡的一次快照。 */
 data class TodayOverviewData(
@@ -60,7 +60,7 @@ data class TodayOverviewData(
     val doneCount: Int,
     val totalCount: Int,
     val todos: List<WidgetTodoItem>
-) {
+) : java.io.Serializable {
         companion object {
             private const val TAG = "WidgetOverview"
 
