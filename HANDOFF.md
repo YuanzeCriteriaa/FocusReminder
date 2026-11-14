@@ -37,36 +37,49 @@
 - **无障碍服务**：覆盖安装会停掉 MonitorAccessibilityService，需手动重开
   （系统弹「时账检测已停止」通知）。装机后常规动作，与 widget 无关。
 
-## v2.9.6 后续：widget 体验修复（2026-11-14 用户验收反馈，待实现）
+## v2.9.6 后续：widget 体验修复（2026-11-14 已实现并装机，真机实测通过）
 
 用户真机验收结论与决策（已确认，不要再问）：
-1. **点胶囊整卡变形未修好**（floating 主题无效）——变形来自「拉起 Activity」
-   本身（桌面当打开应用播缩放转场）。
+1. ~~点胶囊整卡变形~~ **已修**：胶囊改自定义广播（无 Activity = 无转场）。
 2. 整卡点击落点：用户说没影响，**不需要改**。
-3. extras 编组已被用户实测证明正常（切换方向始终正确），降级 toggle 路径
-   无需关心。
-4. **切换延迟 2-3s = 严重问题，要求即时切换**。物理下限：widget 画面只能由
-   APP 推送，目标「无变形 + 1s 内（热态）/2s 内（冷态）」。
-5. **跨天不主动刷新 = 比较严重，要做 0 点自动刷新**（复用 DailySummaryScheduler
-   的精确闹钟模式 + BOOT 重排；提醒：updatePeriodMillis 30min 兜底已有）。
+3. extras 编组已被用户实测证明正常（现改用 action 区分模式，extra 仅兜底）。
+4. ~~切换延迟 2-3s~~ **已修**：快照缓存跳过 Room，实测热态 7-53ms、
+   冷态 10-20ms（receiver done 日志），无变形。
+5. ~~跨天不主动刷新~~ **已修**：0 点精确闹钟（见下）。
 6. 深色模式观感未测——**下次会话要主动提醒用户测试深色模式**。
 7. 单设备 OPPO 适配未知：暂无影响。8. 无障碍副作用：用户接受。
 
-**统一修复方案（下一会话执行）**：胶囊切换从「透明中转 Activity」改回
-**广播**，但用自定义 Receiver + `PendingIntent.getBroadcast` 时给 intent 加
-`Intent.FLAG_INCLUDE_STOPPED_PACKAGES`（标准 Android 默认拒收已停止包的广播，
-Glance 内置广播没加这个标志——这就是冷进程被丢的真正机制，待实测验证）；
-无 Activity = 无变形 + 无 Activity 启动开销。配合**快照缓存**：load() 后把
-TodayOverviewData 序列化到缓存文件，切换路径用缓存+新模式直接渲染、不重查
-Room，热态 ~0.5-1s。实现注意：
-- 自定义 receiver 走 `actionStartBroadcastReceiver(Intent, params)`（Glance
-  appwidget 包有 Intent 重载）或自建 PendingIntent；receiver 里 goAsync() +
-  协程渲染，完成后自己 finish 语义（无 activity）。
-- 若 FLAG_INCLUDE_STOPPED_PACKAGES 实测仍被 ColorOS 丢（要真机 force-stop
-  验证），保留现有 Activity 方案作为冷态兜底：广播接收器内检测渲染失败时
-  fallback 启动中转页。两个方案都已在手，别重蹈「单方案赌死」。
-- 验收动作：force-stop 冷态 + 正常热态各点两个胶囊，确认方向正确、无变形、
-  记录延迟；跨天验证可改系统时间或等次日。
+**最终实现（`广播+快照缓存+渲染互斥锁`，2026-11-14 装机验证）**：
+- `WidgetModeReceiver`：自定义广播 receiver，intent 显式
+  `FLAG_INCLUDE_STOPPED_PACKAGES` + component 显式。Glance 1.2.0 的
+  `actionSendBroadcast(Intent)`（androidx.glance.appwidget.action 包）会
+  **原样透传我们传入的 Intent** 构建 PendingIntent（只补 FLAG_IMMUTABLE），
+  自定义 flags 可用——已反编译 SendBroadcastActionKt/ApplyActionApi31Impl 确认。
+  注意 Glance 的 `goAsync()` 扩展是 internal，用 Android 原生 goAsync() + 自管协程。
+- `WidgetSnapshotCache`：`TodayOverviewData`（已 implements Serializable）+
+  当日 epochDay 写 cacheDir（原子 rename）；跨天/损坏返回 null 走全量加载。
+- **并发渲染竞态（真机复现过）**：进程重启后系统触发的慢速全量渲染与快速
+  切换渲染并发，慢渲染后推完会把切换结果顶回旧模式。修复：provideGlance
+  全程持 `TodayOverviewWidget.renderMutex`（Mutex 公平队列，最后推送=最新
+  请求）+ 渲染前以 DataStore 当前模式为准兜底。
+- fallback 链：快照缺失/8s 超时/渲染异常 → 拉起原透明中转 Activity。
+- **0 点自动刷新**：`WidgetMidnightRefresher`（setExactAndAllowWhileIdle，
+  复用日历提醒模式）→ `WidgetMidnightReceiver`（先排下一天再全量刷新+重建
+  快照）；APP 启动（FocusBookApplication）、BOOT、MY_PACKAGE_REPLACED
+  （StartupReceiver）三处重排；dumpsys alarm 实测注册成功。30min
+  updatePeriodMillis 仍是最终兜底。
+- **实测发现（重要，别误判成 bug）**：
+  - NotificationListenerService 被系统重绑会让进程在 force-stop 后 ~0.2-1s
+    内拉活、stopped 标志秒清——这台机器上「真 stopped」窗口极窄；
+  - force-stop 后 OPPO 桌面会**延迟应用** widget 更新（系统侧 dumpsys
+    appwidget 的 views 已是最新，launcher 不重绘，直到下次触摸交互）——
+    纯 adb 调试场景，用户日常不 force-stop，不会遇到；
+  - launcher 重装/更新后可能跳回第一屏，且 force-stop 后立刻点胶囊会撞上
+    重渲染换 RemoteViews 导致点到整卡——冷态测试要等 ~5s 再点。
+
+**剩余验证（用户日常使用）**：深色模式观感（下次主动提醒）；整卡点击进
+总览页；0 点自动刷新实际跨天效果（改系统时间或等次日）。装机后记得重开
+MonitorAccessibilityService。
 
 
 ## v2.9.6 准备：桌面小组件（2026-11-14，设计已定稿，待实现）
