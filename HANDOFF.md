@@ -1,12 +1,17 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
-## v2.9.7：桌面小组件·B 快捷打卡卡（2026-11-14，已实现并装机 code 30，**待真机验收**）
+## v2.9.7：桌面小组件·B 快捷打卡卡（2026-11-14，已实现并装机 code 30，排版/配色已验收）
 
 > 设计定稿（用户确认，**后改为仅快捷记账**）：分类按钮=**跳转 APP 预填**（非一键入账）、
 > 按钮=**APP 内自选配置**；初版的「开始专注」按钮及预设配置已按用户要求整体移除
 > （WidgetFocusReceiver/通知 id/预设监听均已删）。全程遵守 v2.9.6 B/C/D 强制约束
 > （见下「总览卡项目收尾」节）：无「点击后卡片画面要变」的交互；
 > Trampoline/快照/0 点闹钟整套弃用（B 卡无日期内容、无模式切换，均不需要）。
+>
+> **下一步 = C 今日课表卡 4×3**（见下 Backlog 节；复用 v2.9.4 课表数据，进行中高亮+
+> 下一节倒计时）。实现直接参照本节 B 卡：QuickCheckInWidget 骨架、renderMutex、
+> 四个 Glance 布局坑（含零基准等分）、quick_check_in_widget_info.xml、
+> Manifest receiver 写法。D 专注状态条 4×1 在 C 之后。
 
 - **新文件**（`widget/` 包，2 个）：
   - `QuickCheckInWidget.kt`：Glance 卡（2×2，`targetCellWidth/Height=2`，min 125×110dp）。
