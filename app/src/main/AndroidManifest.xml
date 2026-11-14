@@ -46,6 +46,14 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".widget.WidgetModeTrampolineActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.FocusReminder.Transparent" />
+
         <receiver
             android:name=".widget.TodayOverviewReceiver"
             android:exported="true"

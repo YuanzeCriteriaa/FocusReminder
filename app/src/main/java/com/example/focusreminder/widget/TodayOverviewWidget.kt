@@ -16,9 +16,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LinearProgressIndicator
-import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.action.actionStartActivity
-import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -47,8 +45,8 @@ import java.time.format.DateTimeFormatter
 /** 整卡点击：带 open_route extra 进入 APP 总览（日历）页。 */
 private val OpenRouteParam = ActionParameters.Key<String>("open_route")
 
-/** 模式切换广播的参数。 */
-private val SwitchModeParam = ActionParameters.Key<String>("widget_mode")
+/** 胶囊钮：切到指定模式。经透明中转 Activity（广播在 ColorOS 冷进程被丢弃）。 */
+private val ModeParam = ActionParameters.Key<String>(WidgetModeTrampolineActivity.EXTRA_WIDGET_MODE)
 
 /** 语义色：支出红 / 收入绿，深浅色各自取值（与 APP 内 0xFFE53935 / 0xFF2E7D32 同源）。 */
 private val ExpenseColor = DayNightColorProvider(day = Color(0xFFE53935), night = Color(0xFFEF9A9A))
@@ -70,19 +68,6 @@ class TodayOverviewWidget : GlanceAppWidget() {
 
 class TodayOverviewReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TodayOverviewWidget()
-}
-
-/** 胶囊钮：切换 日程|待办，选择持久化后立即重绘。 */
-class SwitchModeAction : ActionCallback {
-    override suspend fun onAction(
-        context: Context,
-        glanceId: GlanceId,
-        parameters: ActionParameters
-    ) {
-        val mode = parameters[SwitchModeParam] ?: return
-        WidgetModePrefs.set(context, mode)
-        TodayOverviewWidget().update(context, glanceId)
-    }
 }
 
 @Composable
@@ -203,15 +188,18 @@ private fun ModePill(label: String, selected: Boolean, mode: String) {
     Box(
         modifier = GlanceModifier
             .background(background)
-            .cornerRadius(15.dp)
-            .clickable(actionRunCallback<SwitchModeAction>(actionParametersOf(SwitchModeParam to mode)))
-            // 热区加大：3dp 内边距时胶囊仅 ~4mm 高，手指易点偏落到整卡点击（打开 APP）
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .cornerRadius(12.dp)
+            .clickable(
+                actionStartActivity<WidgetModeTrampolineActivity>(
+                    actionParametersOf(ModeParam to mode)
+                )
+            )
+            .padding(horizontal = 12.dp, vertical = 4.dp)
     ) {
         Text(
             text = label,
             style = TextStyle(
-                fontSize = 12.sp,
+                fontSize = 11.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 color = content
             )
