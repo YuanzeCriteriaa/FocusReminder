@@ -145,13 +145,13 @@ private fun HeaderRow(data: TodayOverviewData) {
 private fun StatsRow(data: TodayOverviewData) {
     Row(modifier = GlanceModifier.fillMaxWidth().padding(top = 6.dp)) {
         Column(modifier = GlanceModifier.defaultWeight()) {
-            StatColumn("总支出", widgetMoney(data.expenseCents), ExpenseColor)
+            StatColumn("支出", widgetMoney(data.expenseCents), ExpenseColor)
         }
         Column(modifier = GlanceModifier.defaultWeight()) {
-            StatColumn("总收入", widgetMoney(data.incomeCents), IncomeColor)
+            StatColumn("收入", widgetMoney(data.incomeCents), IncomeColor)
         }
         Column(modifier = GlanceModifier.defaultWeight()) {
-            StatColumn("余额", widgetMoney(data.balanceCents), GlanceTheme.colors.onBackground)
+            StatColumn("结余", widgetMoney(data.balanceCents), GlanceTheme.colors.onBackground)
         }
     }
 }

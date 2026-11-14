@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">时账</string>
     <string name="accessibility_service_desc">用于实时识别当前正在前台使用的应用，以便在你停留超过设定时长时发出提醒。本服务仅读取当前前台应用信息，不执行任何自动操作。</string>
-    <string name="widget_overview_description">今日收支与日程、待办一览</string>
+    <string name="widget_overview_label">今日总览</string>
+    <string name="widget_overview_description">本月收支与今日日程、待办一览</string>
 </resources>

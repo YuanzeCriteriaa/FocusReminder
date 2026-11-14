@@ -61,43 +61,54 @@ data class TodayOverviewData(
     val totalCount: Int,
     val todos: List<WidgetTodoItem>
 ) {
-    companion object {
-        suspend fun load(context: Context): TodayOverviewData {
-            val app = context.applicationContext as FocusBookApplication
-            val container = app.container
-            val zone = ZoneId.systemDefault()
-            val today = LocalDate.now()
-            val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
-            val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            val now = System.currentTimeMillis()
+        companion object {
+            private const val TAG = "WidgetOverview"
 
-            // 上半区：今日收支
-            val transactions = container.bookkeepingRepository.loadTransactions(start, end)
-            val expense = transactions.filter { it.type == "EXPENSE" }.sumOf { it.amountCents }
-            val income = transactions.filter { it.type == "INCOME" }.sumOf { it.amountCents }
+            suspend fun load(context: Context): TodayOverviewData {
+                val app = context.applicationContext as FocusBookApplication
+                val container = app.container
+                val zone = ZoneId.systemDefault()
+                val today = LocalDate.now()
+                val dayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
+                val dayEnd = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                val now = System.currentTimeMillis()
 
-            // 下半区·日程：自建日程（启用、非全天）+ ICS 忙事件（非 transparent、非全天）
-            val selfEvents = container.calendarRepository
-                .eventsBetween(start, end).first()
-                .filter { it.enabled && !it.allDay && it.endAt > start && it.startAt < end }
-            val icsEvents = container.icsRepository.occurrencesBetween(start, end)
-                .filter { !it.transparent && !it.allDay && it.endAt > start && it.startAt < end }
-            val schedule = (
-                selfEvents.map { it.toWidgetItem(now) } +
-                    icsEvents.map { it.toWidgetItem(now) }
-                ).sortedBy { it.startAt }
-            val remaining = schedule.count { it.startAt > now }
+                // 上半区：本月收支（与记账页头部「支出/收入/结余」同口径）
+                val monthStart = today.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                val monthEnd = today.plusMonths(1).withDayOfMonth(1)
+                    .atStartOfDay(zone).toInstant().toEpochMilli()
+                val transactions = container.bookkeepingRepository.loadTransactions(monthStart, monthEnd)
+                val expense = transactions.filter { it.type == "EXPENSE" }.sumOf { it.amountCents }
+                val income = transactions.filter { it.type == "INCOME" }.sumOf { it.amountCents }
 
-            // 下半区·待办：今日完成 /（今日完成 + 全部未完成）
-            val allTodos = container.todoRepository.loadAll()
-            val doneCount = allTodos.count {
-                it.completedAt != null && it.completedAt >= start && it.completedAt < end
-            }
-            val active = allTodos
-                .filter { it.completedAt == null && it.enabled }
-                .sortedBy { it.startAt }
+                // 下半区·日程：自建日程（启用、非全天）+ ICS 忙事件（非 transparent、非全天）
+                val selfEvents = container.calendarRepository
+                    .eventsBetween(dayStart, dayEnd).first()
+                    .filter { it.enabled && !it.allDay && it.endAt > dayStart && it.startAt < dayEnd }
+                val icsEvents = container.icsRepository.occurrencesBetween(dayStart, dayEnd)
+                    .filter { !it.transparent && !it.allDay && it.endAt > dayStart && it.startAt < dayEnd }
+                val schedule = (
+                    selfEvents.map { it.toWidgetItem(now) } +
+                        icsEvents.map { it.toWidgetItem(now) }
+                    ).sortedBy { it.startAt }
+                val remaining = schedule.count { it.startAt > now }
 
-            return TodayOverviewData(
+                // 下半区·待办：今日完成 /（今日完成 + 全部未完成）
+                val allTodos = container.todoRepository.loadAll()
+                val doneCount = allTodos.count {
+                    it.completedAt != null && it.completedAt >= dayStart && it.completedAt < dayEnd
+                }
+                val active = allTodos
+                    .filter { it.completedAt == null && it.enabled }
+                    .sortedBy { it.startAt }
+
+                android.util.Log.d(
+                    TAG,
+                    "load tx=${transactions.size} selfEvents=${selfEvents.size} " +
+                        "ics=${icsEvents.size} todos=${active.size} day=[$dayStart,$dayEnd)"
+                )
+
+                return TodayOverviewData(
                 dateLabel = "${today.monthValue}月${today.dayOfMonth}日 ${weekdayName(today)}",
                 expenseCents = expense,
                 incomeCents = income,
