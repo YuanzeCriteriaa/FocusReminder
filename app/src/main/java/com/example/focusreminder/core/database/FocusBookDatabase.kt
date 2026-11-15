@@ -30,9 +30,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         NotificationRuleEntity::class,
         PaymentDraftEntity::class,
         TodoEntity::class,
-        IcsEventEntity::class
+        IcsEventEntity::class,
+        AssignmentEntity::class
     ],
-    version = 14,
+    version = 15,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -54,6 +55,7 @@ abstract class FocusBookDatabase : RoomDatabase() {
     abstract fun paymentDraftDao(): PaymentDraftDao
     abstract fun todoDao(): TodoDao
     abstract fun icsEventDao(): IcsEventDao
+    abstract fun assignmentDao(): AssignmentDao
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -599,5 +601,35 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
     // v2.9.8 课程作业导入：todo 增加外部唯一键（如 "canvas:<assignment_id>"）做重复导入去重
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE todo ADD COLUMN externalKey TEXT")
+    }
+}
+
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    // v2.9.9 独立作业模块：新建 assignment 表，并把 v2.9.8 导入的 canvas 代办迁过来
+    //（title/notes→course/startAt→dueAt，completedAt 完成状态保留），迁完删除对应代办。
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS assignment (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                title TEXT NOT NULL,
+                course TEXT,
+                dueAt INTEGER NOT NULL,
+                completedAt INTEGER,
+                externalKey TEXT,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_assignment_dueAt ON assignment (dueAt)")
+        db.execSQL(
+            """
+            INSERT INTO assignment (title, course, dueAt, completedAt, externalKey, createdAt, updatedAt)
+            SELECT title, notes, startAt, completedAt, externalKey, createdAt, createdAt
+            FROM todo WHERE externalKey LIKE 'canvas:%'
+            """.trimIndent()
+        )
+        db.execSQL("DELETE FROM todo WHERE externalKey LIKE 'canvas:%'")
     }
 }

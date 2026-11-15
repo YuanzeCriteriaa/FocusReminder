@@ -4,10 +4,9 @@ import android.content.Context
 import com.google.gson.Gson
 
 /**
- * 课程作业导入（v2.9.8）配置：从 Canvas LMS REST API 手动导入作业为代办。
+ * 课程作业导入（v2.9.8）配置：从 Canvas LMS REST API 手动导入作业为独立「作业」模块。
  * baseUrl = Canvas 实例地址（默认西湖大学 canvas.westlake.edu.cn）；
- * token = 用户在 Canvas 网页端「个人设置 → New Access Token」生成的访问令牌；
- * notifyStrong = 导入的作业代办是否用强提醒（常驻通知），默认强。
+ * token = 用户在 Canvas 网页端「个人设置 → New Access Token」生成的访问令牌。
  * 存储/解释口径照 TimetableFocusLink / QuietHours：SharedPreferences + Gson，单例 object。
  * 仅在手动点「导入作业」时联网，无后台自动同步。
  */
@@ -15,8 +14,7 @@ object CanvasImportConfig {
 
     data class Config(
         val baseUrl: String = DEFAULT_BASE_URL,
-        val token: String = "",
-        val notifyStrong: Boolean = true
+        val token: String = ""
     ) {
         fun effective(): Config = copy(
             baseUrl = baseUrl.trim().trimEnd('/'),

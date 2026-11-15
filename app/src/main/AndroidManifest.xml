@@ -111,6 +111,14 @@
         </receiver>
 
         <receiver
+            android:name=".assignment.notify.AssignmentReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.focusreminder.assignment.ACTION_DUE" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
             android:name=".AckReceiver"
             android:exported="false">
             <intent-filter>

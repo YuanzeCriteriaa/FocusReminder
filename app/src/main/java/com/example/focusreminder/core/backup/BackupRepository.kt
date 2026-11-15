@@ -17,6 +17,7 @@ import com.example.focusreminder.core.database.FocusDailyUsageEntity
 import com.example.focusreminder.core.database.FocusMonthlyAggEntity
 import com.example.focusreminder.core.database.FocusRuleEntity
 import com.example.focusreminder.core.database.FocusSegmentEntity
+import com.example.focusreminder.core.database.AssignmentEntity
 import com.example.focusreminder.core.database.ReminderItemEntity
 import com.example.focusreminder.core.database.ReminderOccurrenceEntity
 import com.example.focusreminder.core.database.TodoEntity
@@ -54,7 +55,8 @@ data class BackupPayload(
     val calendarCompletionLogs: List<CalendarCompletionLogEntity>? = null,
     val reminderItems: List<ReminderItemEntity>? = null,
     val reminderOccurrences: List<ReminderOccurrenceEntity>? = null,
-    val todoItems: List<TodoEntity>? = null
+    val todoItems: List<TodoEntity>? = null,
+    val assignments: List<AssignmentEntity>? = null
 )
 
 data class BackupImportResult(
@@ -65,7 +67,8 @@ data class BackupImportResult(
     val calendarEvents: Int,
     val calendarTasks: Int,
     val reminderItems: Int = 0,
-    val todoItems: Int = 0
+    val todoItems: Int = 0,
+    val assignments: Int = 0
 )
 
 class BackupFormatException(message: String) : Exception(message)
@@ -106,7 +109,8 @@ class BackupRepository(
         calendarCompletionLogs = database.calendarCompletionLogDao().loadAllBackup(),
         reminderItems = database.reminderItemDao().loadAllBackup(),
         reminderOccurrences = database.reminderOccurrenceDao().loadAllBackup(),
-        todoItems = database.todoDao().loadAllBackup()
+        todoItems = database.todoDao().loadAllBackup(),
+        assignments = database.assignmentDao().loadAllBackup()
     )
 
     suspend fun writeTransactionsCsvTo(output: OutputStream): Unit = withContext(Dispatchers.IO) {
@@ -195,6 +199,8 @@ class BackupRepository(
         val reminderOccurrences = payload.reminderOccurrences.orEmpty()
         // 旧备份没有 todoItems（null）：保持本机代办不动，避免旧备份"恢复"时误清空。
         val todoItems = payload.todoItems
+        // 旧备份没有 assignments（null）：同样保持本机作业不动。
+        val assignments = payload.assignments
 
         database.withTransaction {
             database.focusRuleDao().deleteAll()
@@ -235,6 +241,10 @@ class BackupRepository(
                 database.todoDao().deleteAll()
                 database.todoDao().insertAllBackup(todoItems)
             }
+            if (assignments != null) {
+                database.assignmentDao().deleteAll()
+                database.assignmentDao().insertAllBackup(assignments)
+            }
         }
 
         BackupImportResult(
@@ -245,7 +255,8 @@ class BackupRepository(
             calendarEvents = calendarEvents.size,
             calendarTasks = calendarTasks.size,
             reminderItems = reminderItems.size,
-            todoItems = todoItems?.size ?: 0
+            todoItems = todoItems?.size ?: 0,
+            assignments = assignments?.size ?: 0
         )
     }
 

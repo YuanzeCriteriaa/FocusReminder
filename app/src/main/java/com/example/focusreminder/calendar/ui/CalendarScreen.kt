@@ -78,6 +78,9 @@ import com.example.focusreminder.calendar.data.ReminderInput
 import com.example.focusreminder.calendar.data.ReminderOverviewItem
 import com.example.focusreminder.calendar.data.ReminderRules
 import com.example.focusreminder.calendar.data.ReminderScheduleCalculator
+import com.example.focusreminder.assignment.data.AssignmentLogic
+import com.example.focusreminder.assignment.ui.AssignmentEditorDialog
+import com.example.focusreminder.core.database.AssignmentEntity
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
 import com.example.focusreminder.core.database.ReminderItemEntity
@@ -94,6 +97,13 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     val activeTodos by viewModel.activeTodos.collectAsStateWithLifecycle()
     val disabledTodos by viewModel.disabledTodos.collectAsStateWithLifecycle()
     val completedTodos by viewModel.completedTodos.collectAsStateWithLifecycle()
+    val allAssignments by viewModel.assignments.collectAsStateWithLifecycle()
+    val unfinishedAssignments = remember(allAssignments) {
+        allAssignments.filter { it.completedAt == null }
+    }
+    val completedAssignments = remember(allAssignments) {
+        allAssignments.filter { it.completedAt != null }
+    }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -193,6 +203,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                         disabledTodos = disabledTodos,
                         completedTodos = completedTodos,
                         overviewReminders = overviewReminders,
+                        assignments = unfinishedAssignments,
+                        completedAssignments = completedAssignments,
                         onOpenDialog = { activeDialog = it }
                     )
                 } else {
@@ -259,6 +271,10 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                         onClick = { activeDialog = CalendarDialog.ReminderEditor(null) },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("提醒（到点持续通知）") }
+                    TextButton(
+                        onClick = { activeDialog = CalendarDialog.AssignmentEditor(null) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("作业（有截止时间，截止前常驻提醒）") }
                 }
             },
             confirmButton = {
@@ -298,6 +314,13 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             onSave = viewModel::saveTodo,
             onDelete = viewModel::deleteTodo,
             conflictChecker = viewModel::icsConflictsForTodo
+        )
+
+        is CalendarDialog.AssignmentEditor -> AssignmentEditorDialog(
+            assignment = dialog.assignment,
+            onDismiss = { activeDialog = null },
+            onSave = viewModel::saveAssignment,
+            onDelete = viewModel::deleteAssignment
         )
 
         CalendarDialog.Search -> CalendarSearchDialog(
@@ -346,6 +369,8 @@ private fun CalendarMainPage(
     disabledTodos: List<TodoEntity>,
     completedTodos: List<TodoEntity>,
     overviewReminders: List<ReminderOverviewItem>,
+    assignments: List<AssignmentEntity>,
+    completedAssignments: List<AssignmentEntity>,
     onOpenDialog: (CalendarDialog) -> Unit
 ) {
     var calendarExpanded by rememberSaveable { mutableStateOf(false) }
@@ -392,6 +417,7 @@ private fun CalendarMainPage(
             reminderItems = overviewReminders,
             activeTodos = activeTodos,
             completedTodos = completedTodos,
+            assignments = assignments,
             eventTime = viewModel::timeRange,
             taskTime = viewModel::taskTime,
             onOpenHistory = { onOpenDialog(CalendarDialog.History) },
@@ -409,7 +435,10 @@ private fun CalendarMainPage(
             onReminderComplete = viewModel::completePendingReminder,
             onSnooze = viewModel::snoozePendingReminder,
             onSkip = viewModel::skipPendingReminder,
-            onTodoEdit = { todo -> onOpenDialog(CalendarDialog.TodoEditor(todo)) }
+            onTodoEdit = { todo -> onOpenDialog(CalendarDialog.TodoEditor(todo)) },
+            onAssignmentEdit = { assignment ->
+                onOpenDialog(CalendarDialog.AssignmentEditor(assignment))
+            }
         )
 
         HorizontalDivider(Modifier.padding(top = 4.dp))
@@ -437,7 +466,9 @@ private fun CalendarMainPage(
             contentPadding = PaddingValues(bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            if (dayEvents.isEmpty() && dayTasks.isEmpty() && dayReminders.isEmpty()) {
+            if (dayEvents.isEmpty() && dayTasks.isEmpty() && dayReminders.isEmpty() &&
+                assignments.isEmpty()
+            ) {
                 item {
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(24.dp)) {
@@ -518,6 +549,31 @@ private fun CalendarMainPage(
                                 onOpenDialog(CalendarDialog.TodoEditor(todo))
                             }
                         )
+                    }
+                }
+                if (assignments.isNotEmpty()) {
+                    item {
+                        SectionLabel("作业")
+                    }
+                    items(assignments, key = { "assignment-${it.id}" }) { assignment ->
+                        AssignmentRow(
+                            assignment = assignment,
+                            onComplete = { viewModel.completeAssignment(assignment.id) },
+                            onClick = {
+                                onOpenDialog(CalendarDialog.AssignmentEditor(assignment))
+                            }
+                        )
+                    }
+                    if (completedAssignments.isNotEmpty()) {
+                        item(key = "assignment-completed") {
+                            CompletedAssignmentsBlock(
+                                completed = completedAssignments,
+                                onUndo = viewModel::undoCompleteAssignment,
+                                onEdit = { assignment ->
+                                    onOpenDialog(CalendarDialog.AssignmentEditor(assignment))
+                                }
+                            )
+                        }
                     }
                 }
                 if (disabledTodos.isNotEmpty()) {
@@ -928,6 +984,7 @@ private sealed interface CalendarDialog {
     data class TaskEditor(val task: CalendarTaskEntity?) : CalendarDialog
     data class ReminderEditor(val reminder: ReminderItemEntity?) : CalendarDialog
     data class TodoEditor(val todo: TodoEntity?) : CalendarDialog
+    data class AssignmentEditor(val assignment: AssignmentEntity?) : CalendarDialog
     data object Search : CalendarDialog
     data object History : CalendarDialog
 }
@@ -1010,6 +1067,7 @@ private fun OverviewCard(
     reminderItems: List<ReminderOverviewItem>,
     activeTodos: List<TodoEntity>,
     completedTodos: List<TodoEntity>,
+    assignments: List<AssignmentEntity>,
     eventTime: (CalendarEventEntity) -> String,
     taskTime: (CalendarTaskEntity) -> String,
     onOpenHistory: () -> Unit,
@@ -1021,7 +1079,8 @@ private fun OverviewCard(
     onReminderComplete: (Long) -> Unit,
     onSnooze: (Long) -> Unit,
     onSkip: (Long) -> Unit,
-    onTodoEdit: (TodoEntity) -> Unit
+    onTodoEdit: (TodoEntity) -> Unit,
+    onAssignmentEdit: (AssignmentEntity) -> Unit
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val zone = ZoneId.systemDefault()
@@ -1049,6 +1108,7 @@ private fun OverviewCard(
             add("提醒 $activeReminders 条" + if (pendingReminders.isNotEmpty()) "（${pendingReminders.size} 待确认）" else "")
         }
         if (activeTodos.isNotEmpty()) add("代办 ${activeTodos.size} 条")
+        if (assignments.isNotEmpty()) add("作业 ${assignments.size} 条")
     }.joinToString(" · ").ifEmpty { "没有进行中的日程、截止、提醒或代办" }
     Card(
         modifier = Modifier
@@ -1076,7 +1136,7 @@ private fun OverviewCard(
             }
             if (expanded) {
                 if (events.isEmpty() && tasks.isEmpty() && reminderItems.isEmpty() &&
-                    activeTodos.isEmpty() && completedTodos.isEmpty()
+                    activeTodos.isEmpty() && completedTodos.isEmpty() && assignments.isEmpty()
                 ) {
                     Text(
                         "新建日程、截止、提醒或代办后会显示在这里。",
@@ -1140,6 +1200,24 @@ private fun OverviewCard(
                             )
                             activeTodos.forEach { todo ->
                                 TodoOverviewRow(todo = todo, onClick = { onTodoEdit(todo) })
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        OverviewSectionTitle("作业")
+                        if (assignments.isEmpty()) {
+                            OverviewSectionEmpty("没有未完成的作业。")
+                        } else {
+                            Text(
+                                "未完成",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                            assignments.forEach { assignment ->
+                                OverviewAssignmentRow(
+                                    assignment = assignment,
+                                    onClick = { onAssignmentEdit(assignment) }
+                                )
                             }
                         }
                     }
@@ -1422,6 +1500,138 @@ private fun TodoOverviewRow(
 private fun Long.todoCompletedTime(): String =
     Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("M 月 d 日 HH:mm", Locale.getDefault()))
+
+/** 作业行（日视图「作业」区块）：勾选完成，点击编辑；已过期截止标红。 */
+@Composable
+private fun AssignmentRow(
+    assignment: AssignmentEntity,
+    onComplete: () -> Unit,
+    onClick: () -> Unit
+) {
+    val overdue = AssignmentLogic.isOverdue(
+        assignment.dueAt, assignment.completedAt, System.currentTimeMillis()
+    )
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = false, onCheckedChange = { onComplete() })
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable(onClick = onClick)
+                    .padding(vertical = 6.dp)
+            ) {
+                Text(
+                    assignment.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                val coursePrefix = assignment.course?.takeIf { it.isNotBlank() }?.let { "$it · " } ?: ""
+                Text(
+                    "${coursePrefix}截止 ${AssignmentLogic.formatDue(assignment.dueAt)}" +
+                        if (overdue) " · 已过期" else "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (overdue) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+/** 已完成作业折叠块：默认收起，可展开撤销完成或删除。 */
+@Composable
+private fun CompletedAssignmentsBlock(
+    completed: List<AssignmentEntity>,
+    onUndo: (Long) -> Unit,
+    onEdit: (AssignmentEntity) -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column {
+        TextButton(onClick = { expanded = !expanded }) {
+            Text(
+                (if (expanded) "收起已完成" else "已完成") + " ${completed.size} 个",
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+        if (expanded) {
+            completed.forEach { assignment ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onEdit(assignment) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = Color(0xFF00695C),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(
+                            assignment.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            textDecoration = TextDecoration.LineThrough
+                        )
+                        Text(
+                            "截止 ${AssignmentLogic.formatDue(assignment.dueAt)} · 完成于 " +
+                                (assignment.completedAt?.todoCompletedTime() ?: "—"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { onUndo(assignment.id) }) { Text("撤销") }
+                }
+            }
+        }
+    }
+}
+
+/** 作业总览行（总览卡「作业」段）。 */
+@Composable
+private fun OverviewAssignmentRow(
+    assignment: AssignmentEntity,
+    onClick: () -> Unit
+) {
+    val overdue = AssignmentLogic.isOverdue(
+        assignment.dueAt, assignment.completedAt, System.currentTimeMillis()
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Outlined.Notifications,
+            contentDescription = null,
+            tint = Color(0xFF00695C),
+            modifier = Modifier.size(18.dp)
+        )
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(
+                assignment.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Text(
+                "截止 ${AssignmentLogic.formatDue(assignment.dueAt)}" +
+                    if (overdue) " · 已过期" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (overdue) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
 
 @Composable
 private fun OverviewGroup(

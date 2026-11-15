@@ -56,6 +56,10 @@ class StickyRepostReceiver : BroadcastReceiver() {
                         intent.getLongExtra(EXTRA_RULE_ID, -1L)
                     )
 
+                    ACTION_REPOST_ASSIGNMENT ->
+                        com.example.focusreminder.assignment.notify.AssignmentNotification
+                            .repostSummary(context)
+
                     ACTION_REPOST_HEALTH -> HealthCheckReceiver.runCheck(context)
                 }
             } catch (e: Exception) {
@@ -75,6 +79,7 @@ class StickyRepostReceiver : BroadcastReceiver() {
         const val ACTION_REPOST_TODO = "${ACTION_PREFIX}_TODO"
         const val ACTION_REPOST_FOCUS = "${ACTION_PREFIX}_FOCUS"
         const val ACTION_REPOST_HEALTH = "${ACTION_PREFIX}_HEALTH"
+        const val ACTION_REPOST_ASSIGNMENT = "${ACTION_PREFIX}_ASSIGNMENT"
 
         const val EXTRA_NOTIFICATION_ID = "notification_id"
         const val EXTRA_REMINDER_ID = "reminder_id"

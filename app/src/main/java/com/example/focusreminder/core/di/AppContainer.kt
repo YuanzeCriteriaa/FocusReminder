@@ -22,6 +22,7 @@ import com.example.focusreminder.core.database.MIGRATION_10_11
 import com.example.focusreminder.core.database.MIGRATION_11_12
 import com.example.focusreminder.core.database.MIGRATION_12_13
 import com.example.focusreminder.core.database.MIGRATION_13_14
+import com.example.focusreminder.core.database.MIGRATION_14_15
 import com.example.focusreminder.core.database.TodoDao
 import com.example.focusreminder.todo.data.TodoRepository
 import com.example.focusreminder.focus.data.FocusRuleRepository
@@ -69,7 +70,8 @@ class AppContainer(context: Context) {
             MIGRATION_10_11,
             MIGRATION_11_12,
             MIGRATION_12_13,
-            MIGRATION_13_14
+            MIGRATION_13_14,
+            MIGRATION_14_15
         ).build()
     }
 
@@ -77,8 +79,12 @@ class AppContainer(context: Context) {
         TodoRepository(appContext, database.todoDao())
     }
 
+    val assignmentRepository: com.example.focusreminder.assignment.data.AssignmentRepository by lazy {
+        com.example.focusreminder.assignment.data.AssignmentRepository(appContext, database.assignmentDao())
+    }
+
     val canvasImportManager: com.example.focusreminder.todo.canvas.CanvasImportManager by lazy {
-        com.example.focusreminder.todo.canvas.CanvasImportManager(appContext, todoRepository)
+        com.example.focusreminder.todo.canvas.CanvasImportManager(appContext, assignmentRepository)
     }
 
     val focusRuleRepository: FocusRuleRepository by lazy {

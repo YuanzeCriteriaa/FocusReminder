@@ -26,6 +26,8 @@ class StartupReceiver : BroadcastReceiver() {
                 app.container.calendarRepository.rescheduleAll(context)
                 app.container.reminderRepository.rescheduleAll()
                 app.container.todoRepository.rescheduleAll()
+                // 独立作业模块：开机/覆盖安装后重排截止闹钟 + 重建汇总常驻（v2.9.9）
+                app.container.assignmentRepository.rescheduleAll()
                 // C 今日课表卡：开机/覆盖安装后重排 0 点/课程边界闹钟
                 WidgetTimetableScheduler.scheduleFromData(context)
                 // 课表联动专注：开机/覆盖安装后对账 + 重排边界闹钟链

@@ -28,6 +28,8 @@ class FocusBookApplication : Application() {
             container.notificationDraftRepository.ensureSeeded()
             container.reminderRepository.rescheduleAll()
             container.todoRepository.rescheduleAll()
+            // 独立作业模块：重排截止闹钟 + 重建汇总常驻（v2.9.9）
+            container.assignmentRepository.rescheduleAll()
             // C 今日课表卡：重排 0 点/课程边界精确闹钟（进程死亡后闹钟仍在，此处兜底）
             WidgetTimetableScheduler.scheduleFromData(this@FocusBookApplication)
             // 课表联动专注：对账（课时窗内补开会话）+ 重排边界闹钟链

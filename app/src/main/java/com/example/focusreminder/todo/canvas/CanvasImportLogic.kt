@@ -1,12 +1,13 @@
 package com.example.focusreminder.todo.canvas
 
-import com.example.focusreminder.core.database.TodoEntity
+import com.example.focusreminder.core.database.AssignmentEntity
 
 /**
  * 课程作业导入纯函数层（无 Android 依赖，可单测）。
- * 把 Canvas API 返回的作业与现有 todo 对账：按 externalKey 匹配，
- * 已有则更新标题/课程/截止时间/提醒强度（保留完成状态与启用状态），没有则新建。
+ * 把 Canvas API 返回的作业与现有 assignment 对账：按 externalKey 匹配，
+ * 已有则更新标题/课程/截止时间（保留完成状态），没有则新建。
  * 过滤口径：仅未截止（dueAt > now）且已发布的作业。
+ * v2.9.9 起落库目标从代办改为独立「作业」模块。
  */
 object CanvasImportLogic {
 
@@ -21,8 +22,8 @@ object CanvasImportLogic {
     )
 
     data class ImportPlan(
-        val inserts: List<TodoEntity>,
-        val updates: List<TodoEntity>
+        val inserts: List<AssignmentEntity>,
+        val updates: List<AssignmentEntity>
     ) {
         val total: Int get() = inserts.size + updates.size
     }
@@ -34,15 +35,12 @@ object CanvasImportLogic {
     /** 过滤未截止 + 生成对账计划。now 由调用方传入，保证纯函数可测。 */
     fun buildPlan(
         assignments: List<CanvasAssignment>,
-        existing: List<TodoEntity>,
-        notifyStrong: Boolean,
+        existing: List<AssignmentEntity>,
         now: Long
     ): ImportPlan {
-        val notifyMode =
-            if (notifyStrong) TodoEntity.NOTIFY_STRONG else TodoEntity.NOTIFY_NORMAL
         val byExternalKey = existing.associateBy { it.externalKey }
-        val inserts = mutableListOf<TodoEntity>()
-        val updates = mutableListOf<TodoEntity>()
+        val inserts = mutableListOf<AssignmentEntity>()
+        val updates = mutableListOf<AssignmentEntity>()
         assignments.forEach { a ->
             val due = a.dueAtMillis ?: return@forEach
             if (!a.published || due <= now) return@forEach
@@ -52,21 +50,18 @@ object CanvasImportLogic {
                 updates.add(
                     match.copy(
                         title = a.title,
-                        notes = a.courseName,
-                        strategy = TodoEntity.STRATEGY_TIME_POINT,
-                        startAt = due,
-                        notifyMode = notifyMode
+                        course = a.courseName,
+                        dueAt = due
                     )
                 )
             } else {
                 inserts.add(
-                    TodoEntity(
+                    AssignmentEntity(
                         title = a.title,
-                        notes = a.courseName,
-                        strategy = TodoEntity.STRATEGY_TIME_POINT,
-                        startAt = due,
-                        notifyMode = notifyMode,
+                        course = a.courseName,
+                        dueAt = due,
                         createdAt = now,
+                        updatedAt = now,
                         externalKey = key
                     )
                 )

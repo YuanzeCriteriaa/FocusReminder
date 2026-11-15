@@ -562,9 +562,9 @@ private fun CanvasImportCard(viewModel: SettingsViewModel) {
 
     SettingsCard("课程作业导入") {
         Text(
-            "从 Canvas 课程平台（canvas.westlake.edu.cn）把未截止的作业导入为代办：" +
-                "强提醒、带截止时间、可在日历页勾选完成。重复导入按作业对账，" +
-                "已勾选的完成状态不丢。仅在点「导入作业」时联网。",
+            "从 Canvas 课程平台（canvas.westlake.edu.cn）把未截止的作业导入为「作业」：" +
+                "截止前通知栏常驻汇总提醒、到点弹强提醒、可在日历页勾选完成。" +
+                "重复导入按作业对账，已勾选的完成状态不丢。仅在点「导入作业」时联网。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -600,18 +600,6 @@ private fun CanvasImportCard(viewModel: SettingsViewModel) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("作业到点强提醒（常驻通知）", modifier = Modifier.weight(1f))
-            Switch(
-                checked = canvas.config.notifyStrong,
-                onCheckedChange = { checked ->
-                    viewModel.saveCanvasConfig(canvas.config.copy(notifyStrong = checked))
-                }
-            )
-        }
         if (canvas.importing) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }

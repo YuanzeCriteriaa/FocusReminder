@@ -5,6 +5,52 @@
 > （B 快捷打卡卡）、v2.9.8→**v2.9.6(C)**（C 今日课表卡）、v2.9.9→**v2.9.6(D)**
 > （D 今日摘要卡）。versionCode 不变（29/30/31/32），历史提交不改。
 
+## v2.9.9：独立作业模块（2026-11-16，已实现+单测 11 例+构建通过，**未装机验收**）
+
+> **需求升级（装机验收中途，用户改设计）**：作业不再寄宿代办，改为**与提醒并列的
+> 独立模块**——可手动新建、截止前通知栏**一条汇总常驻**（展开逐行作业名+截止）、
+> 截止未完成**撤常驻+弹一次强提醒**、标「已过期」保留可补勾。三轮 grilling 定稿：
+> 汇总一条（不每条一挂）、到点撤常驻弹一次、旧 7 条 canvas 代办自动迁移。
+
+- **DB v14→15**：新表 `assignment(id,title,course,dueAt,completedAt,externalKey,
+  createdAt,updatedAt)`；`MIGRATION_14_15` 建表+**把 todo 里 externalKey LIKE
+  'canvas:%' 的行 INSERT…SELECT 迁入（完成状态保留）再 DELETE**。
+- **新文件 5 个**（`assignment/`）：`data/AssignmentLogic.kt`（纯函数：汇总口径=
+  未完成**且未过期**，过期不回常驻防霸屏；明细行上限 5+N；单测 6 例）、
+  `data/AssignmentRepository.kt`（save/complete/undoComplete/delete/refreshSummary/
+  rescheduleAll；截止闹钟 setExactAndAllowWhileIdle 到 `duePendingIntent`）、
+  `notify/AssignmentNotification.kt`（**汇总常驻 id=200_001**，channel
+  assignment_persistent IMPORTANCE_LOW，InboxStyle，deleteIntent→StickyRepost
+  重发；**截止强提醒 id=200_100+id%49900**，channel assignment_due HIGH，
+  登记 isStrongReminderId 进 APP 清理）、`notify/AssignmentReceiver.kt`
+  （ACTION_DUE：弹一次+刷新汇总）、`ui/AssignmentEditorDialog.kt`（标题/课程
+  选填/截止 DateTimePickerField，新建默认明天 23:59）。
+- **段位**：NotificationIds 新 200xxx 段；200_001 **不在** isStrongReminderId
+  （进 APP 不撤常驻），200_100+ 在。
+- **挂接 6 处**：AppContainer（repository+manager 改注入）、FocusBookApplication
+  +StartupReceiver（rescheduleAll 兜底）、StickyRepostReceiver（新 ACTION 分支）、
+  BackupRepository 四处（assignments 段，null 容忍旧备份）、设置页 Canvas 卡
+  （删强提醒开关，文案改「作业」）、日历页（CalendarViewModel 4 方法+assignments
+  Flow；新建菜单第五项；日视图「作业」区块含已完成折叠块；总览卡第五段）。
+- Canvas 导入落库目标改 assignmentRepository，对账逻辑照旧（保留完成状态）。
+- 版本 2.9.9/code 35。
+- **装机验收清单**：①覆盖安装→7 条 canvas 代办迁入作业区块（完成状态保留）、
+  代办区消失、user_version=15；②通知栏汇总常驻出现（展开 7 行）；③勾选完成→
+  汇总行减少；④划掉汇总→自动重发；⑤手建 2 分钟后截止作业→到点撤常驻+强提醒
+  弹横幅+标已过期；⑥补勾完成；⑦再导入→新增 0·更新 7；⑧恢复旧备份不崩。
+
+## v2.9.8：课程作业导入（Canvas API，2026-11-16，`66dc3f3`，**装机验收 4/8 通过后被 v2.9.9 设计取代**）
+
+> 验收已过：装机迁移 v13→14✅、启动不崩✅、错 token 401 提示✅、断网提示✅、
+> 真实 token 导入 7 条✅（DB+闹钟实锤）。剩余项（勾选保留/NORMAL 开关/恢复备份）
+> 随 v2.9.9 一并验收。调研结论保留：**西湖大学=Canvas LMS（canvas.westlake.edu.cn，
+> CAS 登录）**，用户网页端「账户→设置→New Access Token」自生成 Bearer Token；
+> App 首次打破完全离线（恢复 INTERNET+OkHttp 4.12.0，仅手动导入联网）。
+
+- 原 v2.9.8 主体（todo/canvas/ 四件套、DB v13→14 externalKey、设置卡）已并入
+  v2.9.9 体系；强提醒开关已删，落库目标已改作业表。
+
+
 ## v2.9.8：课程作业导入（Canvas API，2026-11-16，已实现+单测 5 例+构建通过，**未装机验收**）
 
 > **需求定稿（grilling 确认）**：从学校课程平台 API 密钥手动导入作业为**代办**

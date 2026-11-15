@@ -1,12 +1,13 @@
 package com.example.focusreminder.todo.canvas
 
-import com.example.focusreminder.core.database.TodoEntity
+import com.example.focusreminder.core.database.AssignmentEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * 课程作业导入纯函数层单测：过滤（未截止+已发布）、对账（新增/更新/保留完成状态）。
+ * v2.9.9 起落库目标为独立 assignment 表。
  */
 class CanvasImportLogicTest {
 
@@ -37,7 +38,6 @@ class CanvasImportLogicTest {
                 assignment(5, due = now + 1000, published = false) // 未发布 → 过滤
             ),
             existing = emptyList(),
-            notifyStrong = true,
             now = now
         )
         assertEquals(1, plan.total)
@@ -45,78 +45,60 @@ class CanvasImportLogicTest {
     }
 
     @Test
-    fun `新作业生成强提醒待办并带 externalKey`() {
+    fun `新作业映射课程与截止并带 externalKey`() {
         val plan = CanvasImportLogic.buildPlan(
             assignments = listOf(assignment(7, due = now + 86_400_000)),
             existing = emptyList(),
-            notifyStrong = true,
             now = now
         )
-        val todo = plan.inserts.single()
-        assertEquals("canvas:7", todo.externalKey)
-        assertEquals(TodoEntity.STRATEGY_TIME_POINT, todo.strategy)
-        assertEquals(TodoEntity.NOTIFY_STRONG, todo.notifyMode)
-        assertEquals(now + 86_400_000, todo.startAt)
-        assertEquals("高等数学", todo.notes)
+        val a = plan.inserts.single()
+        assertEquals("canvas:7", a.externalKey)
+        assertEquals(now + 86_400_000, a.dueAt)
+        assertEquals("高等数学", a.course)
+        assertEquals(now, a.createdAt)
+        assertEquals(now, a.updatedAt)
     }
 
     @Test
-    fun `弱提醒配置映射为 NORMAL`() {
-        val plan = CanvasImportLogic.buildPlan(
-            assignments = listOf(assignment(7, due = now + 86_400_000)),
-            existing = emptyList(),
-            notifyStrong = false,
-            now = now
-        )
-        assertEquals(TodoEntity.NOTIFY_NORMAL, plan.inserts.single().notifyMode)
-    }
-
-    @Test
-    fun `重复导入按 externalKey 更新且保留完成与启用状态`() {
-        val existing = TodoEntity(
+    fun `重复导入按 externalKey 更新且保留完成状态`() {
+        val existing = AssignmentEntity(
             id = 42L,
             title = "作业7（旧标题）",
-            notes = "旧课程",
-            strategy = TodoEntity.STRATEGY_TIME_POINT,
-            startAt = now + 1000,
-            notifyMode = TodoEntity.NOTIFY_NORMAL,
+            course = "旧课程",
+            dueAt = now + 1000,
             completedAt = 123L,
-            enabled = false,
             createdAt = 5L,
+            updatedAt = 5L,
             externalKey = "canvas:7"
         )
         val plan = CanvasImportLogic.buildPlan(
             assignments = listOf(assignment(7, due = now + 2000, course = "线性代数")),
             existing = listOf(existing),
-            notifyStrong = true,
             now = now
         )
         assertTrue(plan.inserts.isEmpty())
         val updated = plan.updates.single()
         assertEquals(42L, updated.id)
         assertEquals("作业7", updated.title)
-        assertEquals("线性代数", updated.notes)
-        assertEquals(now + 2000, updated.startAt)
-        assertEquals(TodoEntity.NOTIFY_STRONG, updated.notifyMode)
+        assertEquals("线性代数", updated.course)
+        assertEquals(now + 2000, updated.dueAt)
         // 用户状态不丢
         assertEquals(123L, updated.completedAt)
-        assertEquals(false, updated.enabled)
         assertEquals(5L, updated.createdAt)
     }
 
     @Test
-    fun `本地手建待办无 externalKey 不会被误更新`() {
-        val local = TodoEntity(
+    fun `本地手建作业无 externalKey 不会被误更新`() {
+        val local = AssignmentEntity(
             id = 1L,
             title = "拿快递",
-            strategy = TodoEntity.STRATEGY_TIME_POINT,
-            startAt = now + 1000,
-            createdAt = now
+            dueAt = now + 1000,
+            createdAt = now,
+            updatedAt = now
         )
         val plan = CanvasImportLogic.buildPlan(
             assignments = listOf(assignment(9, due = now + 3000)),
             existing = listOf(local),
-            notifyStrong = true,
             now = now
         )
         assertEquals(1, plan.inserts.size)

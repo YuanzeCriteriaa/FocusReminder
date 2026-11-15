@@ -18,6 +18,7 @@ import com.example.focusreminder.calendar.data.ReminderScheduleCalculator
 import com.example.focusreminder.calendar.data.ReminderSlot
 import com.example.focusreminder.calendar.data.IcsEngine
 import com.example.focusreminder.calendar.data.IcsRepository
+import com.example.focusreminder.core.database.AssignmentEntity
 import com.example.focusreminder.core.database.CalendarCategoryEntity
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
@@ -71,6 +72,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private val reminderRepository = (application as FocusBookApplication).container.reminderRepository
     private val todoRepository = (application as FocusBookApplication).container.todoRepository
     private val icsRepository = (application as FocusBookApplication).container.icsRepository
+    private val assignmentRepository = (application as FocusBookApplication).container.assignmentRepository
     private val zone = ZoneId.systemDefault()
 
     /** 活跃代办（未完成、未停用），日视图"代办"区块直接展示。 */
@@ -84,6 +86,28 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     /** 已完成代办：在代办总览中展示，可撤销或手动清空。 */
     val completedTodos: StateFlow<List<TodoEntity>> = todoRepository.observeCompleted()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    // ── 独立作业模块（v2.9.9）──────────────────────────────────────────
+
+    /** 全部作业（未完成在前按截止升序，已完成在后），日视图"作业"区块直接展示。 */
+    val assignments: StateFlow<List<AssignmentEntity>> = assignmentRepository.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun saveAssignment(assignment: AssignmentEntity) {
+        viewModelScope.launch { assignmentRepository.save(assignment) }
+    }
+
+    fun completeAssignment(id: Long) {
+        viewModelScope.launch { assignmentRepository.complete(id) }
+    }
+
+    fun undoCompleteAssignment(id: Long) {
+        viewModelScope.launch { assignmentRepository.undoComplete(id) }
+    }
+
+    fun deleteAssignment(id: Long) {
+        viewModelScope.launch { assignmentRepository.delete(id) }
+    }
 
     // ── Outlook .ics 日历（第二页）───────────────────────────────────────
 

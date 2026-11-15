@@ -1,17 +1,17 @@
 package com.example.focusreminder.todo.canvas
 
 import android.content.Context
-import com.example.focusreminder.todo.data.TodoRepository
+import com.example.focusreminder.assignment.data.AssignmentRepository
 
 /**
- * 课程作业导入（v2.9.8）：串起 配置 → Canvas API → 对账 → 落库为代办。
- * 落地复用 TodoRepository.save()：自带精确闹钟调度 + 强提醒常驻通知，
- * 更新路径按 id 覆盖、保留用户已勾选的完成状态（见 CanvasImportLogic.buildPlan）。
+ * 课程作业导入（v2.9.9）：串起 配置 → Canvas API → 对账 → 落库为独立「作业」模块。
+ * 对账按 externalKey 保留完成状态（见 CanvasImportLogic.buildPlan）；
+ * 落库后由 AssignmentRepository 自动刷新汇总常驻通知 + 排截止闹钟。
  * 仅在用户手动点「导入作业」时执行，无后台自动同步。
  */
 class CanvasImportManager(
     private val context: Context,
-    private val todoRepository: TodoRepository
+    private val assignmentRepository: AssignmentRepository
 ) {
 
     data class ImportResult(val total: Int, val added: Int, val updated: Int) {
@@ -28,12 +28,11 @@ class CanvasImportManager(
         val now = System.currentTimeMillis()
         val plan = CanvasImportLogic.buildPlan(
             assignments = assignments,
-            existing = todoRepository.loadAll(),
-            notifyStrong = config.notifyStrong,
+            existing = assignmentRepository.loadAllWithCompleted(),
             now = now
         )
-        plan.inserts.forEach { todoRepository.save(it) }
-        plan.updates.forEach { todoRepository.save(it) }
+        plan.inserts.forEach { assignmentRepository.save(it) }
+        plan.updates.forEach { assignmentRepository.save(it) }
         val result = ImportResult(plan.total, plan.inserts.size, plan.updates.size)
         CanvasImportConfig.markImported(context, result.summary())
         return result

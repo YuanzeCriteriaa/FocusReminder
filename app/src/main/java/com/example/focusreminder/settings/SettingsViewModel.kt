@@ -293,7 +293,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                             "日程 ${restored.calendarEvents} 个、" +
                             "截止 ${restored.calendarTasks} 个、" +
                             "提醒 ${restored.reminderItems} 条、" +
-                            "代办 ${restored.todoItems} 条"
+                            "代办 ${restored.todoItems} 条、" +
+                            "作业 ${restored.assignments} 个"
                     )
                 }
                 refresh()
