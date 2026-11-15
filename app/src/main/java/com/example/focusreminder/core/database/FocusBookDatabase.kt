@@ -622,7 +622,7 @@ val MIGRATION_14_15 = object : Migration(14, 15) {
             )
             """.trimIndent()
         )
-        db.execSQL("CREATE INDEX IF NOT EXISTS index_assignment_dueAt ON assignment (dueAt)")
+        // 注意：不建额外索引——Room 按实体声明校验 schema，实体未声明索引时多建会校验失败
         db.execSQL(
             """
             INSERT INTO assignment (title, course, dueAt, completedAt, externalKey, createdAt, updatedAt)
