@@ -28,6 +28,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -280,6 +283,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
+            CanvasImportCard(viewModel)
+        }
+
+        item {
             SettingsCard("数据与备份") {
                 Text(
                     "备份包含专注规则与统计、记账账户/分类/流水/预算/导入批次、" +
@@ -371,8 +378,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         item {
             SettingsCard("隐私与关于") {
                 Text(
-                    "FocusBook 不申请 INTERNET 权限，不联网、不上传数据、不需要账号。" +
-                        "所有规则、流水和日程只保存在本机。卸载应用会删除本地数据，请先导出备份。",
+                    "FocusBook 本地优先：所有规则、流水和日程只保存在本机，不上传数据、不需要账号。" +
+                        "唯一的联网功能是「课程作业导入」，且仅在你手动点导入时访问课程平台 API。" +
+                        "卸载应用会删除本地数据，请先导出备份。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -528,6 +536,98 @@ private fun QuietHoursCard(context: android.content.Context) {
                     color = MaterialTheme.colorScheme.error
                 )
             }
+        }
+    }
+}
+
+/** 课程作业导入（v2.9.8）：从 Canvas 课程平台手动导入未截止作业为代办。 */
+@Composable
+private fun CanvasImportCard(viewModel: SettingsViewModel) {
+    val canvas by viewModel.canvasState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(canvas.message) {
+        canvas.message?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.clearCanvasMessage()
+        }
+    }
+    // 本地输入态只 seed 一次（配置在 ViewModel 构造时同步加载），改动即经 ViewModel 持久化
+    var baseUrl by remember { mutableStateOf(canvas.config.baseUrl) }
+    var token by remember { mutableStateOf(canvas.config.token) }
+    var showToken by remember { mutableStateOf(false) }
+
+    fun persist(url: String, key: String) {
+        viewModel.saveCanvasConfig(canvas.config.copy(baseUrl = url, token = key))
+    }
+
+    SettingsCard("课程作业导入") {
+        Text(
+            "从 Canvas 课程平台（canvas.westlake.edu.cn）把未截止的作业导入为代办：" +
+                "强提醒、带截止时间、可在日历页勾选完成。重复导入按作业对账，" +
+                "已勾选的完成状态不丢。仅在点「导入作业」时联网。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedTextField(
+            value = baseUrl,
+            onValueChange = {
+                baseUrl = it
+                persist(it, token)
+            },
+            label = { Text("平台地址") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = token,
+            onValueChange = {
+                token = it
+                persist(baseUrl, it)
+            },
+            label = { Text("API 密钥（Canvas Access Token）") },
+            singleLine = true,
+            visualTransformation =
+                if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { showToken = !showToken }) {
+                    Text(if (showToken) "隐藏" else "显示")
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            "密钥获取：浏览器登录 Canvas → 左侧「账户 → 设置」→ 生成新的访问令牌（New Access Token）。",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("作业到点强提醒（常驻通知）", modifier = Modifier.weight(1f))
+            Switch(
+                checked = canvas.config.notifyStrong,
+                onCheckedChange = { checked ->
+                    viewModel.saveCanvasConfig(canvas.config.copy(notifyStrong = checked))
+                }
+            )
+        }
+        if (canvas.importing) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        Button(
+            onClick = viewModel::importCanvasAssignments,
+            enabled = !canvas.importing,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (canvas.importing) "正在导入…" else "导入作业")
+        }
+        canvas.lastImportLabel?.let {
+            Text(
+                "上次导入：$it",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

@@ -32,7 +32,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TodoEntity::class,
         IcsEventEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -592,5 +592,12 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS index_ics_event_uid ON ics_event (uid)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_ics_event_startAt ON ics_event (startAt)")
+    }
+}
+
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    // v2.9.8 课程作业导入：todo 增加外部唯一键（如 "canvas:<assignment_id>"）做重复导入去重
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE todo ADD COLUMN externalKey TEXT")
     }
 }

@@ -24,7 +24,9 @@ data class TodoEntity(
     val notifyMode: String = NOTIFY_NORMAL,
     val completedAt: Long? = null,
     val enabled: Boolean = true,
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    /** 外部来源唯一键（如 Canvas 作业 "canvas:<assignment_id>"），用于重复导入对账；本地手建为 null */
+    val externalKey: String? = null
 ) {
     companion object {
         const val STRATEGY_INTERVAL = "INTERVAL"

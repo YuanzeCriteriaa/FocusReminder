@@ -73,8 +73,69 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _state = MutableStateFlow(SettingsUiState())
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
+    /** 课程作业导入（Canvas API）设置卡状态。 */
+    data class CanvasImportUiState(
+        val config: com.example.focusreminder.todo.canvas.CanvasImportConfig.Config =
+            com.example.focusreminder.todo.canvas.CanvasImportConfig.Config(),
+        val importing: Boolean = false,
+        val message: String? = null,
+        val lastImportLabel: String? = null
+    )
+
+    private val _canvasState = MutableStateFlow(CanvasImportUiState())
+    val canvasState: StateFlow<CanvasImportUiState> = _canvasState.asStateFlow()
+
     init {
         refresh()
+        _canvasState.update {
+            it.copy(
+                config = com.example.focusreminder.todo.canvas.CanvasImportConfig.load(app),
+                lastImportLabel = com.example.focusreminder.todo.canvas.CanvasImportConfig.lastImportLabel(app)
+            )
+        }
+    }
+
+    /** 保存 Canvas 导入配置（地址/密钥/强提醒开关），改动即持久化。 */
+    fun saveCanvasConfig(
+        config: com.example.focusreminder.todo.canvas.CanvasImportConfig.Config
+    ) {
+        val effective = config.effective()
+        com.example.focusreminder.todo.canvas.CanvasImportConfig.save(app, effective)
+        _canvasState.update { it.copy(config = effective) }
+    }
+
+    /** 手动导入：拉 Canvas 未截止作业 → 对账落库为代办（强提醒走 TodoRepository 全套）。 */
+    fun importCanvasAssignments() {
+        val current = _canvasState.value
+        if (current.importing) return
+        if (!current.config.configured) {
+            _canvasState.update { it.copy(message = "请先填写 API 密钥") }
+            return
+        }
+        _canvasState.update { it.copy(importing = true, message = null) }
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { container.canvasImportManager.import() }
+            }
+            result.onSuccess { r ->
+                val summary = "导入完成（共 ${r.total} 个未截止作业）：${r.summary()}"
+                _canvasState.update {
+                    it.copy(importing = false, message = summary, lastImportLabel = summary)
+                }
+            }.onFailure { error ->
+                _canvasState.update {
+                    it.copy(
+                        importing = false,
+                        message = "导入失败：${error.message ?: "未知错误"}"
+                    )
+                }
+            }
+            refresh()
+        }
+    }
+
+    fun clearCanvasMessage() {
+        _canvasState.update { it.copy(message = null) }
     }
 
     fun refresh() {

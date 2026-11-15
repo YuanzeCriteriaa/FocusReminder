@@ -5,6 +5,42 @@
 > （B 快捷打卡卡）、v2.9.8→**v2.9.6(C)**（C 今日课表卡）、v2.9.9→**v2.9.6(D)**
 > （D 今日摘要卡）。versionCode 不变（29/30/31/32），历史提交不改。
 
+## v2.9.8：课程作业导入（Canvas API，2026-11-16，已实现+单测 5 例+构建通过，**未装机验收**）
+
+> **需求定稿（grilling 确认）**：从学校课程平台 API 密钥手动导入作业为**代办**
+> （强提醒+勾选完成+截止时间）。调研实锤：西湖大学课程平台 = **Canvas LMS**
+> （`canvas.westlake.edu.cn`，CAS 登录），官方 REST API，用户在 Canvas 网页端
+> 「账户→设置→New Access Token」自生成 Bearer Token。每次手动点「导入作业」
+> 拉**全部未截止已发布**作业；重复导入按作业对账，**保留已勾选完成状态**。
+
+- **重大前提变化**：App 原本**刻意完全离线**（Manifest `tools:node="remove"` 移除
+  INTERNET），本版本经用户确认**恢复 INTERNET 权限 + 引入 OkHttp 4.12.0**，但
+  仅手动导入时联网，无任何后台自动同步。「隐私与关于」卡文案已同步改写。
+- **DB v13→14**：`TodoEntity` 加可空 `externalKey`（`"canvas:<assignment_id>"`），
+  `MIGRATION_13_14` 一行 ALTER TABLE；`TodoDao.findByExternalKey` 新查询（实际
+  对账用 `loadAll` 内存匹配，此查询备用）。备份自动兼容（Gson 字段缺省 null）。
+- **新文件 4 个**（`todo/canvas/`）：
+  - `CanvasImportConfig.kt`：prefs `"canvas_import"` + Gson，`Config(baseUrl 默认
+    canvas.westlake.edu.cn, token, notifyStrong=true)` + load/save + lastImport 摘要。
+  - `CanvasApiClient.kt`：OkHttp。`GET /api/v1/courses?enrollment_state=active` →
+    逐课程 `GET /api/v1/courses/:id/assignments`（Link header rel="next" 分页）；
+    Bearer 头鉴权；401→「密钥无效」、单课程 403/404 跳过；due_at ISO8601
+    （OffsetDateTime）解析。异常 `CanvasApiException(message 可直接展示)`。
+  - `CanvasImportLogic.kt`：纯函数可单测。过滤 `published && dueAt>now`；
+    按 externalKey 对账：已有→更新 title/notes/startAt/notifyMode（保留
+    completedAt/enabled/createdAt/id），没有→新建（TIME_POINT，notes=课程名）。
+    单测 `CanvasImportLogicTest` 5 例全过。
+  - `CanvasImportManager.kt`：串 Config→Api→Logic→`TodoRepository.save()` 逐条
+    落库（save 自带精确闹钟+强提醒常驻通知全套，无需自造通知）。
+- **挂接**：`AppContainer.canvasImportManager`、`SettingsViewModel`（canvasState/
+  saveCanvasConfig/importCanvasAssignments，Dispatchers.IO）、设置页新卡
+  `CanvasImportCard`（地址+密钥密码框+强提醒开关+导入按钮+上次导入摘要），
+  插在「记账每日提醒」与「数据与备份」之间。版本 2.9.8/code 34。
+- **装机验收清单**：Canvas 网页生成 token→导入→待办出现在日历页带截止时间→
+  到期强提醒触发→勾选完成再导入完成状态保留→错 token 提示 401→飞行模式提示
+  网络错误→恢复旧备份不崩→强提醒开关切 NORMAL 生效。
+
+
 ## v2.9.7：课表联动专注（2026-11-14，已实现+单测+构建通过，`5402715` tag `v2.9.7-timetable-focus`，code 33 已装机，**真机验收主体通过，剩 2 项**）
 
 > **设计定稿（grilling 三轮用户确认）**：有课**自动开启**专注；**全局上课模式**=

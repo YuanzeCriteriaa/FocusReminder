@@ -16,6 +16,9 @@ interface TodoDao {
     @Query("SELECT * FROM todo WHERE id = :id")
     suspend fun findById(id: Long): TodoEntity?
 
+    @Query("SELECT * FROM todo WHERE externalKey = :externalKey LIMIT 1")
+    suspend fun findByExternalKey(externalKey: String): TodoEntity?
+
     @Query("SELECT * FROM todo WHERE completedAt IS NULL AND enabled = 1 ORDER BY startAt")
     fun observeActive(): Flow<List<TodoEntity>>
 

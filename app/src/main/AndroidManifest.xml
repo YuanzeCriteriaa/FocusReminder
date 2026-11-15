@@ -5,10 +5,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <!-- ML Kit 依赖会合并 INTERNET；本应用保持完全离线，显式移除 -->
-    <uses-permission
-        android:name="android.permission.INTERNET"
-        tools:node="remove" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 仅「课程作业导入」手动点导入时联网（Canvas API），无任何后台自动同步 -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
     <!-- 允许请求将本应用加入“电池不优化”白名单，以保证后台检测不被系统冻结 -->
