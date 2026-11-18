@@ -226,10 +226,13 @@ class TodayTimetableReceiver : GlanceAppWidgetReceiver() {
 @Composable
 private fun TodayTimetableContent(data: TodayTimetableData) {
     val model = data.model
-    // 动态行数：按卡片实际高度算直显上限（修「只显示 3 条」）。
-    // 预留：上下 padding 16 + 标题行 ~16 + spacer 4 + footer ~20 ≈ 56dp，行高 ~21dp。
+    // 动态行数（v2.9.10 实机校准）：OPPO 启动器不回报实际尺寸——LocalSize 恒=
+    // info XML 最小值 250x110dp，而 4×2 实际放置=310x146dp。实测行高 ~17.5dp、
+    // 头部+底部预留 ~52dp；146dp 卡可放 5 行+底栏，故下限兜底 5 行铺满当前卡；
+    // LocalSize 若回报更大高度（改小行高后部分 ROM 可信）则按其多排。
     val widgetHeightDp = LocalSize.current.height.value
-    val maxRows = ((widgetHeightDp - 56f) / 21f).toInt().coerceIn(3, 12)
+    val maxRows = ((widgetHeightDp - 52f) / 17.5f).toInt().coerceIn(5, 12)
+    android.util.Log.d("WidgetPlan", "LocalSize=${LocalSize.current} maxRows=$maxRows rows=${model?.rows?.size ?: 0}")
     Column(
         modifier = GlanceModifier
             .fillMaxSize()

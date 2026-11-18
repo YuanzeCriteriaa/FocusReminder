@@ -40,10 +40,18 @@
 - 版本 2.9.10/code 36；strings.xml widget_timetable_label/description 同步改。
 - 单测 `TodayPlanCardLogicTest` 9 例：混排/逾期置顶/无时间组序/ongoing 高亮/
   折叠 hiddenCount/下一项三态/明天提醒剔除/nextTriggerAt 最小值/日期头。
+- **装机验收通过（2026-11-19）**，验收中修一处：首版动态行数仍只显示 3 条——
+  **ColorOS 启动器不回报组件实际尺寸，Glance `LocalSize` 恒=info XML 最小值
+  250x110dp，而 4×2 实际放置=310x146dp**（dumpsys/日志实锤）。用 uiautomator
+  实测校准：行高 ~17.5dp、头部+底部预留 ~52dp；公式改 `((H-52)/17.5)
+  coerceIn(5,12)`——110dp 兜底 5 行正好铺满当前卡。诊断日志
+  `Log.d("WidgetPlan", "LocalSize=... maxRows=...")` 保留。**局限**：卡片拉大
+  行数不跟涨（启动器不给尺寸），需要时做「更多行+去底栏」变体。
 - **装机验收清单**：①覆盖安装后桌面已放的卡不消失、标题变「今日安排」；
   ②内容与 App 日历页总览口径一致（待确认提醒、过期作业「已过期」置顶）；
   ③记/改任一类事项 ~2s 卡片自动刷新；④卡片拉高显示条数变多（动态行数）；
   ⑤深浅色。装机后重开 MonitorAccessibilityService。
+  （①②已过：5 行直显+3 项折叠、底栏正常；③⑤剩日常验证）
 
 
 ## v2.9.9：独立作业模块（2026-11-16，`336c76c`+修复 `ca55b7b`，**装机验收 7.5/8 通过**）
