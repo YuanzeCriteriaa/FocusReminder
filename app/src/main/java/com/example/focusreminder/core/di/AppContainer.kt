@@ -162,11 +162,12 @@ class AppContainer(context: Context) {
     private var timetableFocusRegistered = false
 
     /**
-     * 桌面小组件自动刷新：B 卡听 book_category（分类增删改/归档）、C 课表卡听
-     * ics_event（重新导入课表/清空）、D 摘要卡听 book_transaction + focus_segment
-     * （记账写入/专注段落落库），去抖 1.5s 后 updateAll。配置保存各自手动
-     * 刷新，不经过这里；C 卡另由精确闹钟（0 点/课程边界）+ 30min
-     * updatePeriodMillis 兜底（D 卡跨天清零搭同一闹钟链）。
+     * 桌面小组件自动刷新：B 卡听 book_category（分类增删改/归档）、C 今日安排卡
+     * 听 ics_event + calendar_event/calendar_task/reminder_item/reminder_occurrence/
+     * todo/assignment（v2.9.10 五类事项合并后，任一类增删改都刷）、D 摘要卡听
+     * book_transaction + focus_segment（记账写入/专注段落落库），去抖 1.5s 后
+     * updateAll。配置保存各自手动刷新，不经过这里；C 卡另由精确闹钟
+     * （0 点/事项边界）+ 30min updatePeriodMillis 兜底（D 卡跨天清零搭同一闹钟链）。
      */
     fun registerWidgetRefresh() {
         synchronized(widgetRefreshLock) {
@@ -175,7 +176,9 @@ class AppContainer(context: Context) {
             val signal = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
             database.invalidationTracker.addObserver(
                 object : InvalidationTracker.Observer(
-                    "book_category", "ics_event", "book_transaction", "focus_segment"
+                    "book_category", "ics_event", "book_transaction", "focus_segment",
+                    "calendar_event", "calendar_task", "reminder_item",
+                    "reminder_occurrence", "todo", "assignment"
                 ) {
                     override fun onInvalidated(tables: Set<String>) {
                         signal.tryEmit(Unit)

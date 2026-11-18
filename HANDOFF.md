@@ -5,6 +5,47 @@
 > （B 快捷打卡卡）、v2.9.8→**v2.9.6(C)**（C 今日课表卡）、v2.9.9→**v2.9.6(D)**
 > （D 今日摘要卡）。versionCode 不变（29/30/31/32），历史提交不改。
 
+## v2.9.10：C 卡改版「今日安排」（2026-11-19，已实现+单测 9 例+出包 code 36，**未装机**）
+
+> **需求定稿（grilling 一轮四问，用户确认）**：①修「只能显示 3 条」——不是渲染
+> bug，是 TimetableCardLogic MAX_ROWS=3 定稿折叠设计，用户卡下方有大片空白，
+> 行高不变、按卡片实际高度多显示；②改名「今日安排」，五类（日程/截止/提醒/
+> 代办/作业）**按时间混排**+类型标记；③口径=今日为主+逾期不丢：日程=今日、
+> 截止/作业=今日到期+已过期未完成、提醒=今天的+待确认、代办=全部未完成
+> （无时刻排最前）；④整卡点击维持跳课表页（calendar_page=1）。
+
+- **修条数 bug 的正解**：Glance 1.2.0 有 `androidx.glance.LocalSize`
+  （CompositionLocalsKt，DpSize，SizeMode.Single 下=组件实际尺寸，已反编译确认）。
+  `TodayTimetableContent` 按 `((height-56)/21).coerceIn(3,12)` 算 maxRows，
+  全量行在渲染层 take——逻辑层返回全量行（不再传 maxRows），hiddenCount 改为
+  `model.hiddenCount(shown)` 函数。
+- **新文件** `widget/TodayPlanCardLogic.kt`（纯函数层）：输入普通化的五类
+  PlanEvent/PlanTask/PlanReminder/PlanTodo/PlanAssignment + ICS 双窗，输出
+  TodayPlanCardModel（rows 全量/nextText/empty/hiddenCount(shown)）。排序：
+  无时间组（全天日程 MIN+1 → 待确认提醒 MIN+2 → 无时刻代办 MIN+3）→ 时刻升序
+  （过期项自然置顶）→ 同刻按 type.ordinal。`nextTriggerAt` 扩展五类边界
+  （截止/作业 dueAt、提醒 slot、代办 fireAt、ongoing 窗口 endAt）。
+- **TodayTimetableWidget.kt 改造（类名/Receiver 名全不动——改了覆盖安装桌面卡会消失）**：
+  `TodayTimetableData.load` 补拉 calendarRepository.allEvents/allTasks（内存过滤）、
+  reminderRepository.loadAll+loadPendingOccurrences（待确认+今天 nextSlot，
+  `ReminderScheduleCalculator.nextSlot(item,now,zone)`）、todoRepository.loadAll
+  （TodoPolicy.nextFireAt 算时刻；WINDOW startAt<=now 标 ongoing）、
+  assignmentRepository.loadUnfinished。行样式=时间+类型标签（9sp 语义色：
+  ICS 蓝/日程绿/截止紫/提醒青/代办橙/作业红，日浅夜深）+标题+副标题（@地点/课程）。
+  文案：今日安排/今天没有安排/+N项/下一项。`TimetableCardLogic.kt` 保留
+  （formatCountdown 被 TodayPlanCardLogic 复用，旧测试照跑）。
+- **AppContainer.registerWidgetRefresh**：Observer 表扩为 10 张
+  （+calendar_event/calendar_task/reminder_item/reminder_occurrence/todo/assignment），
+  去抖 1.5s updateAll 三卡照旧。
+- 版本 2.9.10/code 36；strings.xml widget_timetable_label/description 同步改。
+- 单测 `TodayPlanCardLogicTest` 9 例：混排/逾期置顶/无时间组序/ongoing 高亮/
+  折叠 hiddenCount/下一项三态/明天提醒剔除/nextTriggerAt 最小值/日期头。
+- **装机验收清单**：①覆盖安装后桌面已放的卡不消失、标题变「今日安排」；
+  ②内容与 App 日历页总览口径一致（待确认提醒、过期作业「已过期」置顶）；
+  ③记/改任一类事项 ~2s 卡片自动刷新；④卡片拉高显示条数变多（动态行数）；
+  ⑤深浅色。装机后重开 MonitorAccessibilityService。
+
+
 ## v2.9.9：独立作业模块（2026-11-16，`336c76c`+修复 `ca55b7b`，**装机验收 7.5/8 通过**）
 
 > **需求升级（装机验收中途，用户改设计）**：作业不再寄宿代办，改为**与提醒并列的
