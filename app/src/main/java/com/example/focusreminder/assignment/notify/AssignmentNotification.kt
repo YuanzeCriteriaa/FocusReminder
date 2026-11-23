@@ -35,14 +35,13 @@ object AssignmentNotification {
             manager.cancel(NotificationIds.ASSIGNMENT_SUMMARY)
             return
         }
-        val style = NotificationCompat.InboxStyle()
-        model.rows.forEach { style.addLine(it.text) }
-        if (model.hiddenCount > 0) style.addLine("…还有 ${model.hiddenCount} 个作业")
+        // BigTextStyle：长行自动折行不截断，全部明细行一次性展示
+        val bigText = model.rows.joinToString("\n") { it.text }
         val notification = NotificationCompat.Builder(context, CHANNEL_PERSISTENT)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("作业")
             .setContentText(model.headline)
-            .setStyle(style)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setAutoCancel(false)

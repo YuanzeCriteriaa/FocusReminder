@@ -56,7 +56,7 @@ class AssignmentLogicTest {
     }
 
     @Test
-    fun `明细行带课程名与截止格式`() {
+    fun `明细行带缩短课程名与截止格式`() {
         val model = AssignmentLogic.buildSummary(
             assignments = listOf(assignment(9, "Lab 报告", now + 86_400_000)),
             now = now,
@@ -65,6 +65,18 @@ class AssignmentLogicTest {
         val row = model.rows.single()
         assertTrue(row.text.startsWith("[高等数学] Lab 报告 · 截止 "))
         assertTrue(row.text.contains("11-17 12:00"))
+    }
+
+    @Test
+    fun `长课名取竖线前中文名并限长`() {
+        val text = AssignmentLogic.rowText(
+            "Lab 9", "大学化学实验Ⅰ|General Chemistry Laboratory Ⅰ", now + 1000, zone
+        )
+        assertTrue(text.startsWith("[大学化学实验Ⅰ] Lab 9 · 截止 "))
+        assertFalse(text.contains("General Chemistry"))
+        val long = AssignmentLogic.shortCourse("一门特别特别特别特别特别长的课程名称超限")
+        assertTrue(long.length <= 16)
+        assertTrue(long.endsWith("…"))
     }
 
     @Test
@@ -78,12 +90,11 @@ class AssignmentLogicTest {
     }
 
     @Test
-    fun `明细超过 5 行折叠并计隐藏数`() {
+    fun `明细行不设上限——全部未完成作业都展示`() {
         val many = (1L..7L).map { assignment(it, "作业$it", now + it * 100_000) }
         val model = AssignmentLogic.buildSummary(many, now, zone)
         assertEquals(7, model.pendingCount)
-        assertEquals(5, model.rows.size)
-        assertEquals(2, model.hiddenCount)
+        assertEquals(7, model.rows.size)
     }
 
     @Test

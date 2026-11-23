@@ -22,13 +22,9 @@ object AssignmentLogic {
         val pendingCount: Int,
         /** 通知标题行文案，pendingCount=0 时为 null。 */
         val headline: String?,
-        /** 展开明细行（按截止时间升序）。 */
-        val rows: List<SummaryRow>,
-        /** 明细超出展示上限的隐藏行数。 */
-        val hiddenCount: Int
+        /** 展开明细行（按截止时间升序，全部展示不设上限）。 */
+        val rows: List<SummaryRow>
     )
-
-    const val MAX_ROWS = 5
 
     fun isOverdue(dueAt: Long, completedAt: Long?, now: Long): Boolean =
         completedAt == null && dueAt <= now
@@ -38,8 +34,17 @@ object AssignmentLogic {
             .withZone(zone)
             .format(Instant.ofEpochMilli(millis))
 
+    /** 课程名展示缩短：取「|」前的中文名并限长，避免通知行被长课名占满。 */
+    fun shortCourse(course: String?): String {
+        val raw = course?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        val name = raw.substringBefore("|").trim()
+        return if (name.length <= 16) name else name.take(15) + "…"
+    }
+
     fun rowText(title: String, course: String?, dueAt: Long, zone: ZoneId = ZoneId.systemDefault()): String {
-        val prefix = if (course.isNullOrBlank()) "" else "[$course] "
+        val c = shortCourse(course)
+        val prefix = if (c.isEmpty()) "" else "[$c] "
         return "$prefix$title · 截止 ${formatDue(dueAt, zone)}"
     }
 
@@ -52,18 +57,16 @@ object AssignmentLogic {
             .filter { it.completedAt == null && it.dueAt > now }
             .sortedBy { it.dueAt }
         if (pending.isEmpty()) {
-            return SummaryModel(0, null, emptyList(), 0)
+            return SummaryModel(0, null, emptyList())
         }
         val nearest = pending.first()
-        val rows = pending.take(MAX_ROWS).map {
-            SummaryRow(it.id, rowText(it.title, it.course, it.dueAt, zone))
-        }
         return SummaryModel(
             pendingCount = pending.size,
             headline = "未完成作业 ${pending.size} 个 · 最近：${nearest.title} " +
                 formatDue(nearest.dueAt, zone),
-            rows = rows,
-            hiddenCount = (pending.size - MAX_ROWS).coerceAtLeast(0)
+            rows = pending.map {
+                SummaryRow(it.id, rowText(it.title, it.course, it.dueAt, zone))
+            }
         )
     }
 }
