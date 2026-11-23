@@ -15,7 +15,12 @@ object CalendarReminderScheduler {
         val desiredAt = reminder.absoluteAt ?: return
         if (desiredAt <= System.currentTimeMillis()) return
         // 免扰时段内到点的提醒顺延到时段结束再发。
-        val triggerAt = QuietHours.adjustFireAt(QuietHours.load(context), desiredAt)
+        // 截止（TASK，v2.9.11 定稿）不适用免扰，到点原点触发；日程（EVENT）照旧顺延。
+        val triggerAt = if (reminder.itemType == CalendarRepository.ITEM_TASK) {
+            desiredAt
+        } else {
+            QuietHours.adjustFireAt(QuietHours.load(context), desiredAt)
+        }
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pendingIntent = firePendingIntent(context, reminder)

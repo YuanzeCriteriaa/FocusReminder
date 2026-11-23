@@ -34,6 +34,7 @@ class CalendarReminderReceiver : BroadcastReceiver() {
                     ACTION_FIRE -> handleFire(context, app, intent)
                     ACTION_COMPLETE -> handleComplete(context, app, intent)
                     ACTION_SNOOZE -> handleSnooze(context, app, intent)
+                    ACTION_TASK_DUE -> handleTaskDue(context, app, intent)
                 }
             } finally {
                 pending.finish()
@@ -75,6 +76,25 @@ class CalendarReminderReceiver : BroadcastReceiver() {
         repository.deleteReminder(reminderId)
     }
 
+    /**
+     * 勾了「进常驻汇总」的截止到点（v2.9.11）：先刷常驻（过期项按口径退出），
+     * 已设提前提醒行的只撤常驻不重复弹，没设的补弹一次强提醒。
+     */
+    private suspend fun handleTaskDue(
+        context: Context,
+        app: FocusBookApplication,
+        intent: Intent
+    ) {
+        val taskId = intent.getLongExtra(EXTRA_TASK_ID, -1L)
+        if (taskId <= 0L) return
+        val repository = app.container.calendarRepository
+        val task = repository.loadTask(taskId) ?: return
+        app.container.assignmentRepository.refreshSummary()
+        if (task.completedAt != null) return
+        if (repository.hasEnabledReminder(CalendarRepository.ITEM_TASK, taskId)) return
+        TaskDueNotification.post(context, task)
+    }
+
     private suspend fun handleComplete(
         context: Context,
         app: FocusBookApplication,
@@ -108,6 +128,7 @@ class CalendarReminderReceiver : BroadcastReceiver() {
         const val ACTION_FIRE = "com.example.focusreminder.calendar.ACTION_FIRE"
         const val ACTION_COMPLETE = "com.example.focusreminder.calendar.ACTION_COMPLETE"
         const val ACTION_SNOOZE = "com.example.focusreminder.calendar.ACTION_SNOOZE"
+        const val ACTION_TASK_DUE = "com.example.focusreminder.calendar.ACTION_TASK_DUE"
 
         const val EXTRA_REMINDER_ID = "reminder_id"
         const val EXTRA_ITEM_TYPE = "item_type"

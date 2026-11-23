@@ -8,15 +8,18 @@ import com.example.focusreminder.assignment.notify.AssignmentNotification
 import com.example.focusreminder.assignment.notify.AssignmentReceiver
 import com.example.focusreminder.core.database.AssignmentDao
 import com.example.focusreminder.core.database.AssignmentEntity
+import com.example.focusreminder.core.database.CalendarTaskEntity
 import kotlinx.coroutines.flow.Flow
 
 /**
  * 作业仓库（v2.9.9）：CRUD + 汇总常驻通知 + 截止闹钟生命周期。
  * 每次写操作后刷新汇总常驻；未完成作业在截止时刻排精确闹钟（到点撤常驻+弹一次强提醒）。
+ * v2.9.11：汇总常驻改为作业+截止双源，taskSummaryLoader 提供勾选「进常驻汇总」的截止。
  */
 class AssignmentRepository(
     private val context: Context,
-    private val dao: AssignmentDao
+    private val dao: AssignmentDao,
+    private val taskSummaryLoader: suspend () -> List<CalendarTaskEntity> = { emptyList() }
 ) {
 
     fun observeUnfinished(): Flow<List<AssignmentEntity>> = dao.observeUnfinished()
@@ -66,9 +69,11 @@ class AssignmentRepository(
         refreshSummary()
     }
 
-    /** 重算并刷新汇总常驻通知（划掉重发、导入落库、启动兜底共用）。 */
+    /** 重算并刷新汇总常驻通知（划掉重发、导入落库、启动兜底、截止写路径共用）。 */
     suspend fun refreshSummary() {
-        val model = AssignmentLogic.buildSummary(dao.loadAll(), System.currentTimeMillis())
+        val model = AssignmentLogic.buildSummary(
+            dao.loadAll(), taskSummaryLoader(), System.currentTimeMillis()
+        )
         AssignmentNotification.refreshSummary(context, model)
     }
 

@@ -496,8 +496,8 @@ private fun QuietHoursCard(context: android.content.Context) {
     }
     SettingsCard("免扰时段") {
         Text(
-            "时段内到点的提醒类通知（代办、提醒、截止）会顺延到时段结束再发；" +
-                "专注遮罩等已在进行的强拦截不受影响。",
+            "时段内到点的提醒类通知（日程、代办、提醒）会顺延到时段结束再发；" +
+                "截止到点原点触发，不受免扰影响；专注遮罩等已在进行的强拦截不受影响。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

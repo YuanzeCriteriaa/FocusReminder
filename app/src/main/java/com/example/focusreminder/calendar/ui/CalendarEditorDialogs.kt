@@ -349,6 +349,8 @@ fun CalendarTaskEditorDialog(
     var categoryId by remember { mutableStateOf(task?.categoryId) }
     var notes by remember { mutableStateOf(task?.notes ?: "") }
     var completed by remember { mutableStateOf(task?.completedAt != null) }
+    // 新建默认进常驻汇总；编辑读存量值（v2.9.11 前的旧数据为 false，保持不动）
+    var summaryEnabled by remember { mutableStateOf(task?.summaryEnabled ?: true) }
     var reminderOffset by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -367,7 +369,8 @@ fun CalendarTaskEditorDialog(
                 notes = notes,
                 categoryId = categoryId,
                 reminderOffsetMinutes = reminderOffset,
-                completed = task != null && completed
+                completed = task != null && completed,
+                summaryEnabled = if (allDay) false else summaryEnabled
             )
         )
         onDismiss()
@@ -484,6 +487,17 @@ fun CalendarTaskEditorDialog(
                                 selected = reminderOffset == offset,
                                 onClick = { reminderOffset = offset },
                                 label = { Text(viewModel.reminderLabel(offset)) }
+                            )
+                        }
+                    }
+
+                    if (!allDay) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("截止前进常驻汇总", style = MaterialTheme.typography.bodyLarge)
+                            Spacer(Modifier.weight(1f))
+                            Switch(
+                                checked = summaryEnabled,
+                                onCheckedChange = { summaryEnabled = it }
                             )
                         }
                     }

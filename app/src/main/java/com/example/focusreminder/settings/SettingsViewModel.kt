@@ -276,6 +276,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 container.bookkeepingRepository.ensureSeeded()
                 container.calendarRepository.ensureSeeded()
                 container.calendarRepository.rescheduleAll(app)
+                container.assignmentRepository.rescheduleAll()
                 container.reminderRepository.rescheduleAll()
                 container.todoRepository.rescheduleAll()
                 container.todoRepository.cancelRuntimeForMissing(oldTodoIds)

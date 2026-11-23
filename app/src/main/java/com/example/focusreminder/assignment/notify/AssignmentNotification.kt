@@ -39,7 +39,7 @@ object AssignmentNotification {
         val bigText = model.rows.joinToString("\n") { it.text }
         val notification = NotificationCompat.Builder(context, CHANNEL_PERSISTENT)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("作业")
+            .setContentTitle("作业·截止")
             .setContentText(model.headline)
             .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setOngoing(true)
@@ -92,12 +92,10 @@ object AssignmentNotification {
             .cancel(NotificationIds.assignmentDueNotificationId(assignmentId))
     }
 
-    /** 划掉汇总后的重发：从数据库重建未完成列表（无未完成则不恢复）。 */
+    /** 划掉汇总后的重发：委托仓库按「作业+截止」双源重建（无未完成条目则不恢复）。 */
     suspend fun repostSummary(context: Context) {
         val app = context.applicationContext as? com.example.focusreminder.FocusBookApplication ?: return
-        val unfinished = app.container.assignmentRepository.loadUnfinished()
-        val model = AssignmentLogic.buildSummary(unfinished, System.currentTimeMillis())
-        refreshSummary(context, model)
+        app.container.assignmentRepository.refreshSummary()
     }
 
     private fun openIntent(context: Context): PendingIntent =

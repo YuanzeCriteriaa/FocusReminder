@@ -1,6 +1,10 @@
 package com.example.focusreminder.calendar.data
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import androidx.room.withTransaction
 import com.example.focusreminder.calendar.notify.CalendarReminderReceiver
 import com.example.focusreminder.core.database.CalendarCategoryDao
@@ -39,7 +43,9 @@ data class CalendarTaskInput(
     val notes: String,
     val categoryId: Long?,
     val reminderOffsetMinutes: Int?,
-    val completed: Boolean = false
+    val completed: Boolean = false,
+    /** 进常驻汇总（与作业共用 200_001）；全天截止强制 false。 */
+    val summaryEnabled: Boolean = false
 )
 
 class CalendarRepository(
@@ -147,6 +153,7 @@ class CalendarRepository(
             recurrenceUntil = existing?.recurrenceUntil,
             recurrenceCount = existing?.recurrenceCount,
             enabled = true,
+            summaryEnabled = if (input.allDay) false else input.summaryEnabled,
             createdAt = existing?.createdAt ?: now,
             updatedAt = now,
             syncId = existing?.syncId ?: UUID.randomUUID().toString()
@@ -162,6 +169,7 @@ class CalendarRepository(
         } else {
             cancelRemindersFor(ITEM_TASK, id)
         }
+        rescheduleTaskDueAlarm(id)
         return id
     }
 
@@ -177,6 +185,7 @@ class CalendarRepository(
             cancelRemindersFor(ITEM_TASK, id)
             taskDao.deleteById(id)
         }
+        cancelTaskDueAlarm(id)
     }
 
     suspend fun setTaskCompleted(id: Long, completed: Boolean) {
@@ -186,6 +195,11 @@ class CalendarRepository(
             if (completed) {
                 cancelRemindersFor(ITEM_TASK, id)
             }
+        }
+        if (completed) {
+            cancelTaskDueAlarm(id)
+        } else {
+            rescheduleTaskDueAlarm(id)
         }
     }
 
@@ -211,6 +225,44 @@ class CalendarRepository(
         reminderDao.future(System.currentTimeMillis()).forEach {
             CalendarReminderScheduler.schedule(context, it)
         }
+        // 勾了「进常驻汇总」的未完成截止：到点闹钟一并在启动/开机/恢复后重排
+        taskDao.loadAll()
+            .filter { it.summaryEnabled && it.completedAt == null }
+            .forEach { rescheduleTaskDueAlarm(it.id) }
+    }
+
+    /** 该条目当前是否还有启用的提醒行（截止到点补弹前检查，已设提前提醒则不重复弹）。 */
+    suspend fun hasEnabledReminder(itemType: String, itemId: Long): Boolean =
+        reminderDao.findForItem(itemType, itemId).any { it.enabled }
+
+    /**
+     * 勾了「进常驻汇总」的未完成截止：到点排精确闹钟（撤常驻；没设提前提醒才补弹）。
+     * 不勾开关/全天（无时刻）/已完成/已过期的不排。
+     */
+    suspend fun rescheduleTaskDueAlarm(taskId: Long) {
+        cancelTaskDueAlarm(taskId)
+        val task = taskDao.findById(taskId) ?: return
+        if (task.completedAt != null || !task.summaryEnabled || task.allDay) return
+        val dueAt = task.dueAt ?: return
+        if (dueAt <= System.currentTimeMillis()) return
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pendingIntent = taskDuePendingIntent(context, taskId)
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                alarmManager.canScheduleExactAlarms()
+            ) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt, pendingIntent)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt, pendingIntent)
+            }
+        } catch (_: SecurityException) {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, dueAt, pendingIntent)
+        }
+    }
+
+    fun cancelTaskDueAlarm(taskId: Long) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        alarmManager.cancel(taskDuePendingIntent(context, taskId))
     }
 
     /**
@@ -278,10 +330,26 @@ class CalendarRepository(
         const val ITEM_EVENT = "EVENT"
         const val ITEM_TASK = "TASK"
 
+        /** 截止到点闹钟 requestCode 基址：避开提醒行用的 reminder.id 小整数空间。 */
+        private const val TASK_DUE_REQUEST_BASE = 2_000_000
+
         fun notificationId(reminderId: Long): Int {
             val offset = ((reminderId % 9000L) + 9000L) % 9000L
             return com.example.focusreminder.core.notification.NotificationIds.CALENDAR_START +
                 offset.toInt()
+        }
+
+        fun taskDuePendingIntent(context: Context, taskId: Long): PendingIntent {
+            val intent = Intent(context, CalendarReminderReceiver::class.java).apply {
+                action = CalendarReminderReceiver.ACTION_TASK_DUE
+                putExtra(CalendarReminderReceiver.EXTRA_TASK_ID, taskId)
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                (TASK_DUE_REQUEST_BASE + taskId).toInt(),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         }
 
         fun reminderLabel(offsetMinutes: Int?): String = when (offsetMinutes) {

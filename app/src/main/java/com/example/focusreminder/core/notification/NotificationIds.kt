@@ -43,9 +43,18 @@ object NotificationIds {
     const val ASSIGNMENT_DUE_START = 200_100
     const val ASSIGNMENT_DUE_END = 249_999
 
+    // 250xxx 段：截止到点强提醒（v2.9.11）。与作业到点分段，避免两侧 id 取模互撞。
+    const val TASK_DUE_START = 250_000
+    const val TASK_DUE_END = 299_999
+
     fun assignmentDueNotificationId(assignmentId: Long): Int {
         val span = ASSIGNMENT_DUE_END - ASSIGNMENT_DUE_START + 1
         return ASSIGNMENT_DUE_START + (assignmentId % span).toInt()
+    }
+
+    fun taskDueNotificationId(taskId: Long): Int {
+        val span = TASK_DUE_END - TASK_DUE_START + 1
+        return TASK_DUE_START + (taskId % span).toInt()
     }
 
     /**
@@ -54,8 +63,9 @@ object NotificationIds {
      * 每日汇总（90_002）、支付草稿（90_003）与普通代办不在其列。
      * 「时间段」代办的常驻通知（42xxx）也不在此列：它应持续到窗口结束，
      * 进入 APP 只完成操作，不应提前撤掉常驻提醒。
-     * 作业汇总常驻（200_001）同样不在其列：它要一直挂到无未完成作业，
-     * 进 APP 不撤；作业截止强提醒（200_100+）在其列，进 APP 即清理。
+     * 作业汇总常驻（200_001）同样不在其列：它要一直挂到无未完成条目，
+     * 进 APP 不撤；作业截止强提醒（200_100+）与截止到点提醒（250xxx）在其列，
+     * 进 APP 即清理。
      */
     fun isStrongReminderId(id: Int): Boolean =
         id == HEALTH ||
@@ -63,7 +73,8 @@ object NotificationIds {
             id in CALENDAR_START..CALENDAR_END ||
             id in REMINDER_START..REMINDER_END ||
             id in TODO_STRONG_START..TODO_STRONG_END ||
-            id in ASSIGNMENT_DUE_START..ASSIGNMENT_DUE_END
+            id in ASSIGNMENT_DUE_START..ASSIGNMENT_DUE_END ||
+            id in TASK_DUE_START..TASK_DUE_END
 
     /** 代办通知 ID：强提醒、普通与时间段常驻分开，避免互相覆盖。 */
     fun todoNotificationId(todoId: Long, strong: Boolean, window: Boolean = false): Int {

@@ -31,6 +31,8 @@ data class CalendarTaskEntity(
     val recurrenceUntil: Long? = null,
     val recurrenceCount: Int? = null,
     val enabled: Boolean = true,
+    /** 进常驻汇总（与作业共用 200_001）：全天截止（无时刻）强制 false。 */
+    val summaryEnabled: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     val syncId: String
