@@ -122,7 +122,8 @@ class AppContainer(context: Context) {
             eventDao = database.calendarEventDao(),
             taskDao = database.calendarTaskDao(),
             reminderDao = database.calendarReminderDao(),
-            categoryDao = database.calendarCategoryDao()
+            categoryDao = database.calendarCategoryDao(),
+            onTasksChanged = { assignmentRepository.refreshSummary() }
         )
     }
 

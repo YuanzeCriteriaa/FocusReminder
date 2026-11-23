@@ -74,6 +74,11 @@ class CalendarReminderReceiver : BroadcastReceiver() {
             }
         }
         repository.deleteReminder(reminderId)
+        // v2.9.11：截止提前提醒触发后刷汇总常驻——条目此刻可能已到点过期，
+        // 按口径退出常驻（没设提前提醒的走 ACTION_TASK_DUE 分支，已覆盖）。
+        if (itemType == CalendarRepository.ITEM_TASK) {
+            app.container.assignmentRepository.refreshSummary()
+        }
     }
 
     /**

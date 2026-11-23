@@ -54,7 +54,9 @@ class CalendarRepository(
     private val eventDao: CalendarEventDao,
     private val taskDao: CalendarTaskDao,
     private val reminderDao: CalendarReminderDao,
-    private val categoryDao: CalendarCategoryDao
+    private val categoryDao: CalendarCategoryDao,
+    /** 截止写路径（保存/完成/删除）后的汇总常驻刷新回调（v2.9.11 接 assignmentRepository.refreshSummary）。 */
+    private val onTasksChanged: suspend () -> Unit = {}
 ) {
 
     val categories: Flow<List<CalendarCategoryEntity>> = categoryDao.observeAll()
@@ -129,8 +131,11 @@ class CalendarRepository(
         return id
     }
 
-    suspend fun saveTask(input: CalendarTaskInput): Long =
-        database.withTransaction { saveTaskLocked(input) }
+    suspend fun saveTask(input: CalendarTaskInput): Long {
+        val id = database.withTransaction { saveTaskLocked(input) }
+        onTasksChanged()
+        return id
+    }
 
     private suspend fun saveTaskLocked(input: CalendarTaskInput): Long {
         val now = System.currentTimeMillis()
@@ -186,6 +191,7 @@ class CalendarRepository(
             taskDao.deleteById(id)
         }
         cancelTaskDueAlarm(id)
+        onTasksChanged()
     }
 
     suspend fun setTaskCompleted(id: Long, completed: Boolean) {
@@ -201,6 +207,7 @@ class CalendarRepository(
         } else {
             rescheduleTaskDueAlarm(id)
         }
+        onTasksChanged()
     }
 
     suspend fun loadEvent(id: Long): CalendarEventEntity? = eventDao.findById(id)
@@ -238,6 +245,9 @@ class CalendarRepository(
     /**
      * 勾了「进常驻汇总」的未完成截止：到点排精确闹钟（撤常驻；没设提前提醒才补弹）。
      * 不勾开关/全天（无时刻）/已完成/已过期的不排。
+     * 「已设提前提醒的到点不重复弹」在**排程时**判定：有提醒行就不排到点闹钟
+     * （提前提醒触发后行即删，触发时查会漏判）；编辑改提醒经 saveTaskLocked
+     * 重走这里，天然跟随。
      */
     suspend fun rescheduleTaskDueAlarm(taskId: Long) {
         cancelTaskDueAlarm(taskId)
@@ -245,6 +255,7 @@ class CalendarRepository(
         if (task.completedAt != null || !task.summaryEnabled || task.allDay) return
         val dueAt = task.dueAt ?: return
         if (dueAt <= System.currentTimeMillis()) return
+        if (hasEnabledReminder(ITEM_TASK, taskId)) return
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pendingIntent = taskDuePendingIntent(context, taskId)
         try {
