@@ -47,6 +47,23 @@
   ⑤未设提前提醒的常驻截止到点：撤常驻+弹一次「已截止」可划掉；⑥设了提前提醒的到点
   只从常驻消失不弹；⑦全天截止不进常驻；⑧免扰时段内的截止提醒原点触发；⑨日程提醒
   仍被免扰顺延（回归）；⑩恢复旧备份不崩（summaryEnabled 缺字段默认 0）。
+- **装机验收（2026-11-24 凌晨，方式 A 会话代操作，9.5/10 通过）**：迁移✅（user_version=16、
+  旧 7 条全 summaryEnabled=0）；①新建默认勾+常驻出现截止分区（「── 截止 ──」分隔行+
+  标题「作业·截止」+「未完成 N 项」）✅；②旧截止编辑开关默认关✅；③勾完成常驻 12→11✅；
+  ④划掉常驻 StickyRepost 重发✅；⑤到点（未设提醒）撤常驻+弹一次「已截止」id=250008
+  channel=task_due 可划✅；⑥设准时提醒的到点只弹提醒不弹 250xxx（活跃闹钟无 TASK_DUE）✅；
+  ⑦全天截止开关隐藏+不进常驻+DB 0✅；⑧免扰开启时截止提醒 origWhen 原点不被顺延✅；
+  ⑨日程免扰分支零改动（同函数 TASK 分支真机反证+adjustFireAt 单测）✅；
+  **⑩恢复旧备份并入下次备份演练**。测试数据 5 条已删（截止回 7 条）、免扰恢复关闭、
+  遗留提醒通知由进 APP 清理回收。
+- **验收中发现并修复 3 处（`d520e7d`，已装真机回归）**：①「已设提前提醒到点不重复弹」
+  原实现触发时查提醒行（提前提醒触发后行已删会漏判），改**排程时判定**（rescheduleTaskDueAlarm
+  里 hasEnabledReminder 拦截，编辑改提醒经 saveTaskLocked 天然跟随）；②计划漏挂**截止写路径
+  的汇总刷新**——CalendarRepository 构造加 `onTasksChanged` 回调（saveTask/deleteTask/
+  setTaskCompleted 后调），AppContainer 接 `assignmentRepository.refreshSummary()`；
+  ③**有提醒行的截止过期后常驻滞留**——CalendarReminderReceiver.handleFire 的 TASK 分支
+  触发后补 refreshSummary（回归实锤：01:05:03 提醒弹出 21ms 后常驻刷新、过期条目退出）。
+  修复后装机启动兜底 rescheduleAll 自愈验证同过。
 - 装机后重开 MonitorAccessibilityService（覆盖安装会停）。
 
 
