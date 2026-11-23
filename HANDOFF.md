@@ -5,6 +5,51 @@
 > （B 快捷打卡卡）、v2.9.8→**v2.9.6(C)**（C 今日课表卡）、v2.9.9→**v2.9.6(D)**
 > （D 今日摘要卡）。versionCode 不变（29/30/31/32），历史提交不改。
 
+## v2.9.11：截止进常驻汇总 + 免扰豁免（2026-11-23，`8b1924a`+遗留修复 `984859e`，已出包 code 37，**未装机**）
+
+> **背景与定稿（grilling 两轮，用户四条拍板）**：「截止」（calendar_task）与「作业」
+> （assignment）高度重叠但通知割裂，做**轻量并入**（不动表结构合体）：①截止编辑器加
+> 「截止前进常驻汇总」开关，与作业共用 200_001 一条常驻，**新建默认开、旧数据不动**
+> （DB 默认 0）；②进了常驻的截止，到点**没设提前提醒才补弹一次**强提醒，已设的不重复弹；
+> ③汇总通知**分区展示**——作业组在前、截止组在后，中间插「── 截止 ──」分隔行，
+> 标题改「作业·截止」，headline「未完成 N 项 · 最近：…」；④**免扰不再覆盖截止**
+> （日程/通用提醒/代办照旧顺延）。汇总口径两侧统一：未完成且未过期，过期不回常驻。
+
+- **DB v15→16**：`MIGRATION_15_16` 一行 `ALTER TABLE calendar_task ADD COLUMN
+  summaryEnabled INTEGER NOT NULL DEFAULT 0`（不建索引——14_15 的教训）。
+- **双源汇总**：`AssignmentLogic.buildSummary(assignments, tasks, now, zone)`，task
+  过滤=summaryEnabled && 未完成 && !allDay && dueAt!=null && 未过期；
+  `AssignmentRepository` 构造加 `taskSummaryLoader` lambda（AppContainer 传
+  `{ calendarTaskDao().loadAll() }`，无模块环）；`repostSummary` 委托
+  `assignmentRepository.refreshSummary()`（划掉重发自动含截止）。
+- **截止到点闹钟**：`CalendarRepository.rescheduleTaskDueAlarm(id)`（eligible=
+  summaryEnabled && !allDay && 有 dueAt && 未完成未过期；setExactAndAllowWhileIdle）+
+  `cancelTaskDueAlarm` + `hasEnabledReminder`；挂点 saveTaskLocked 尾部/setTaskCompleted
+  （完成撤、撤销重排）/deleteTask/rescheduleAll。requestCode=2_000_000+taskId 避开
+  reminder.id 空间。`CalendarReminderReceiver` 新 `ACTION_TASK_DUE` 分支：先刷常驻
+  （过期退出）→ 有启用提醒行则止 → 无则 `TaskDueNotification.post`。
+- **新文件** `calendar/notify/TaskDueNotification.kt`：新渠道 `task_due`「截止到点提醒」
+  IMPORTANCE_HIGH（**不复用 assignment_due——渠道名系统固化**，避免「作业截止提醒」
+  名不副实）；标题「已截止：<标题>」，可划掉一次性，无 deleteIntent 重发（与作业到点一致）。
+- **通知段**：新 250xxx 段 `TASK_DUE_START/END` + `taskDueNotificationId`，
+  `isStrongReminderId` 已加入（进 APP 清理）；与作业 200_100+ 分段防取模互撞。
+- **免扰豁免**：`CalendarReminderScheduler.schedule` 对 itemType==TASK 跳过
+  QuietHours.adjustFireAt 原点触发（同包无 import）；免扰卡文案改「（日程、代办、提醒）
+  …截止到点原点触发，不受免扰影响」。
+- **编辑器**：`CalendarTaskInput` 加 `summaryEnabled`；开关行在「提醒」chips 之后、
+  「已完成」之前，`allDay` 时隐藏并强制 false 落库；新建默认 true、编辑读存量值。
+- **顺带闭环 v2.9.9 遗留**：`SettingsViewModel.restoreBackup` 补
+  `assignmentRepository.rescheduleAll()`（恢复后作业闹钟/常驻立即重排，不等下次启动）。
+- 单测 `AssignmentLogicTest` 9 例全过（全项目 88 例）：分区/分隔行/仅截止组无分隔/
+  截止四条过滤（全天/未勾/已完成/已过期）/双源最近/回归改名 headline「N 项」。
+- **装机验收清单**：①新建截止默认勾开关→常驻出现截止分区（分隔行+标题「作业·截止」）；
+  ②编辑旧截止不勾→不进；③勾完成→常驻行减；④划掉常驻→重发完整（作业+截止都有）；
+  ⑤未设提前提醒的常驻截止到点：撤常驻+弹一次「已截止」可划掉；⑥设了提前提醒的到点
+  只从常驻消失不弹；⑦全天截止不进常驻；⑧免扰时段内的截止提醒原点触发；⑨日程提醒
+  仍被免扰顺延（回归）；⑩恢复旧备份不崩（summaryEnabled 缺字段默认 0）。
+- 装机后重开 MonitorAccessibilityService（覆盖安装会停）。
+
+
 ## v2.9.10：C 卡改版「今日安排」（2026-11-19，已实现+单测 9 例+出包 code 36，**未装机**）
 
 > **需求定稿（grilling 一轮四问，用户确认）**：①修「只能显示 3 条」——不是渲染
