@@ -313,7 +313,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             onDismiss = { activeDialog = null },
             onSave = viewModel::saveTodo,
             onDelete = viewModel::deleteTodo,
-            conflictChecker = viewModel::icsConflictsForTodo
+            conflictChecker = viewModel::icsConflictsForTodo,
+            onScheduleEvent = viewModel::saveEvent
         )
 
         is CalendarDialog.AssignmentEditor -> AssignmentEditorDialog(

@@ -1,5 +1,6 @@
 package com.example.focusreminder.calendar.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -35,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -44,6 +47,7 @@ import com.example.focusreminder.calendar.data.CalendarEventInput
 import com.example.focusreminder.calendar.data.CalendarRepository
 import com.example.focusreminder.calendar.data.CalendarTaskInput
 import com.example.focusreminder.calendar.data.IcsEngine
+import com.example.focusreminder.calendar.data.ScheduleToCalendarLogic
 import com.example.focusreminder.core.database.CalendarCategoryEntity
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
@@ -358,6 +362,9 @@ fun CalendarTaskEditorDialog(
     var checkingConflicts by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    val context = LocalContext.current
+    var showSchedule by remember { mutableStateOf(false) }
+
     fun doSave() {
         viewModel.saveTask(
             CalendarTaskInput(
@@ -518,6 +525,18 @@ fun CalendarTaskEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    OutlinedButton(
+                        onClick = {
+                            if (title.isBlank()) {
+                                error = "请先填写标题"
+                            } else {
+                                error = null
+                                showSchedule = true
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("安排到日历") }
+
                     error?.let {
                         Text(
                             it,
@@ -585,6 +604,36 @@ fun CalendarTaskEditorDialog(
                 doSave()
             },
             onDismiss = { pendingConflicts = null }
+        )
+    }
+
+    if (showSchedule) {
+        val (defStart, defEnd) = if (allDay) {
+            ScheduleToCalendarLogic.tomorrowMorning(LocalDate.now(zone), zone)
+        } else {
+            ScheduleToCalendarLogic.beforeInstant(dueMillis, System.currentTimeMillis())
+        }
+        ScheduleToCalendarDialog(
+            eventTitle = title.trim(),
+            defaultStart = defStart,
+            defaultEnd = defEnd,
+            onConfirm = { start, end ->
+                viewModel.saveEvent(
+                    CalendarEventInput(
+                        title = title,
+                        allDay = false,
+                        startAt = start,
+                        endAt = end,
+                        location = "",
+                        notes = notes,
+                        categoryId = categoryId,
+                        reminderOffsetMinutes = null
+                    )
+                )
+                Toast.makeText(context, "已安排到日历", Toast.LENGTH_SHORT).show()
+                showSchedule = false
+            },
+            onDismiss = { showSchedule = false }
         )
     }
 }

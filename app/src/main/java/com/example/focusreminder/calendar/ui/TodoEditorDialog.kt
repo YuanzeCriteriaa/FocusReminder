@@ -1,5 +1,6 @@
 package com.example.focusreminder.calendar.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,14 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.focusreminder.calendar.data.CalendarEventInput
 import com.example.focusreminder.calendar.data.IcsEngine
+import com.example.focusreminder.calendar.data.ScheduleToCalendarLogic
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.ui.DateTimePickerField
 import com.example.focusreminder.core.ui.IntervalPickerField
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.launch
 
@@ -67,7 +73,8 @@ fun TodoEditorDialog(
     onDismiss: () -> Unit,
     onSave: (TodoEntity) -> Unit,
     onDelete: ((Long) -> Unit)?,
-    conflictChecker: (suspend (TodoEntity) -> List<IcsEngine.IcsOccurrence>)? = null
+    conflictChecker: (suspend (TodoEntity) -> List<IcsEngine.IcsOccurrence>)? = null,
+    onScheduleEvent: (CalendarEventInput) -> Unit
 ) {
     val zone = ZoneId.systemDefault()
     fun defaultStart(): Long {
@@ -101,6 +108,8 @@ fun TodoEditorDialog(
     }
     var checkingConflicts by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var showSchedule by remember { mutableStateOf(false) }
 
     fun buildTodo() = TodoEntity(
         id = initial?.id ?: 0L,
@@ -275,6 +284,18 @@ fun TodoEditorDialog(
                         )
                     }
 
+                    OutlinedButton(
+                        onClick = {
+                            if (title.isBlank()) {
+                                error = "请先填写标题"
+                            } else {
+                                error = null
+                                showSchedule = true
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("安排到日历") }
+
                     error?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
@@ -348,6 +369,38 @@ fun TodoEditorDialog(
                 doSave(buildTodo())
             },
             onDismiss = { pendingConflicts = null }
+        )
+    }
+
+    if (showSchedule) {
+        val (defStart, defEnd) = when (strategy) {
+            TodoEntity.STRATEGY_TIME_POINT ->
+                ScheduleToCalendarLogic.beforeInstant(startAt, System.currentTimeMillis())
+            TodoEntity.STRATEGY_WINDOW ->
+                ScheduleToCalendarLogic.fullWindow(startAt, endAt)
+            else -> ScheduleToCalendarLogic.tomorrowMorning(LocalDate.now(zone), zone)
+        }
+        ScheduleToCalendarDialog(
+            eventTitle = title.trim(),
+            defaultStart = defStart,
+            defaultEnd = defEnd,
+            onConfirm = { start, end ->
+                onScheduleEvent(
+                    CalendarEventInput(
+                        title = title,
+                        allDay = false,
+                        startAt = start,
+                        endAt = end,
+                        location = "",
+                        notes = notes,
+                        categoryId = null,
+                        reminderOffsetMinutes = null
+                    )
+                )
+                Toast.makeText(context, "已安排到日历", Toast.LENGTH_SHORT).show()
+                showSchedule = false
+            },
+            onDismiss = { showSchedule = false }
         )
     }
 }
