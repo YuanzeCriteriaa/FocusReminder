@@ -5,6 +5,37 @@
 > （B 快捷打卡卡）、v2.9.8→**v2.9.6(C)**（C 今日课表卡）、v2.9.9→**v2.9.6(D)**
 > （D 今日摘要卡）。versionCode 不变（29/30/31/32），历史提交不改。
 
+## v2.9.12：代办/截止「安排到日历」（2026-11-24，已实现+单测 6 例+出包 code 38，**未装机**）
+
+> **设计定稿（grilling 一轮三问，用户拍板）**：编辑器内一键创建（不跳日程编辑器）+
+> 选择器含开始/**结束**时间 + **独立快照**（不联动，无 DB 迁移）+ 智能默认。
+> 入口=代办/截止编辑弹窗表单尾部的「安排到日历」按钮（标题为空时提示先填标题，
+> 不关弹窗）。注：App 没有独立"详情页"，点行即开编辑弹窗，故入口落在编辑弹窗。
+
+- **纯函数层** `calendar/data/ScheduleToCalendarLogic.kt`（无 Android 依赖，单测 6 例）：
+  `beforeInstant(anchor, now)`（锚点前 1h~锚点；锚点距今<1h 或已过期→开始收敛到
+  当前分钟、结束=max(锚点, start+1h)）；`fullWindow(start, end)`（窗口原样，终点
+  缺失/不足 1h 兜底 start+1h）；`tomorrowMorning(today, zone)`（明天 9:00–10:00，
+  间隔代办/全天截止兜底）。
+- **选择器** `calendar/ui/ScheduleToCalendarDialog.kt`：紧凑 Dialog——说明行+
+  「开始/结束」两个 DateTimePickerField+结束≤开始时「创建」禁用并提示；确认回调
+  `(start, end)` 由调用方落库，不查 ICS 冲突（快速路径，设计如此）。
+- **截止编辑器**（CalendarEditorDialogs.kt CalendarTaskEditorDialog）：按钮放备注后；
+  确认即 `viewModel.saveEvent`（标题/备注/分类带过去，allDay=false、无地点无提醒），
+  Toast「已安排到日历」，编辑器不关；非全天默认 beforeInstant(dueMillis)。
+- **代办编辑器**（TodoEditorDialog.kt）：新**必传**参数 `onScheduleEvent:
+  (CalendarEventInput) -> Unit`（编辑器内构建 input；CalendarScreen 传
+  `viewModel::saveEvent`，方法引用返回 Long 可 coerce Unit）；默认按策略——
+  时间点=beforeInstant(startAt)、窗口=fullWindow(startAt, endAt)、间隔=tomorrowMorning；
+  代办无分类传 null。
+- **验收清单**：①截止按钮→默认截止前 1h~截止→创建→日视图出现该日程+Toast；
+  ②临近（<1h）/已过期截止→默认收敛到当前分钟；③全天截止→明天 9-10 点；
+  ④代办三策略默认：时间点前 1h~该点/窗口整段/间隔明天 9-10 点；⑤结束≤开始
+  创建禁用；⑥创建的日程是普通日程（可编辑/删除/带分类色）；⑦原条目不受影响；
+  ⑧标题空时点按钮→提示「请先填写标题」不弹选择器。
+- 版本 2.9.12/code 38。
+
+
 ## v2.9.11：截止进常驻汇总 + 免扰豁免（2026-11-23，`8b1924a`+遗留修复 `984859e`，已出包 code 37，**未装机**）
 
 > **背景与定稿（grilling 两轮，用户四条拍板）**：「截止」（calendar_task）与「作业」
