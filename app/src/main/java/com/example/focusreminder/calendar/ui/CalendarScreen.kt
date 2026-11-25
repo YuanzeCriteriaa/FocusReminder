@@ -321,7 +321,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             assignment = dialog.assignment,
             onDismiss = { activeDialog = null },
             onSave = viewModel::saveAssignment,
-            onDelete = viewModel::deleteAssignment
+            onDelete = viewModel::deleteAssignment,
+            onScheduleEvent = viewModel::saveEvent
         )
 
         CalendarDialog.Search -> CalendarSearchDialog(
