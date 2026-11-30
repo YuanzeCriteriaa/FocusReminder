@@ -65,15 +65,21 @@ fun StrongRuleManagerDialog(
     val activeTodos by viewModel.activeTodos.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<StrongRuleRow?>(null) }
 
-    val rows: List<StrongRuleRow> = remember(icsEvents, state.events, activeTodos, state.reminders) {
+    // 仅列当前生效的：已结束日程/停用或已过期提醒/已结束的非重复课程不显示
+    val now = remember { System.currentTimeMillis() }
+    val today = remember { java.time.LocalDate.now().toString() }
+
+    val rows: List<StrongRuleRow> = remember(icsEvents, state.events, activeTodos, state.reminders, now, today) {
         buildList {
             icsEvents
                 .groupBy { it.title.trim() }
+                .filter { (_, list) -> list.any { it.rrule != null || it.endAt >= now } }
                 .forEach { (name, list) ->
                     add(StrongRuleRow(StrongReminderCard.TYPE_COURSE, name, list.any { it.strongReminderEnabled }, list.firstOrNull { it.strongReminderColor != null }?.strongReminderColor))
                 }
             state.events
                 .groupBy { it.title.trim() }
+                .filter { (_, list) -> list.any { it.endAt >= now } }
                 .forEach { (name, list) ->
                     add(StrongRuleRow(StrongReminderCard.TYPE_SCHEDULE, name, list.any { it.strongReminderEnabled }, list.firstOrNull { it.strongReminderColor != null }?.strongReminderColor))
                 }
@@ -85,6 +91,11 @@ fun StrongRuleManagerDialog(
             state.reminders
                 .groupBy { (it.title ?: "").trim() }
                 .filter { it.key.isNotBlank() }
+                .filter { (_, list) ->
+                    list.any { item ->
+                        item.enabled && ((item.endDate ?: item.startDate) >= today)
+                    }
+                }
                 .forEach { (name, list) ->
                     add(StrongRuleRow(StrongReminderCard.TYPE_REMINDER, name, list.any { it.strongReminderEnabled }, list.firstOrNull { it.strongReminderColor != null }?.strongReminderColor))
                 }
