@@ -114,6 +114,25 @@
   （statusLine=规则模板整体渲染）、ReminderNotification（tts 覆盖）、CalendarReminderReceiver
   （日程 template/tts 覆盖）。注意：开关行只写实体不动规则表（避免抹掉文案）。
 
+**代验收实测记录（2026-11-30 晚，用户授权 adb 驱动 UI；`9cc61dc` 三修复）**
+- ✓ 已验证：装机/DB v17/零崩溃；管理入口+按名列表（四类聚合、seed 全开、天蓝色点、
+  历史过滤=已结束日程/停用提醒/已完成待办不显示）；编辑弹窗四件套；规则 prefs 落盘
+  （720/800/810 三次写入）；**规则运行时读取**（诊断日志证实 ruleFor 返回 leadMinutes=810）；
+  **真实弹卡两轮**（20:56/21:08 保存规则后链触发，RemoteViews contentView 加载、
+  category=alarm、ONGOING、锁屏 PUBLIC）；TTS 前台服务闹钟豁免启动成功（FGS Allowed）。
+- ✗ 实测三 bug 已修（`9cc61dc`）：
+  1. **通知 id 碰撞**（弹→撤乒乓根因）：50_000 槽哈希下「未到提前量的课」的合法清理
+     撤掉已弹课程的卡（诊断栈证实化学/微积分 cancel 撞生物卡 id）→ 宽空间映射；
+  2. TTS 引擎绑定 BLOCKED → manifest queries TTS_SERVICE（修后 not bound 日志消失）；
+  3. 写路径并发 reconcile 互踩 → 去抖 500ms + Mutex + 规则先落。
+- ⚠ **复验未完成（设备 USB 断线）**：宽 id 修复版装机后最后一次 UI 保存（lead 810）
+  未观察到弹卡（ruleFor 已读到 810、items=24 含生物，replay 应走弹卡分支但 events 无
+  enqueue——疑 ColorOS 对重复 shell 广播限流干扰了观察，或 events -t 过滤失真）。
+  **设备重连后复验步骤**：①管理→生物→提前量改 820 保存 → `dumpsys notification
+  --noredact | grep strong_reminder`（应见 1~2 张 ONGOING 卡且持续存在）→ 展开通知栏
+  截图看大窗格版式；②TTS：`logcat -s TextToSpeech` 无 not bound + strong_tts FGS
+  enqueue；③测完把生物提前量清空恢复全局。诊断日志（logcat -s StrongRem）暂留。
+
 ## v2.9.13：作业也加「安排到日历」（2026-11-25，`0614096`，code 39，**已装机验收 7/7 全过 ✅**）
 
 > 用户追加：作业编辑器同加「安排到日历」。**复用 v2.9.12 全套**（beforeInstant +
