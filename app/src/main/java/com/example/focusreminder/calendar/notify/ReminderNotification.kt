@@ -38,6 +38,14 @@ object ReminderNotification {
         occurrence: ReminderOccurrenceEntity,
         kind: String
     ) {
+        // v2.9.14 强提醒：开关开的提醒条目改弹 Wakeup 式大卡（生命周期照搬本条目设置，
+        // 划掉重发 deleteIntent 照旧；进 APP 清理/贪睡链路不动）。
+        if (item.strongReminderEnabled &&
+            com.example.focusreminder.core.strongreminder.StrongReminderConfig.load(context).masterEnabled
+        ) {
+            postStrong(context, item, occurrence, kind)
+            return
+        }
         ensureChannel(context)
         val notificationId = notificationId(item.id)
         val final = kind == KIND_FINAL
@@ -145,6 +153,72 @@ object ReminderNotification {
         } catch (_: SecurityException) {
             // 未授予通知权限时静默失败；闹钟状态仍会推进。
         }
+    }
+
+    /**
+     * v2.9.14：提醒强提醒大卡。标题大字+第二行时刻+强调行（kind 文案）；
+     * ongoing+划掉重发照搬原通知（dismissMode 语义不动）；按钮只留「✓ 完成」；
+     * TTS 仅 ADVANCE/ON_TIME 播（REPEAT/FINAL 静默更新）。
+     */
+    private fun postStrong(
+        context: Context,
+        item: ReminderItemEntity,
+        occurrence: ReminderOccurrenceEntity,
+        kind: String
+    ) {
+        val zone = ZoneId.systemDefault()
+        val timeText = TIME_FORMAT.format(
+            Instant.ofEpochMilli(occurrence.scheduledAt).atZone(zone)
+        )
+        val title = item.title?.trim().takeUnless { it.isNullOrBlank() } ?: "提醒"
+        val statusLine = when (kind) {
+            KIND_ADVANCE -> "还有 ${item.advanceMinutes} 分钟 · $timeText"
+            KIND_REPEAT -> "还没完成 · 第 ${occurrence.repeatCount} 次提醒"
+            KIND_FINAL -> "本次提醒未确认"
+            else -> "到时间了"
+        }
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE)
+            as? android.app.NotificationManager
+        val dndActive = nm?.currentInterruptionFilter !=
+            android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+        val type = com.example.focusreminder.core.strongreminder.StrongReminderCard.TYPE_REMINDER
+        val spec = com.example.focusreminder.core.strongreminder.StrongCardSpec(
+            type = type,
+            typeCode = com.example.focusreminder.core.strongreminder.StrongReminderCard.typeCode(type),
+            itemId = item.id,
+            occurrenceKey = occurrence.scheduledAt,
+            headline = title,
+            subtitle = timeText,
+            statusLine = statusLine,
+            cornerText = if (dndActive) {
+                com.example.focusreminder.core.strongreminder.StrongReminderCard.CORNER_DND
+            } else {
+                timeText
+            },
+            colorHex = item.strongReminderColor,
+            route = "calendar",
+            showFocusButton = false,
+            showDoneButton = true,
+            ttsText = if (kind == KIND_ADVANCE || kind == KIND_ON_TIME) "$title，$statusLine" else "",
+            silent = kind == KIND_FINAL
+        )
+        val cardId = com.example.focusreminder.core.strongreminder.StrongReminderNotification
+            .notificationId(type, item.id, occurrence.scheduledAt)
+        com.example.focusreminder.core.strongreminder.StrongReminderNotification.post(
+            context = context,
+            spec = spec,
+            ongoing = true,
+            deleteIntent = StickyRepostReceiver.deleteIntent(
+                context,
+                StickyRepostReceiver.ACTION_REPOST_REMINDER,
+                cardId
+            ) {
+                putExtra(StickyRepostReceiver.EXTRA_REMINDER_ID, item.id)
+                putExtra(StickyRepostReceiver.EXTRA_SCHEDULED_AT, occurrence.scheduledAt)
+            }
+        )
+        com.example.focusreminder.core.strongreminder.StrongTtsService
+            .speakFromAlarm(context, spec.ttsText)
     }
 
     fun cancel(context: Context, itemId: Long) {

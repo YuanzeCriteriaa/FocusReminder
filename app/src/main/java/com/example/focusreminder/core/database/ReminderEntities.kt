@@ -39,7 +39,11 @@ data class ReminderItemEntity(
     val enabled: Boolean = true,
     val createdAt: Long,
     val updatedAt: Long,
-    val syncId: String
+    val syncId: String,
+    /** 强提醒（v2.9.14）：到点弹 Wakeup 式大卡并语音播报，替代原提醒通知（生命周期照搬本条目设置）。 */
+    val strongReminderEnabled: Boolean = false,
+    /** 强提醒卡片底色（#RRGGBB），null = 默认深色磨砂底。 */
+    val strongReminderColor: String? = null
 ) {
     companion object {
         const val DISMISS_STICKY = "STICKY"

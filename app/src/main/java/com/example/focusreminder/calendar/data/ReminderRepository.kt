@@ -60,7 +60,9 @@ class ReminderRepository(
             enabled = input.enabled,
             createdAt = existing?.createdAt ?: now,
             updatedAt = now,
-            syncId = existing?.syncId ?: UUID.randomUUID().toString()
+            syncId = existing?.syncId ?: UUID.randomUUID().toString(),
+            strongReminderEnabled = input.strongReminderEnabled,
+            strongReminderColor = input.strongReminderColor
         )
         val id = if (existing == null) {
             itemDao.insert(entity)
@@ -290,7 +292,9 @@ class ReminderRepository(
         snoozeMinutes = item.snoozeMinutes,
         maxSnooze = item.maxSnooze,
         dismissMode = item.dismissMode,
-        enabled = item.enabled
+        enabled = item.enabled,
+        strongReminderEnabled = item.strongReminderEnabled,
+        strongReminderColor = item.strongReminderColor
     )
 
     fun notificationId(itemId: Long): Int = ReminderNotification.notificationId(itemId)

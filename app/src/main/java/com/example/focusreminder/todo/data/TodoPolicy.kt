@@ -4,7 +4,7 @@ import com.example.focusreminder.core.database.TodoEntity
 import java.util.concurrent.TimeUnit
 
 /**
- * 代办触发时刻的纯计算逻辑。
+ * 待办触发时刻的纯计算逻辑。
  * 间隔从触发时刻（startAt）起算：08:00 + 每 6 小时 → 08:00/14:00/20:00/02:00 循环。
  */
 object TodoPolicy {
@@ -34,7 +34,7 @@ object TodoPolicy {
             at >= todo.endAt!!
 
     /**
-     * 计算代办的下一次应触发时刻（不含免扰调整）。
+     * 计算待办的下一次应触发时刻（不含免扰调整）。
      * 已完成/停用/窗口已结束/时间点已过 → null（无需再提醒）。
      */
     fun nextFireAt(todo: TodoEntity, now: Long): Long? {

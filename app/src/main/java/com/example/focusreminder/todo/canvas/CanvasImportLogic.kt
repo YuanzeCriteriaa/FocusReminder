@@ -7,7 +7,7 @@ import com.example.focusreminder.core.database.AssignmentEntity
  * 把 Canvas API 返回的作业与现有 assignment 对账：按 externalKey 匹配，
  * 已有则更新标题/课程/截止时间（保留完成状态），没有则新建。
  * 过滤口径：仅未截止（dueAt > now）且已发布的作业。
- * v2.9.9 起落库目标从代办改为独立「作业」模块。
+ * v2.9.9 起落库目标从待办改为独立「作业」模块。
  */
 object CanvasImportLogic {
 

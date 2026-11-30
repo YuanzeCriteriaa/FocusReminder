@@ -25,7 +25,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.focusreminder.core.ui.DateTimePickerField
 
 /**
- * 「安排到日历」紧凑选择器（v2.9.12）：把当前编辑中的代办/截止快捷建成一条
+ * 「安排到日历」紧凑选择器（v2.9.12）：把当前编辑中的待办/截止快捷建成一条
  * 独立快照日程（无提醒、不联动），开始/结束时间可改，确认后由调用方落库。
  */
 @Composable

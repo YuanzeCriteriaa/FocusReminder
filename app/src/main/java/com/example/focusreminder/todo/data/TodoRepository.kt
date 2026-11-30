@@ -8,12 +8,16 @@ import android.os.Build
 import com.example.focusreminder.core.database.TodoDao
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.notification.QuietHours
+import com.example.focusreminder.core.strongreminder.StrongReminderConfig
 import com.example.focusreminder.todo.notify.TodoNotification
 import com.example.focusreminder.todo.notify.TodoReceiver
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 代办仓库：CRUD + 通知/闹钟生命周期管理。
+ * 待办仓库：CRUD + 通知/闹钟生命周期管理。
  * 完成/删除/停用都会撤除通知与闹钟；保存后立即按策略调度。
  */
 class TodoRepository(
@@ -25,7 +29,7 @@ class TodoRepository(
 
     fun observeDisabled(): Flow<List<TodoEntity>> = dao.observeDisabled()
 
-    /** 已完成代办：供代办总览展示，一直保留直到用户手动清空。 */
+    /** 已完成待办：供待办总览展示，一直保留直到用户手动清空。 */
     fun observeCompleted(): Flow<List<TodoEntity>> = dao.observeCompleted()
 
     suspend fun find(id: Long): TodoEntity? = dao.findById(id)
@@ -44,13 +48,13 @@ class TodoRepository(
         cancelRuntime(id)
     }
 
-    /** 撤销完成：恢复为待完成并按策略重新调度（时间点已过的代办不会再触发）。 */
+    /** 撤销完成：恢复为待完成并按策略重新调度（时间点已过的待办不会再触发）。 */
     suspend fun undoComplete(id: Long) {
         dao.setCompleted(id, null)
         dao.findById(id)?.let { reschedule(it) }
     }
 
-    /** 清空全部已完成代办（不涉及待完成/已停用）。 */
+    /** 清空全部已完成待办（不涉及待完成/已停用）。 */
     suspend fun clearCompleted() {
         dao.clearCompleted()
     }
@@ -65,15 +69,15 @@ class TodoRepository(
         dao.delete(id)
     }
 
-    /** APP 启动时重排所有未完成代办的闹钟与常驻通知。 */
+    /** APP 启动时重排所有未完成待办的闹钟与常驻通知。 */
     suspend fun rescheduleAll() {
         dao.loadActive().forEach { reschedule(it) }
     }
 
     /**
-     * 恢复备份后清理已消失代办的残留闹钟/通知：
-     * restore 直写表绕过 delete 的 cancelRuntime，被覆盖删除的代办旧闹钟会变僵尸。
-     * 传恢复前本机的全部代办 ID，对恢复后已不存在的逐个撤除。
+     * 恢复备份后清理已消失待办的残留闹钟/通知：
+     * restore 直写表绕过 delete 的 cancelRuntime，被覆盖删除的待办旧闹钟会变僵尸。
+     * 传恢复前本机的全部待办 ID，对恢复后已不存在的逐个撤除。
      */
     suspend fun cancelRuntimeForMissing(oldIds: Collection<Long>) {
         oldIds.forEach { id ->
@@ -100,15 +104,22 @@ class TodoRepository(
                     return
                 }
                 if (now >= todo.startAt) {
-                    val resumeAt = QuietHours.adjustFireAt(QuietHours.load(context), now)
-                    if (end != null && resumeAt >= end) {
-                        // 免扰结束前窗口就结束了，不必再发。
-                        TodoNotification.cancel(context, todo.id)
-                    } else if (resumeAt > now) {
-                        // 当前在免扰时段：延迟到时段结束（TodoScheduler 会再次顺延）。
-                        schedule(todo.id, now + 1_000L)
-                    } else {
+                    // v2.9.14 强提醒：豁免免扰照弹不顺延（TodoNotification.post 入口已换大卡）
+                    if (todo.strongReminderEnabled &&
+                        StrongReminderConfig.load(context).masterEnabled
+                    ) {
                         TodoNotification.post(context, todo)
+                    } else {
+                        val resumeAt = QuietHours.adjustFireAt(QuietHours.load(context), now)
+                        if (end != null && resumeAt >= end) {
+                            // 免扰结束前窗口就结束了，不必再发。
+                            TodoNotification.cancel(context, todo.id)
+                        } else if (resumeAt > now) {
+                            // 当前在免扰时段：延迟到时段结束（TodoScheduler 会再次顺延）。
+                            schedule(todo.id, now + 1_000L)
+                        } else {
+                            TodoNotification.post(context, todo)
+                        }
                     }
                 } else {
                     schedule(todo.id, todo.startAt)
@@ -118,6 +129,12 @@ class TodoRepository(
                 }
             }
             else -> {
+                // v2.9.14 强提醒：未完成挂到当天 24:00（复用窗口撤除闹钟撤大卡）
+                if (todo.strongReminderEnabled &&
+                    StrongReminderConfig.load(context).masterEnabled
+                ) {
+                    scheduleEnd(todo.id, endOfTodayMillis())
+                }
                 TodoPolicy.nextFireAt(todo, now)?.let { schedule(todo.id, it) }
             }
         }
@@ -125,6 +142,13 @@ class TodoRepository(
 
     private fun schedule(todoId: Long, fireAt: Long) =
         TodoScheduler.schedule(context, todoId, fireAt)
+
+    /** 当天 24:00：间隔型/时间点待办强提醒大卡的自动撤卡点（未完成也熄火）。 */
+    private fun endOfTodayMillis(): Long {
+        val zone = ZoneId.systemDefault()
+        return LocalDate.ofInstant(Instant.now(), zone).plusDays(1)
+            .atStartOfDay(zone).toInstant().toEpochMilli()
+    }
 
     private fun scheduleEnd(todoId: Long, fireAt: Long) {
         val alarmManager =

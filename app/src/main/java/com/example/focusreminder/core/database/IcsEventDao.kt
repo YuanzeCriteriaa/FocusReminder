@@ -22,4 +22,10 @@ interface IcsEventDao {
 
     @Query("DELETE FROM ics_event")
     suspend fun deleteAll()
+
+    /** v2.9.14：课程详情弹窗里改强提醒开关/底色（按主键定点更新）。 */
+    @Query(
+        "UPDATE ics_event SET strongReminderEnabled = :enabled, strongReminderColor = :colorHex WHERE id = :id"
+    )
+    suspend fun updateStrongReminder(id: Long, enabled: Boolean, colorHex: String?)
 }

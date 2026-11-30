@@ -33,7 +33,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         IcsEventEntity::class,
         AssignmentEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -605,8 +605,8 @@ val MIGRATION_13_14 = object : Migration(13, 14) {
 }
 
 val MIGRATION_14_15 = object : Migration(14, 15) {
-    // v2.9.9 独立作业模块：新建 assignment 表，并把 v2.9.8 导入的 canvas 代办迁过来
-    //（title/notes→course/startAt→dueAt，completedAt 完成状态保留），迁完删除对应代办。
+    // v2.9.9 独立作业模块：新建 assignment 表，并把 v2.9.8 导入的 canvas 待办迁过来
+    //（title/notes→course/startAt→dueAt，completedAt 完成状态保留），迁完删除对应待办。
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
             """
@@ -638,5 +638,20 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
     // v2.9.11 截止进常驻汇总：calendar_task 加开关列，旧数据默认 0（不进常驻）
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE calendar_task ADD COLUMN summaryEnabled INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    // v2.9.14 强提醒：四类条目（ICS 课程/日程/待办/提醒）各加强提醒开关与卡片底色，
+    // 旧数据默认关/无色（ICS 导入时默认开，见 IcsRepository.importFromUri）
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE ics_event ADD COLUMN strongReminderEnabled INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE ics_event ADD COLUMN strongReminderColor TEXT")
+        db.execSQL("ALTER TABLE calendar_event ADD COLUMN strongReminderEnabled INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE calendar_event ADD COLUMN strongReminderColor TEXT")
+        db.execSQL("ALTER TABLE todo ADD COLUMN strongReminderEnabled INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE todo ADD COLUMN strongReminderColor TEXT")
+        db.execSQL("ALTER TABLE reminder_item ADD COLUMN strongReminderEnabled INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE reminder_item ADD COLUMN strongReminderColor TEXT")
     }
 }

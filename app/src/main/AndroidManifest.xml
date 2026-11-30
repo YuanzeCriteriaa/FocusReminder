@@ -12,6 +12,9 @@
     <!-- 允许请求将本应用加入“电池不优化”白名单，以保证后台检测不被系统冻结 -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 强提醒（v2.9.14）语音播报前台服务（mediaPlayback 兜底） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <!-- 只查询有启动入口的应用，替代 QUERY_ALL_PACKAGES，保证最近应用列表能解析应用名 -->
     <queries>
@@ -180,6 +183,22 @@
         <receiver
             android:name=".focus.preset.TimetableFocusReceiver"
             android:exported="false" />
+
+        <!-- 强提醒（v2.9.14）大卡事件点链：仅系统闹钟显式投递，不对外暴露 -->
+        <receiver
+            android:name=".core.strongreminder.StrongReminderReceiver"
+            android:exported="false" />
+
+        <!-- 强提醒（v2.9.14）大卡按钮（开专注/✓ 完成）：仅通知 action 显式投递 -->
+        <receiver
+            android:name=".core.strongreminder.StrongReminderActionReceiver"
+            android:exported="false" />
+
+        <!-- 强提醒（v2.9.14）语音播报：闹钟触发后的前台服务兜底，播完自停 -->
+        <service
+            android:name=".core.strongreminder.StrongTtsService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name=".MonitorAccessibilityService"

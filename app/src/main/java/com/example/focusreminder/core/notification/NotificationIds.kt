@@ -23,8 +23,8 @@ object NotificationIds {
     const val TODO_NORMAL_END = 149_999
     const val TODO_WINDOW_START = 150_000
     const val TODO_WINDOW_END = 199_999
-    // 旧版段宽只有 1000（todoId % 999），相差 999 的两条代办互顶通知；扩到 5 万槽位后
-    // 活跃代办间碰撞概率可忽略。旧段 40000-42999 仍包含在新强提醒段内，升级后可被清理。
+    // 旧版段宽只有 1000（todoId % 999），相差 999 的两条待办互顶通知；扩到 5 万槽位后
+    // 活跃待办间碰撞概率可忽略。旧段 40000-42999 仍包含在新强提醒段内，升级后可被清理。
 
     /** 焦点规则段顶部预留的异常兜底子段：真实规则顺序分配极难到达，两个异常规则互撞概率 1/199。 */
     const val FOCUS_RULE_FALLBACK_START = 9_801
@@ -47,6 +47,18 @@ object NotificationIds {
     const val TASK_DUE_START = 250_000
     const val TASK_DUE_END = 299_999
 
+    // 300xxx 段：强提醒大卡（v2.9.14）。四类条目（课程/日程/待办/提醒）混用一个段，
+    // key = 类型序号 * 1_000_000_000 + itemId 混合散列；大卡生命周期由链式闹钟自动撤，
+    // 不进 isStrongReminderId（避免进 APP 被统一清理误撤）。
+    const val STRONG_REMINDER_START = 300_000
+    const val STRONG_REMINDER_END = 349_999
+
+    fun strongReminderNotificationId(typeCode: Int, itemId: Long, occurrenceKey: Long): Int {
+        val span = STRONG_REMINDER_END - STRONG_REMINDER_START + 1
+        val mixed = itemId * 31 + occurrenceKey + typeCode * 7_777_777L
+        return STRONG_REMINDER_START + (spreadNotificationOffset(mixed) % span)
+    }
+
     fun assignmentDueNotificationId(assignmentId: Long): Int {
         val span = ASSIGNMENT_DUE_END - ASSIGNMENT_DUE_START + 1
         return ASSIGNMENT_DUE_START + (assignmentId % span).toInt()
@@ -59,9 +71,9 @@ object NotificationIds {
 
     /**
      * 强提醒覆盖的 ID 段：专注规则提醒、日历事件提醒、定时条目提醒、
-     * 健康告警与强提醒代办。这些通知不可划掉，进入 APP 时统一定点清理；
-     * 每日汇总（90_002）、支付草稿（90_003）与普通代办不在其列。
-     * 「时间段」代办的常驻通知（42xxx）也不在此列：它应持续到窗口结束，
+     * 健康告警与强提醒待办。这些通知不可划掉，进入 APP 时统一定点清理；
+     * 每日汇总（90_002）、支付草稿（90_003）与普通待办不在其列。
+     * 「时间段」待办的常驻通知（42xxx）也不在此列：它应持续到窗口结束，
      * 进入 APP 只完成操作，不应提前撤掉常驻提醒。
      * 作业汇总常驻（200_001）同样不在其列：它要一直挂到无未完成条目，
      * 进 APP 不撤；作业截止强提醒（200_100+）与截止到点提醒（250xxx）在其列，
@@ -76,7 +88,7 @@ object NotificationIds {
             id in ASSIGNMENT_DUE_START..ASSIGNMENT_DUE_END ||
             id in TASK_DUE_START..TASK_DUE_END
 
-    /** 代办通知 ID：强提醒、普通与时间段常驻分开，避免互相覆盖。 */
+    /** 待办通知 ID：强提醒、普通与时间段常驻分开，避免互相覆盖。 */
     fun todoNotificationId(todoId: Long, strong: Boolean, window: Boolean = false): Int {
         val offset = spreadNotificationOffset(todoId)
         return when {

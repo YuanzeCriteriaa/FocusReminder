@@ -14,6 +14,10 @@ import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.notification.NotificationIds
 import com.example.focusreminder.core.notification.StickyRepostReceiver
+import com.example.focusreminder.core.strongreminder.StrongCardSpec
+import com.example.focusreminder.core.strongreminder.StrongReminderCard
+import com.example.focusreminder.core.strongreminder.StrongReminderConfig
+import com.example.focusreminder.core.strongreminder.StrongReminderNotification
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -22,6 +26,7 @@ import java.util.Locale
 /**
  * 代办通知。普通：到点响一次、可划掉；强提醒：常驻不可划掉（划掉重发），
  * 进入 APP 统一清理。窗口策略恒为常驻、只响一次。
+ * v2.9.14：条目开「强提醒」的到点不再发本通知，改弹 Wakeup 式大卡（见 post 入口拦截）。
  */
 object TodoNotification {
 
@@ -29,6 +34,10 @@ object TodoNotification {
     const val CHANNEL_STRONG = "todo_strong"
 
     fun post(context: Context, todo: TodoEntity) {
+        if (todo.strongReminderEnabled && StrongReminderConfig.load(context).masterEnabled) {
+            postStrong(context, todo)
+            return
+        }
         ensureChannels(context)
         val window = todo.strategy == TodoEntity.STRATEGY_WINDOW
         val strong = window || todo.notifyMode == TodoEntity.NOTIFY_STRONG
@@ -71,10 +80,46 @@ object TodoNotification {
             cancel(NotificationIds.todoNotificationId(todoId, strong = true))
             cancel(NotificationIds.todoNotificationId(todoId, strong = false))
             cancel(NotificationIds.todoNotificationId(todoId, strong = true, window = true))
+            // v2.9.14：待办大卡固定 id（occurrenceKey=0），一并清理
+            cancel(StrongReminderNotification.notificationId(StrongReminderCard.TYPE_TODO, todoId, 0L))
         }
     }
 
-    /** 划掉后的重发恢复：代办已删除/完成/停用则不恢复。 */
+    /**
+     * 强提醒待办大卡（v2.9.14）：替代原待办通知；豁免免扰（调用侧 TodoReceiver/
+     * TodoRepository 已跳过 QuietHours 顺延）。occurrenceKey 恒 0：同一条目一张卡，
+     * 间隔型每次到点 cancel+重发（每次响铃）；完成/窗末撤卡按同 id 对上。
+     */
+    private fun postStrong(context: Context, todo: TodoEntity) {
+        val zone = ZoneId.systemDefault()
+        val now = System.currentTimeMillis()
+        val config = StrongReminderConfig.load(context)
+        val timeText = strategyText(todo)
+        val spec = StrongCardSpec(
+            type = StrongReminderCard.TYPE_TODO,
+            typeCode = StrongReminderCard.typeCode(StrongReminderCard.TYPE_TODO),
+            itemId = todo.id,
+            occurrenceKey = 0L,
+            headline = StrongReminderCard.headlineFor(
+                StrongReminderCard.TYPE_TODO, todo.title, null, todo.startAt, todo.endAt, false, zone
+            ),
+            subtitle = StrongReminderCard.subtitleFor(StrongReminderCard.TYPE_TODO, todo.title, timeText),
+            statusLine = StrongReminderCard.statusLineFor(
+                StrongReminderCard.TYPE_TODO, config.templateFor(StrongReminderCard.TYPE_TODO),
+                todo.title, null, todo.startAt, todo.endAt, false, zone, now
+            ),
+            cornerText = timeText,
+            colorHex = todo.strongReminderColor,
+            route = "calendar",
+            showFocusButton = false,
+            showDoneButton = true,
+            ttsText = "${todo.title}，到待办时间",
+            silent = false
+        )
+        StrongReminderNotification.post(context, spec, ongoing = true)
+    }
+
+    /** 划掉后的重发恢复：待办已删除/完成/停用则不恢复。 */
     suspend fun repost(context: Context, todoId: Long) {
         if (todoId <= 0L) return
         val app = context.applicationContext as? FocusBookApplication ?: return
@@ -105,7 +150,7 @@ object TodoNotification {
         }
         return NotificationCompat.Builder(context, CHANNEL_NORMAL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle(todo.title.ifBlank { "代办" })
+            .setContentTitle(todo.title.ifBlank { "待办" })
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

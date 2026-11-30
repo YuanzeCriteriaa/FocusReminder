@@ -8,7 +8,7 @@ import android.os.Build
 import com.example.focusreminder.core.notification.QuietHours
 import com.example.focusreminder.todo.notify.TodoReceiver
 
-/** 代办精确闹钟调度；触发时刻若落在免扰时段则顺延到时段结束。 */
+/** 待办精确闹钟调度；触发时刻若落在免扰时段则顺延到时段结束。 */
 object TodoScheduler {
 
     fun schedule(context: Context, todoId: Long, fireAt: Long) {

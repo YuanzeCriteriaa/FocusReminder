@@ -31,7 +31,11 @@ data class CalendarEventInput(
     val location: String,
     val notes: String,
     val categoryId: Long?,
-    val reminderOffsetMinutes: Int?
+    val reminderOffsetMinutes: Int?,
+    /** 强提醒（v2.9.14）：null = 保持现有值不动（新建时视为 false）。 */
+    val strongReminderEnabled: Boolean? = null,
+    /** 强提醒卡底色：null = 保持现有，空串 = 清除回默认深底。 */
+    val strongReminderColor: String? = null
 )
 
 data class CalendarTaskInput(
@@ -56,7 +60,9 @@ class CalendarRepository(
     private val reminderDao: CalendarReminderDao,
     private val categoryDao: CalendarCategoryDao,
     /** 截止写路径（保存/完成/删除）后的汇总常驻刷新回调（v2.9.11 接 assignmentRepository.refreshSummary）。 */
-    private val onTasksChanged: suspend () -> Unit = {}
+    private val onTasksChanged: suspend () -> Unit = {},
+    /** 日程写路径（保存/删除）后的回调（v2.9.14 接强提醒链 reconcile）。 */
+    private val onEventsChanged: suspend () -> Unit = {}
 ) {
 
     val categories: Flow<List<CalendarCategoryEntity>> = categoryDao.observeAll()
@@ -119,7 +125,15 @@ class CalendarRepository(
             enabled = true,
             createdAt = existing?.createdAt ?: now,
             updatedAt = now,
-            syncId = existing?.syncId ?: UUID.randomUUID().toString()
+            syncId = existing?.syncId ?: UUID.randomUUID().toString(),
+            strongReminderEnabled = input.strongReminderEnabled
+                ?: existing?.strongReminderEnabled ?: false,
+            // null = 保持现有值；空串 = 清除回默认深底；其余 = 新底色
+            strongReminderColor = when {
+                input.strongReminderColor == null -> existing?.strongReminderColor
+                input.strongReminderColor.isBlank() -> null
+                else -> input.strongReminderColor
+            }
         )
         val id = if (existing == null) {
             eventDao.insert(entity)
@@ -128,6 +142,7 @@ class CalendarRepository(
             entity.id
         }
         syncReminder(ITEM_EVENT, id, input.reminderOffsetMinutes, input.startAt)
+        onEventsChanged()
         return id
     }
 
@@ -183,6 +198,7 @@ class CalendarRepository(
             cancelRemindersFor(ITEM_EVENT, id)
             eventDao.deleteById(id)
         }
+        onEventsChanged()
     }
 
     suspend fun deleteTask(id: Long) {

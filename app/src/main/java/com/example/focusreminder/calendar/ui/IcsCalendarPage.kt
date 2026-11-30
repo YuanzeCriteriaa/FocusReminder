@@ -30,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,8 +39,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,8 +100,10 @@ data class TimetableBlock(
     val conflicts: Boolean = false,
     val lane: Int = 0,
     val lanes: Int = 1,
-    /** 事项来源标签（日程/截止/代办/提醒/Outlook），详情弹窗显示用。 */
-    val typeLabel: String = "事项"
+    /** 事项来源标签（日程/截止/待办/提醒/Outlook），详情弹窗显示用。 */
+    val typeLabel: String = "事项",
+    /** ICS 事件主键：课程详情弹窗里改强提醒设置用（v2.9.14）；非 ICS 为 null。 */
+    val eventId: Long? = null
 )
 
 /**
@@ -175,7 +180,7 @@ fun IcsCalendarPage(
                     Text(
                         "在 Outlook 网页版选择「日历 → 导出」下载 .ics 文件，" +
                             "然后点上方「导入 .ics」。导入后这里按周显示忙/闲时间表，" +
-                            "新建日程/提醒/代办时也会提示与 Outlook 事件的冲突。",
+                            "新建日程/提醒/待办时也会提示与 Outlook 事件的冲突。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp)
@@ -297,6 +302,7 @@ private fun WeekTimetable(
 
     val density = LocalDensity.current
     val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     // 点中的色块：非空时弹出详情窗口（最上层），点窗口外任意位置关闭。
     var selectedBlock by remember { mutableStateOf<TimetableBlock?>(null) }
     // 双指捏合缩放行高；双击恢复默认。
@@ -452,6 +458,12 @@ private fun WeekTimetable(
             BlockDetailPopup(
                 block = block,
                 date = weekStart.plusDays(block.dayIndex.toLong()),
+                event = block.eventId?.let { id -> icsEvents.firstOrNull { it.id == id } },
+                onSaveStrong = { eventId, enabled, colorHex ->
+                    scope.launch {
+                        runCatching { viewModel.setIcsStrongReminder(eventId, enabled, colorHex) }
+                    }
+                },
                 onDismiss = { selectedBlock = null }
             )
         }
@@ -528,7 +540,13 @@ private fun fmtMinute(m: Int): String = "%02d:%02d".format(m / 60, m % 60)
  * focusable + dismissOnClickOutside：点窗口外任意位置或按返回键即关闭。
  */
 @Composable
-private fun BlockDetailPopup(block: TimetableBlock, date: LocalDate, onDismiss: () -> Unit) {
+private fun BlockDetailPopup(
+    block: TimetableBlock,
+    date: LocalDate,
+    event: IcsEventEntity?,
+    onSaveStrong: (Long, Boolean, String?) -> Unit,
+    onDismiss: () -> Unit
+) {
     Popup(
         alignment = Alignment.Center,
         onDismissRequest = onDismiss,
@@ -577,12 +595,52 @@ private fun BlockDetailPopup(block: TimetableBlock, date: LocalDate, onDismiss: 
                         modifier = Modifier.padding(top = 8.dp)
                     )
                 }
+                // v2.9.14 强提醒：课程详情内直接开关+选色（到点弹大卡并语音播报）
+                if (event != null) {
+                    var strongEnabled by remember(event.id) {
+                        mutableStateOf(event.strongReminderEnabled)
+                    }
+                    var strongColor by remember(event.id) {
+                        mutableStateOf(event.strongReminderColor)
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("强提醒", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "上课前弹大卡并语音播报",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = strongEnabled,
+                            onCheckedChange = { checked ->
+                                strongEnabled = checked
+                                onSaveStrong(event.id, checked, strongColor)
+                            }
+                        )
+                    }
+                    if (strongEnabled) {
+                        com.example.focusreminder.core.strongreminder.StrongColorPaletteRow(
+                            label = "卡片底色",
+                            selectedHex = strongColor,
+                            onSelect = { hex ->
+                                strongColor = hex
+                                onSaveStrong(event.id, strongEnabled, hex)
+                            }
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/** 事件/截止/代办/提醒 → 自建色块（绿=日程、橙=代办、紫=截止、青=提醒）。 */
+/** 事件/截止/待办/提醒 → 自建色块（绿=日程、橙=待办、紫=截止、青=提醒）。 */
 private fun buildOwnBlocks(
     events: List<CalendarEventEntity>,
     tasks: List<CalendarTaskEntity>,
@@ -645,14 +703,14 @@ private fun buildOwnBlocks(
         if (todo.strategy == TodoEntity.STRATEGY_WINDOW && todo.endAt != null) {
             forEachWeekDay(todo.startAt, todo.endAt, weekStart, zone) { dayIndex, date ->
                 clipToDay(todo.startAt, todo.endAt, date, zone)?.let { (s, e) ->
-                    addSpan(dayIndex, s, e, todo.title, OWN_TODO_ORANGE, "代办")
+                    addSpan(dayIndex, s, e, todo.title, OWN_TODO_ORANGE, "待办")
                 }
             }
         } else {
             forEachWeekDay(todo.startAt, todo.startAt + 1, weekStart, zone) { dayIndex, date ->
                 clipToDay(todo.startAt, todo.startAt + 30 * 60_000L, date, zone)
                     ?.let { (s, e) ->
-                        addSpan(dayIndex, s, e, todo.title, OWN_TODO_ORANGE, "代办")
+                        addSpan(dayIndex, s, e, todo.title, OWN_TODO_ORANGE, "待办")
                     }
             }
         }
@@ -693,14 +751,16 @@ private fun buildIcsBlocks(
                 blocks += TimetableBlock(
                     dayIndex, 0, 1440, occ.title, color = ICS_BLUE,
                     location = occ.location,
-                    isIcs = true, transparent = occ.transparent, typeLabel = "Outlook"
+                    isIcs = true, transparent = occ.transparent, typeLabel = "Outlook",
+                    eventId = occ.eventId
                 )
             } else {
                 clipToDay(occ.startAt, occ.endAt, date, zone)?.let { (s, e) ->
                     blocks += TimetableBlock(
                         dayIndex, s, e, occ.title, color = ICS_BLUE,
                         location = occ.location,
-                        isIcs = true, transparent = occ.transparent, typeLabel = "Outlook"
+                        isIcs = true, transparent = occ.transparent, typeLabel = "Outlook",
+                        eventId = occ.eventId
                     )
                 }
             }

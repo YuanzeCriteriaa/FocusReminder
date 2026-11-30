@@ -35,5 +35,9 @@ data class CalendarEventEntity(
     val enabled: Boolean = true,
     val createdAt: Long,
     val updatedAt: Long,
-    val syncId: String
+    val syncId: String,
+    /** 强提醒（v2.9.14）：到点弹 Wakeup 式大卡并语音播报，替代原日程提醒通知。 */
+    val strongReminderEnabled: Boolean = false,
+    /** 强提醒卡片底色（#RRGGBB），null = 默认深色磨砂底。 */
+    val strongReminderColor: String? = null
 )

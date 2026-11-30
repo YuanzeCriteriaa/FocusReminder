@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import com.example.focusreminder.bookkeeping.notify.DailySummaryScheduler
 import com.example.focusreminder.core.di.AppContainer
+import com.example.focusreminder.core.strongreminder.StrongReminderScheduler
 import com.example.focusreminder.focus.preset.TimetableFocusScheduler
 import com.example.focusreminder.widget.WidgetTimetableScheduler
 import kotlinx.coroutines.launch
@@ -34,6 +35,8 @@ class FocusBookApplication : Application() {
             WidgetTimetableScheduler.scheduleFromData(this@FocusBookApplication)
             // 课表联动专注：对账（课时窗内补开会话）+ 重排边界闹钟链
             TimetableFocusScheduler.reconcileAndSchedule(this@FocusBookApplication)
+            // 强提醒（v2.9.14）：重放大卡事件点链（进程死亡后兜底 + 残留卡清理）
+            StrongReminderScheduler.reconcileAndSchedule(this@FocusBookApplication)
         }
         DailySummaryScheduler.scheduleFromConfig(this)
         // B 快捷打卡卡：分类表/预设切换驱动的自动刷新（去抖 1.5s）

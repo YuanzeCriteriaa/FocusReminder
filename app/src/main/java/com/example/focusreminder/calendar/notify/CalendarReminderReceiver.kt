@@ -186,6 +186,14 @@ class CalendarReminderReceiver : BroadcastReceiver() {
             itemId: Long,
             event: CalendarEventEntity
         ) {
+            // v2.9.14 强提醒：开关开的日程在原提醒时刻弹大卡（原通知跳过、豁免免扰照弹）；
+            // startAt 换「正在上课」/ endAt 撤卡由 StrongReminderScheduler 链托管。
+            if (event.strongReminderEnabled &&
+                com.example.focusreminder.core.strongreminder.StrongReminderConfig.load(context).masterEnabled
+            ) {
+                postStrongEventCard(context, event)
+                return
+            }
             val zone = ZoneId.systemDefault()
             val start = Instant.ofEpochMilli(event.startAt).atZone(zone)
             val end = Instant.ofEpochMilli(event.endAt).atZone(zone)
@@ -204,6 +212,58 @@ class CalendarReminderReceiver : BroadcastReceiver() {
                 title = event.title,
                 text = detail
             )
+        }
+
+        /** v2.9.14：日程强提醒大卡（原提醒时刻首弹；链托管 startAt 换文案与 endAt 撤卡）。 */
+        private fun postStrongEventCard(
+            context: Context,
+            event: CalendarEventEntity
+        ) {
+            val zone = ZoneId.systemDefault()
+            val now = System.currentTimeMillis()
+            val config = com.example.focusreminder.core.strongreminder.StrongReminderConfig.load(context)
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as? android.app.NotificationManager
+            val dndActive = nm?.currentInterruptionFilter !=
+                android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+            val timeText = if (event.allDay) "全天" else {
+                val start = Instant.ofEpochMilli(event.startAt).atZone(zone)
+                val end = Instant.ofEpochMilli(event.endAt).atZone(zone)
+                "${start.format(TIME_FORMAT)}–${end.format(TIME_FORMAT)}"
+            }
+            val type = com.example.focusreminder.core.strongreminder.StrongReminderCard.TYPE_SCHEDULE
+            val headline = com.example.focusreminder.core.strongreminder.StrongReminderCard
+                .headlineFor(type, event.title, event.location, event.startAt, event.endAt, event.allDay, zone)
+            val statusLine = com.example.focusreminder.core.strongreminder.StrongReminderCard
+                .statusLineFor(
+                    type, config.templateFor(type), event.title, event.location,
+                    event.startAt, event.endAt, event.allDay, zone, now
+                )
+            val spec = com.example.focusreminder.core.strongreminder.StrongCardSpec(
+                type = type,
+                typeCode = com.example.focusreminder.core.strongreminder.StrongReminderCard.typeCode(type),
+                itemId = event.id,
+                occurrenceKey = event.startAt,
+                headline = headline,
+                subtitle = com.example.focusreminder.core.strongreminder.StrongReminderCard
+                    .subtitleFor(type, event.title, timeText),
+                statusLine = statusLine,
+                cornerText = if (dndActive) {
+                    com.example.focusreminder.core.strongreminder.StrongReminderCard.CORNER_DND
+                } else {
+                    timeText
+                },
+                colorHex = event.strongReminderColor,
+                route = "calendar",
+                showFocusButton = false,
+                showDoneButton = false,
+                ttsText = "$timeText，${event.title}，$statusLine",
+                silent = false
+            )
+            com.example.focusreminder.core.strongreminder.StrongReminderNotification
+                .post(context, spec, ongoing = true)
+            com.example.focusreminder.core.strongreminder.StrongTtsService
+                .speakFromAlarm(context, spec.ttsText)
         }
 
         private fun showTaskNotification(

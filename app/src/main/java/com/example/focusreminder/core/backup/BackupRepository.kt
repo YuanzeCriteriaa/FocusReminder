@@ -197,7 +197,7 @@ class BackupRepository(
         val calendarCompletionLogs = payload.calendarCompletionLogs.orEmpty()
         val reminderItems = payload.reminderItems.orEmpty()
         val reminderOccurrences = payload.reminderOccurrences.orEmpty()
-        // 旧备份没有 todoItems（null）：保持本机代办不动，避免旧备份"恢复"时误清空。
+        // 旧备份没有 todoItems（null）：保持本机待办不动，避免旧备份"恢复"时误清空。
         val todoItems = payload.todoItems
         // 旧备份没有 assignments（null）：同样保持本机作业不动。
         val assignments = payload.assignments

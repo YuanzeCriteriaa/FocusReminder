@@ -36,5 +36,9 @@ data class IcsEventEntity(
     /** EXDATE 排除的实例起始时间，逗号连接的 epoch millis。 */
     val exDates: String? = null,
     /** TRANSP:TRANSPARENT（标记为"闲"），冲突检测与忙/闲渲染时区别对待。 */
-    val transparent: Boolean = false
+    val transparent: Boolean = false,
+    /** 强提醒（v2.9.14）：到点弹 Wakeup 式大卡并语音播报；ICS 导入默认开。 */
+    val strongReminderEnabled: Boolean = false,
+    /** 强提醒卡片底色（#RRGGBB），null = 默认深色磨砂底。 */
+    val strongReminderColor: String? = null
 )

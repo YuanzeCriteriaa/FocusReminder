@@ -22,7 +22,11 @@ data class ReminderInput(
     val snoozeMinutes: Int = 10,
     val maxSnooze: Int = -1,
     val dismissMode: String = ReminderRules.DISMISS_STICKY,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /** 强提醒（v2.9.14）：到点弹大卡并语音播报，替代原提醒通知。 */
+    val strongReminderEnabled: Boolean = false,
+    /** 强提醒卡片底色（#RRGGBB），null = 默认深色磨砂底。 */
+    val strongReminderColor: String? = null
 )
 
 data class ReminderSlot(

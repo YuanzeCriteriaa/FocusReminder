@@ -283,6 +283,142 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
+            // v2.9.14 强提醒：总开关/提前量/四条文案模板/TTS 设置（条目开关与选色在各编辑器）
+            SettingsCard("强提醒") {
+                var config by remember {
+                    mutableStateOf(com.example.focusreminder.core.strongreminder.StrongReminderConfig.load(context))
+                }
+                fun save(new: com.example.focusreminder.core.strongreminder.StrongReminderConfig.Config) {
+                    config = new
+                    com.example.focusreminder.core.strongreminder.StrongReminderConfig.save(context, new)
+                }
+                Text(
+                    "到点弹 Wakeup 式大卡并语音播报（课程/日程/待办/提醒逐条开启，入口在各编辑器与课程详情）。" +
+                        "豁免免扰照弹；走闹钟音量。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("强提醒总开关", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "一键全停（通知+播报）；条目上的开关与颜色保留",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = config.masterEnabled,
+                        onCheckedChange = { save(config.copy(masterEnabled = it)) }
+                    )
+                }
+                OutlinedTextField(
+                    value = config.leadMinutes.toString(),
+                    onValueChange = { text ->
+                        text.toIntOrNull()?.let { minutes ->
+                            save(config.copy(leadMinutes = minutes.coerceIn(0, 120)))
+                        }
+                    },
+                    label = { Text("提前量（分钟，无提醒时刻的条目用）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "到点文案（占位符 {标题}{教室}{分钟}）",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                OutlinedTextField(
+                    value = config.templateCourse,
+                    onValueChange = { save(config.copy(templateCourse = it)) },
+                    label = { Text("课程") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = config.templateSchedule,
+                    onValueChange = { save(config.copy(templateSchedule = it)) },
+                    label = { Text("日程") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = config.templateTodo,
+                    onValueChange = { save(config.copy(templateTodo = it)) },
+                    label = { Text("待办") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = config.templateReminder,
+                    onValueChange = { save(config.copy(templateReminder = it)) },
+                    label = { Text("提醒") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("语音播报", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "闹钟音量播报当次卡片文案",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = config.ttsEnabled,
+                        onCheckedChange = { save(config.copy(ttsEnabled = it)) }
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("免打扰时播报", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "默认关：免扰时段只弹不播，想听再开",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = config.ttsWhenDnd,
+                        onCheckedChange = { save(config.copy(ttsWhenDnd = it)) }
+                    )
+                }
+                OutlinedTextField(
+                    value = config.ttsTemplate,
+                    onValueChange = { save(config.copy(ttsTemplate = it)) },
+                    label = { Text("播报内容（留空 = 读当次卡片文案）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(
+                    onClick = {
+                        val d = com.example.focusreminder.core.strongreminder.StrongReminderConfig.Config
+                        save(
+                            config.copy(
+                                templateCourse = d.DEFAULT_COURSE,
+                                templateSchedule = d.DEFAULT_SCHEDULE,
+                                templateTodo = d.DEFAULT_TODO,
+                                templateReminder = d.DEFAULT_REMINDER,
+                                ttsTemplate = ""
+                            )
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("恢复默认文案与播报模板") }
+            }
+        }
+
+        item {
             CanvasImportCard(viewModel)
         }
 
@@ -290,7 +426,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             SettingsCard("数据与备份") {
                 Text(
                     "备份包含专注规则与统计、记账账户/分类/流水/预算/导入批次、" +
-                        "日历日程/截止/提醒/代办。文件只写入你选择的位置。",
+                        "日历日程/截止/提醒/待办。文件只写入你选择的位置。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -337,7 +473,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 Text(
                     "专注规则 ${state.focusRuleCount} 条 · 流水 ${state.transactionCount} 笔 · " +
                         "日程 ${state.eventCount} 个 · 截止 ${state.taskCount} 个 · " +
-                        "代办 ${state.todoCount} 条",
+                        "待办 ${state.todoCount} 条",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -496,7 +632,7 @@ private fun QuietHoursCard(context: android.content.Context) {
     }
     SettingsCard("免扰时段") {
         Text(
-            "时段内到点的提醒类通知（日程、代办、提醒）会顺延到时段结束再发；" +
+            "时段内到点的提醒类通知（日程、待办、提醒）会顺延到时段结束再发；" +
                 "截止到点原点触发，不受免扰影响；专注遮罩等已在进行的强拦截不受影响。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -540,7 +676,7 @@ private fun QuietHoursCard(context: android.content.Context) {
     }
 }
 
-/** 课程作业导入（v2.9.8）：从 Canvas 课程平台手动导入未截止作业为代办。 */
+/** 课程作业导入（v2.9.8）：从 Canvas 课程平台手动导入未截止作业为待办。 */
 @Composable
 private fun CanvasImportCard(viewModel: SettingsViewModel) {
     val canvas by viewModel.canvasState.collectAsStateWithLifecycle()

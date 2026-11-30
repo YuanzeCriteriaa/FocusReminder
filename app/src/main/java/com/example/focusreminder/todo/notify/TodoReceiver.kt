@@ -7,6 +7,8 @@ import android.util.Log
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.notification.QuietHours
+import com.example.focusreminder.core.strongreminder.StrongReminderConfig
+import com.example.focusreminder.core.strongreminder.StrongTtsService
 import com.example.focusreminder.todo.data.TodoPolicy
 import com.example.focusreminder.todo.data.TodoScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -14,7 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
- * 代办触发：发通知并安排下一次（间隔策略）。
+ * 待办触发：发通知并安排下一次（间隔策略）。
  * 窗口策略另有一个结束闹钟，到点撤除常驻通知。
  */
 class TodoReceiver : BroadcastReceiver() {
@@ -47,6 +49,15 @@ class TodoReceiver : BroadcastReceiver() {
                         if (TodoPolicy.windowExpired(todo, now)) {
                             TodoNotification.cancel(context, todoId)
                             repository.cancelAlarm(todoId)
+                            return@launch
+                        }
+                        // v2.9.14 强提醒：豁免免扰照弹不顺延（同 v2.9.11 截止先例），到点播报。
+                        if (todo.strongReminderEnabled &&
+                            StrongReminderConfig.load(context).masterEnabled
+                        ) {
+                            TodoNotification.post(context, todo)
+                            StrongTtsService.speakFromAlarm(context, "${todo.title}，到待办时间")
+                            scheduleNext(context, todo)
                             return@launch
                         }
                         val resumeAt = QuietHours.adjustFireAt(QuietHours.load(context), now)

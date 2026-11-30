@@ -134,8 +134,8 @@ class HealthCheckReceiver : BroadcastReceiver() {
         /**
          * 活跃强提醒补发：只覆盖能从 DB/状态判定"应在该"的族——
          * 通用提醒（有待确认 occurrence）、专注规则（已提醒未确认）、
-         * 时间点/时间段强提醒代办。日程/截止提醒行发出后即删、
-         * 重复间隔代办的下次触发时间较复杂，这两族只靠 deleteIntent 兜底。
+         * 时间点/时间段强提醒待办。日程/截止提醒行发出后即删、
+         * 重复间隔待办的下次触发时间较复杂，这两族只靠 deleteIntent 兜底。
          */
         private suspend fun repostMissingStrongReminders(context: Context) {
             val app = context.applicationContext as? FocusBookApplication ?: return

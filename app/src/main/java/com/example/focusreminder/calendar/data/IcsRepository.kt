@@ -27,7 +27,9 @@ data class IcsImportResult(
 class IcsRepository(
     private val context: Context,
     private val database: FocusBookDatabase,
-    private val dao: IcsEventDao
+    private val dao: IcsEventDao,
+    /** 课表数据变化（导入/清空/强提醒设置修改）后的回调（v2.9.14 接强提醒链 reconcile）。 */
+    private val onEventsChanged: suspend () -> Unit = {}
 ) {
 
     val events: Flow<List<IcsEventEntity>> = dao.observeAll()
@@ -37,6 +39,13 @@ class IcsRepository(
     suspend fun clear() {
         dao.deleteAll()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        onEventsChanged()
+    }
+
+    /** v2.9.14：课程详情弹窗保存强提醒开关/底色。 */
+    suspend fun setStrongReminder(eventId: Long, enabled: Boolean, colorHex: String?) {
+        dao.updateStrongReminder(eventId, enabled, colorHex)
+        onEventsChanged()
     }
 
     suspend fun importFromUri(uri: Uri): IcsImportResult = withContext(Dispatchers.IO) {
@@ -45,9 +54,28 @@ class IcsRepository(
             IcsEngine.parse(input, zone)
         } ?: error("无法读取所选文件")
         database.withTransaction {
+            // v2.9.14：整表替换前按 uid+recurrenceIdAt 抢救用户改过的强提醒设置；
+            // 新条目（含首次导入）默认开，回到「ICS 导入课程默认开」的口径
+            val previous = dao.loadAll()
+            val preserved = previous.associate {
+                (it.uid to it.recurrenceIdAt) to it
+            }
             dao.deleteAll()
-            dao.insertAll(parsed.events)
+            dao.insertAll(
+                parsed.events.map { event ->
+                    val old = preserved[event.uid to event.recurrenceIdAt]
+                    if (old != null) {
+                        event.copy(
+                            strongReminderEnabled = old.strongReminderEnabled,
+                            strongReminderColor = old.strongReminderColor
+                        )
+                    } else {
+                        event.copy(strongReminderEnabled = true)
+                    }
+                }
+            )
         }
+        onEventsChanged()
         val name = displayName(uri)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putLong(KEY_LAST_IMPORT_AT, System.currentTimeMillis())

@@ -150,6 +150,32 @@ fun ReminderEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    // v2.9.14 强提醒：到点弹 Wakeup 式大卡替代原提醒通知（生命周期照搬本条目设置）
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("强提醒大卡", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "到点弹大卡并语音播报，替代原提醒通知",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = input.strongReminderEnabled,
+                            onCheckedChange = { input = input.copy(strongReminderEnabled = it) }
+                        )
+                    }
+                    if (input.strongReminderEnabled) {
+                        com.example.focusreminder.core.strongreminder.StrongColorPaletteRow(
+                            label = "卡片底色",
+                            selectedHex = input.strongReminderColor,
+                            onSelect = { input = input.copy(strongReminderColor = it) }
+                        )
+                    }
+
                     HorizontalDivider()
                     Text("日期", style = MaterialTheme.typography.titleSmall)
                     ChipRow {

@@ -65,7 +65,7 @@ private val AccentColor = DayNightColorProvider(day = Color(0xFF1565C0), night =
 /** 次要文字（时间/地点）：约 60% 前景。 */
 private val SecondaryText = DayNightColorProvider(day = Color(0x99000000), night = Color(0x99FFFFFF))
 
-/** 类型标签语义色（对齐周课表：ICS 蓝/日程绿/截止紫/提醒青/代办橙/作业红），日浅夜深。 */
+/** 类型标签语义色（对齐周课表：ICS 蓝/日程绿/截止紫/提醒青/待办橙/作业红），日浅夜深。 */
 private val TypeIcsColor = AccentColor
 private val TypeEventColor = DayNightColorProvider(day = Color(0xFF2E7D32), night = Color(0xFF81C784))
 private val TypeTaskColor = DayNightColorProvider(day = Color(0xFF6A1B9A), night = Color(0xFFCE93D8))
@@ -77,7 +77,7 @@ private fun PlanType.label(): String = when (this) {
     PlanType.ICS_EVENT, PlanType.EVENT -> "日程"
     PlanType.TASK -> "截止"
     PlanType.REMINDER -> "提醒"
-    PlanType.TODO -> "代办"
+    PlanType.TODO -> "待办"
     PlanType.ASSIGNMENT -> "作业"
 }
 
@@ -161,7 +161,7 @@ private data class TodayTimetableData(
                     }
                 }
 
-                // 代办：全部未完成；触发时刻用 TodoPolicy，窗口常驻中标 ongoing
+                // 待办：全部未完成；触发时刻用 TodoPolicy，窗口常驻中标 ongoing
                 val planTodos = c.todoRepository.loadAll()
                     .filter { it.enabled && it.completedAt == null }
                     .map { todo ->
@@ -193,7 +193,7 @@ private data class TodayTimetableData(
 }
 
 /**
- * C 今日安排卡（4×2，v2.9.10 改版）：五类事项（日程/截止/提醒/代办/作业）按时间
+ * C 今日安排卡（4×2，v2.9.10 改版）：五类事项（日程/截止/提醒/待办/作业）按时间
  * 混排 + 动态行数（LocalSize 按卡片实际高度算直显上限，修「只显示 3 条」）。
  * 遵守 v2.9.6 系列 B/C/D 强制约束（HANDOFF）：
  * 1. 卡片只做「状态展示 + 跳转入口」——整卡点击进 APP 课表页，无点击后画面变化的交互；
@@ -355,7 +355,7 @@ private fun PlanRowView(row: PlanRow) {
 
 /**
  * C 卡精确闹钟刷新：0 点跨天 + 五类事项今天的边界时刻（日程上下课、截止/作业
- * 到期、提醒触发、代办触发、窗口结束；触发点由 TodayPlanCardLogic 算好存在
+ * 到期、提醒触发、待办触发、窗口结束；触发点由 TodayPlanCardLogic 算好存在
  * 渲染数据里，provideGlance 渲染时顺手重排下一条——闹钟链随渲染自续）。
  * 复用 WidgetMidnightRefresher 模式：setExactAndAllowWhileIdle + 显式 component；
  * 30min updatePeriodMillis 与表监听（AppContainer）兜底。

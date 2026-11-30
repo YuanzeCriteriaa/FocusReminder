@@ -90,6 +90,8 @@ fun CalendarEventEditorDialog(
     var notes by remember { mutableStateOf(event?.notes ?: "") }
     var categoryId by remember { mutableStateOf(event?.categoryId) }
     var reminderOffset by remember { mutableStateOf<Int?>(null) }
+    var strongEnabled by remember { mutableStateOf(event?.strongReminderEnabled ?: false) }
+    var strongColor by remember { mutableStateOf(event?.strongReminderColor) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var pendingConflicts by remember { mutableStateOf<List<IcsEngine.IcsOccurrence>?>(null) }
@@ -107,7 +109,9 @@ fun CalendarEventEditorDialog(
                 location = location,
                 notes = notes,
                 categoryId = categoryId,
-                reminderOffsetMinutes = reminderOffset
+                reminderOffsetMinutes = reminderOffset,
+                strongReminderEnabled = strongEnabled,
+                strongReminderColor = strongColor ?: ""
             )
         )
         onDismiss()
@@ -240,6 +244,29 @@ fun CalendarEventEditorDialog(
                                 label = { Text(viewModel.reminderLabel(offset)) }
                             )
                         }
+                    }
+
+                    // v2.9.14 强提醒：到点弹 Wakeup 式大卡（有提醒时刻用原时刻，无则用全局提前量）
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("强提醒", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "到点弹大卡并语音播报，替代本日程原提醒通知",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = strongEnabled, onCheckedChange = { strongEnabled = it })
+                    }
+                    if (strongEnabled) {
+                        com.example.focusreminder.core.strongreminder.StrongColorPaletteRow(
+                            label = "卡片底色",
+                            selectedHex = strongColor,
+                            onSelect = { strongColor = it }
+                        )
                     }
 
                     OutlinedTextField(

@@ -24,6 +24,7 @@ import com.example.focusreminder.core.database.MIGRATION_12_13
 import com.example.focusreminder.core.database.MIGRATION_13_14
 import com.example.focusreminder.core.database.MIGRATION_14_15
 import com.example.focusreminder.core.database.MIGRATION_15_16
+import com.example.focusreminder.core.database.MIGRATION_16_17
 import com.example.focusreminder.core.database.TodoDao
 import com.example.focusreminder.todo.data.TodoRepository
 import com.example.focusreminder.focus.data.FocusRuleRepository
@@ -73,7 +74,8 @@ class AppContainer(context: Context) {
             MIGRATION_12_13,
             MIGRATION_13_14,
             MIGRATION_14_15,
-            MIGRATION_15_16
+            MIGRATION_15_16,
+            MIGRATION_16_17
         ).build()
     }
 
@@ -123,7 +125,8 @@ class AppContainer(context: Context) {
             taskDao = database.calendarTaskDao(),
             reminderDao = database.calendarReminderDao(),
             categoryDao = database.calendarCategoryDao(),
-            onTasksChanged = { assignmentRepository.refreshSummary() }
+            onTasksChanged = { assignmentRepository.refreshSummary() },
+            onEventsChanged = { strongReminderScheduler.reconcileAndSchedule(appContext) }
         )
     }
 
@@ -136,8 +139,17 @@ class AppContainer(context: Context) {
     }
 
     val icsRepository: IcsRepository by lazy {
-        IcsRepository(appContext, database, database.icsEventDao())
+        IcsRepository(
+            appContext,
+            database,
+            database.icsEventDao(),
+            onEventsChanged = { strongReminderScheduler.reconcileAndSchedule(appContext) }
+        )
     }
+
+    /** v2.9.14：强提醒链式调度（课程/非重复日程的大卡生命周期托管）。 */
+    val strongReminderScheduler: com.example.focusreminder.core.strongreminder.StrongReminderScheduler
+        get() = com.example.focusreminder.core.strongreminder.StrongReminderScheduler
 
     val v1Migration: V1Migration by lazy {
         V1Migration(appContext, database.focusRuleDao(), focusRuleRepository)

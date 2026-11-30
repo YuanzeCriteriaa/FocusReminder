@@ -3,13 +3,14 @@ package com.example.focusreminder
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.example.focusreminder.core.strongreminder.StrongReminderScheduler
 import com.example.focusreminder.focus.preset.TimetableFocusScheduler
 import com.example.focusreminder.focus.service.HealthCheckScheduler
 import com.example.focusreminder.widget.WidgetTimetableScheduler
 import kotlinx.coroutines.launch
 
 /**
- * 开机/重启或应用更新后恢复监控状态、健康检查、日历提醒和代办，不启动设置页或 Activity。
+ * 开机/重启或应用更新后恢复监控状态、健康检查、日历提醒和待办，不启动设置页或 Activity。
  */
 class StartupReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -32,6 +33,8 @@ class StartupReceiver : BroadcastReceiver() {
                 WidgetTimetableScheduler.scheduleFromData(context)
                 // 课表联动专注：开机/覆盖安装后对账 + 重排边界闹钟链
                 TimetableFocusScheduler.reconcileAndSchedule(context)
+                // 强提醒（v2.9.14）：开机/覆盖安装后重放大卡事件点链（含残留卡清理）
+                StrongReminderScheduler.reconcileAndSchedule(context)
             }
         }
 

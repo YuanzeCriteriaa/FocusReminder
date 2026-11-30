@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
@@ -65,7 +66,7 @@ private val INTERVAL_QUICK_OPTIONS = listOf(
 )
 
 /**
- * 代办编辑器：一次性待办，完成前按策略提醒（间隔 / 时间点 / 时间段）。
+ * 待办编辑器：一次性待办，完成前按策略提醒（间隔 / 时间点 / 时间段）。
  */
 @Composable
 fun TodoEditorDialog(
@@ -102,6 +103,8 @@ fun TodoEditorDialog(
     var notifyMode by remember {
         mutableStateOf(initial?.notifyMode ?: TodoEntity.NOTIFY_NORMAL)
     }
+    var strongEnabled by remember { mutableStateOf(initial?.strongReminderEnabled ?: false) }
+    var strongColor by remember { mutableStateOf(initial?.strongReminderColor) }
     var error by remember { mutableStateOf<String?>(null) }
     var pendingConflicts by remember {
         mutableStateOf<List<IcsEngine.IcsOccurrence>?>(null)
@@ -127,7 +130,9 @@ fun TodoEditorDialog(
         notifyMode = notifyMode,
         completedAt = initial?.completedAt,
         enabled = initial?.enabled ?: true,
-        createdAt = initial?.createdAt ?: 0L
+        createdAt = initial?.createdAt ?: 0L,
+        strongReminderEnabled = strongEnabled,
+        strongReminderColor = strongColor
     )
 
     fun doSave(todo: TodoEntity) {
@@ -155,7 +160,7 @@ fun TodoEditorDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        if (initial == null) "新建代办" else "编辑代办",
+                        if (initial == null) "新建待办" else "编辑待办",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -284,6 +289,29 @@ fun TodoEditorDialog(
                         )
                     }
 
+                    // v2.9.14 强提醒：到点弹 Wakeup 式大卡替代原待办通知（豁免免扰照弹）
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("强提醒大卡", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "到点弹大卡并语音播报，替代上面的通知方式",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = strongEnabled, onCheckedChange = { strongEnabled = it })
+                    }
+                    if (strongEnabled) {
+                        com.example.focusreminder.core.strongreminder.StrongColorPaletteRow(
+                            label = "卡片底色",
+                            selectedHex = strongColor,
+                            onSelect = { strongColor = it }
+                        )
+                    }
+
                     OutlinedButton(
                         onClick = {
                             if (title.isBlank()) {
@@ -405,7 +433,7 @@ fun TodoEditorDialog(
     }
 }
 
-/** 日视图"代办"区块的列表行：策略摘要 + 完成按钮，点击卡片进入编辑。 */
+/** 日视图"待办"区块的列表行：策略摘要 + 完成按钮，点击卡片进入编辑。 */
 @Composable
 fun TodoRow(
     todo: TodoEntity,

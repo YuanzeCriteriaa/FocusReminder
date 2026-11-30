@@ -75,15 +75,15 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     private val assignmentRepository = (application as FocusBookApplication).container.assignmentRepository
     private val zone = ZoneId.systemDefault()
 
-    /** 活跃代办（未完成、未停用），日视图"代办"区块直接展示。 */
+    /** 活跃待办（未完成、未停用），日视图"待办"区块直接展示。 */
     val activeTodos: StateFlow<List<TodoEntity>> = todoRepository.observeActive()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 已停用代办：单独展示，可重新启用。 */
+    /** 已停用待办：单独展示，可重新启用。 */
     val disabledTodos: StateFlow<List<TodoEntity>> = todoRepository.observeDisabled()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 已完成代办：在代办总览中展示，可撤销或手动清空。 */
+    /** 已完成待办：在待办总览中展示，可撤销或手动清空。 */
     val completedTodos: StateFlow<List<TodoEntity>> = todoRepository.observeCompleted()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -149,6 +149,10 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         windowEnd: Long
     ): List<IcsEngine.IcsOccurrence> = icsRepository.occurrencesBetween(windowStart, windowEnd)
 
+    /** v2.9.14：课程详情弹窗保存强提醒开关/底色（repository 内部自动重排强提醒链）。 */
+    suspend fun setIcsStrongReminder(eventId: Long, enabled: Boolean, colorHex: String?) =
+        icsRepository.setStrongReminder(eventId, enabled, colorHex)
+
     suspend fun icsDatesInRange(startAt: Long, endAt: Long): Set<LocalDate> =
         icsRepository.occurrencesBetween(startAt, endAt)
             .map { Instant.ofEpochMilli(it.startAt).atZone(zone).toLocalDate() }
@@ -164,7 +168,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         instants: List<Long>
     ): List<IcsEngine.IcsOccurrence> = icsRepository.findConflictsForInstants(instants)
 
-    /** 代办：窗口策略按区间重叠，时间点/间隔策略按 startAt 落点判定。 */
+    /** 待办：窗口策略按区间重叠，时间点/间隔策略按 startAt 落点判定。 */
     suspend fun icsConflictsForTodo(todo: TodoEntity): List<IcsEngine.IcsOccurrence> =
         if (todo.strategy == TodoEntity.STRATEGY_WINDOW && todo.endAt != null) {
             icsRepository.findConflicts(todo.startAt, todo.endAt!!)

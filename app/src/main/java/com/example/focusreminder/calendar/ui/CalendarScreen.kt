@@ -164,7 +164,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             Column(Modifier.padding(top = 12.dp)) {
                 Text("日历", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "本地日程、截止与代办 · 左右滑动查看 Outlook 日历",
+                    "本地日程、截止与待办 · 左右滑动查看 Outlook 日历",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -266,7 +266,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                     TextButton(
                         onClick = { activeDialog = CalendarDialog.TodoEditor(null) },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("代办（做完即止的一次性待办）") }
+                    ) { Text("待办（做完即止的一次性待办）") }
                     TextButton(
                         onClick = { activeDialog = CalendarDialog.ReminderEditor(null) },
                         modifier = Modifier.fillMaxWidth()
@@ -362,7 +362,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     }
 }
 
-/** 日历第一页：月网格 + 总览卡 + 选中日列表（自建日程/截止/提醒/代办）。 */
+/** 日历第一页：月网格 + 总览卡 + 选中日列表（自建日程/截止/提醒/待办）。 */
 @Composable
 private fun CalendarMainPage(
     viewModel: CalendarViewModel,
@@ -479,7 +479,7 @@ private fun CalendarMainPage(
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                "点右下角「新建」添加日程、截止、代办或提醒。",
+                                "点右下角「新建」添加日程、截止、待办或提醒。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -538,7 +538,7 @@ private fun CalendarMainPage(
                 }
                 if (activeTodos.isNotEmpty()) {
                     item {
-                        SectionLabel("代办")
+                        SectionLabel("待办")
                     }
                     items(activeTodos, key = { "todo-${it.id}" }) { todo ->
                         TodoRow(
@@ -970,7 +970,7 @@ private fun SearchEntry(modifier: Modifier = Modifier, onClick: () -> Unit) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "搜索日程、截止、代办、提醒",
+                "搜索日程、截止、待办、提醒",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 10.dp)
@@ -1109,9 +1109,9 @@ private fun OverviewCard(
         if (activeReminders > 0) {
             add("提醒 $activeReminders 条" + if (pendingReminders.isNotEmpty()) "（${pendingReminders.size} 待确认）" else "")
         }
-        if (activeTodos.isNotEmpty()) add("代办 ${activeTodos.size} 条")
+        if (activeTodos.isNotEmpty()) add("待办 ${activeTodos.size} 条")
         if (assignments.isNotEmpty()) add("作业 ${assignments.size} 条")
-    }.joinToString(" · ").ifEmpty { "没有进行中的日程、截止、提醒或代办" }
+    }.joinToString(" · ").ifEmpty { "没有进行中的日程、截止、提醒或待办" }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1141,7 +1141,7 @@ private fun OverviewCard(
                     activeTodos.isEmpty() && completedTodos.isEmpty() && assignments.isEmpty()
                 ) {
                     Text(
-                        "新建日程、截止、提醒或代办后会显示在这里。",
+                        "新建日程、截止、提醒或待办后会显示在这里。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1190,9 +1190,9 @@ private fun OverviewCard(
                             OverviewGroup("未来", futureReminders, onReminderEdit, onReminderToggle)
                         }
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                        OverviewSectionTitle("代办")
+                        OverviewSectionTitle("待办")
                         if (activeTodos.isEmpty()) {
-                            OverviewSectionEmpty("没有待完成的代办。")
+                            OverviewSectionEmpty("没有待完成的待办。")
                         } else {
                             Text(
                                 "待完成",
@@ -1264,7 +1264,7 @@ private fun HistoryDialog(
                     Column(Modifier.weight(1f)) {
                         Text("历史记录", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "日程/截止为 $monthLabel，提醒与代办按状态展示",
+                            "日程/截止为 $monthLabel，提醒与待办按状态展示",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1320,9 +1320,9 @@ private fun HistoryDialog(
                             OverviewGroup("已停用", history.disabledReminders, onReminderEdit, onReminderToggle)
                         }
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                        OverviewSectionTitle("代办")
+                        OverviewSectionTitle("待办")
                         if (completedTodos.isEmpty()) {
-                            OverviewSectionEmpty("没有已完成的代办。")
+                            OverviewSectionEmpty("没有已完成的待办。")
                         } else {
                             Row(
                                 modifier = Modifier

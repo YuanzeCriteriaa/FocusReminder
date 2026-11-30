@@ -104,7 +104,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _canvasState.update { it.copy(config = effective) }
     }
 
-    /** 手动导入：拉 Canvas 未截止作业 → 对账落库为代办（强提醒走 TodoRepository 全套）。 */
+    /** 手动导入：拉 Canvas 未截止作业 → 对账落库为待办（强提醒走 TodoRepository 全套）。 */
     fun importCanvasAssignments() {
         val current = _canvasState.value
         if (current.importing) return
@@ -268,7 +268,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                         readTextLimited(input)
                     } ?: error("无法读取备份文件")
                 }
-                // 恢复前快照本机代办 ID：恢复覆盖删除的代办不经过 delete，
+                // 恢复前快照本机待办 ID：恢复覆盖删除的待办不经过 delete，
                 // 其旧闹钟不会自动撤除，导入后按缺失情况补 cancelRuntime。
                 val oldTodoIds = container.todoRepository.loadAll().map { it.id }
                 val importResult = container.backupRepository.importJson(text)
@@ -294,7 +294,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                             "日程 ${restored.calendarEvents} 个、" +
                             "截止 ${restored.calendarTasks} 个、" +
                             "提醒 ${restored.reminderItems} 条、" +
-                            "代办 ${restored.todoItems} 条、" +
+                            "待办 ${restored.todoItems} 条、" +
                             "作业 ${restored.assignments} 个"
                     )
                 }
