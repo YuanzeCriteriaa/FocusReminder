@@ -5,7 +5,7 @@
 > （B 快捷打卡卡）、v2.9.8→**v2.9.6(C)**（C 今日课表卡）、v2.9.9→**v2.9.6(D)**
 > （D 今日摘要卡）。versionCode 不变（29/30/31/32），历史提交不改。
 
-## v2.9.14：Wakeup 同款强提醒——大窗格+语音播报，四类条目通用（2026-11-30，设计已定稿，待实现）
+## v2.9.14：Wakeup 同款强提醒——大窗格+语音播报，四类条目通用（2026-11-30，**已实现待装机验收**，`414910b`+`e1a874b`，code 40）
 
 > 背景：用户拿 Wakeup 课程表截图（桌面横幅/通知栏/锁屏同一张大卡：时间+教室大字、
 > 课程名、点线分隔、红字「1 分钟后上课」、右侧「免打扰已开启」）问可行性并定稿设计；
@@ -70,6 +70,35 @@
   缺字段降级/默认深底与逐条底色（文字对比可读）/右下角小字；⑰全 app 无「代办」
   错别字（固化渠道名除外，如有）。
 - 版本 2.9.14/code 40（预估）；工作量约 2 个版本节点，按两步走拆提交。
+
+**实现记录（2026-11-30，同日实现完毕，两步提交 `414910b` ①链路 / `e1a874b` ②大窗格；真机 2.9.14 装机成功、DB v16→17 迁移验证通过、零崩溃；单测 100 项全过）：**
+- 落表确认：四实体=ics_event / calendar_event / todo / reminder_item，各加
+  `strongReminderEnabled INTEGER DEFAULT 0` + `strongReminderColor TEXT`（MIGRATION_16_17 八条 ALTER）。
+- **存量数据注意**：迁移后已有 ICS 课程开关=0（设计口径「默认开」只对新导入生效），
+  真机验收前**重新导入一次 ICS** 即可让全部课程默认开强提醒。
+- 模块 `core/strongreminder/`：Config（SharedPreferences+Gson，PREFS strong_reminder）、
+  Card（纯函数：标题行类型映射/{分钟}渲染纯数字/亮度对比 colorsFor）、Notification
+  （渠道 `strong_reminder`「强提醒」HIGH+锁屏 PUBLIC；RemoteViews 大窗格+DecoratedCustomViewStyle，
+  通知 id 段 300_000–349_999）、TtsService（前台 mediaPlayback+USAGE_ALARM 闹钟流，播完自停）、
+  Scheduler（**链式闹钟 requestCode 44001**，全量重放+OnlyAlertOnce 换文案不重响，TTS spokenKey 去重）。
+- 链托管范围：ICS 课程+**非重复**手动日程（弹卡→startAt 换「正在上课」→endAt 撤卡）；
+  待办/提醒走各自 fire 拦截：TodoNotification.post 入口 + TodoReceiver 免扰豁免
+  （强提醒跳过 QuietHours 顺延）+ CalendarReminderReceiver.showEventNotification 拦截 +
+  ReminderNotification.post 入口（生命周期照搬 dismissMode，TTS 仅 ADVANCE/ON_TIME 播）。
+- 待办大卡 occurrenceKey 恒 0（同条目单卡，cancel 可对上）；间隔型/时间点未完成挂到
+  当天 24:00（复用 todoId+1_000_000 的 ACTION_END 撤卡闹钟）。
+- ICS 再导入保留：整表替换前按 **(uid, recurrenceIdAt)** 抢救旧值（比设计的按 uid 更精确），
+  新条目（含首导）默认开。
+- 限制（已记录）：**重复手动日程**强提醒降级——无实例展开逻辑，仅在原提醒时刻弹卡
+  （fire 分派路径），无 startAt 换文案/endAt 自动撤，卡为 ongoing 需手动清或下次覆盖。
+- 集成点：StartupReceiver/FocusBookApplication 开机启动 reconcile；IcsRepository/
+  CalendarRepository 写路径经 onEventsChanged 回调 reconcile；AppContainer 挂回调。
+- 按钮链路：「开专注」=switchPreset(默认预设)；待办 ✓=repository.complete；
+  提醒 ✓=转发 ReminderReceiver.ACTION_COMPLETE（贪睡/跳过链路未动）。
+- 顺手完成：全 app「代办→待办」（TodoNotification 渠道名 4 处系统固化保留，代码注释已标注口径）。
+- 验收坑预告：渠道名「强提醒」一次定好勿改；诊断用 `am broadcast -a …ACTION_STRONG_TICK
+  -n com.example.focusreminder/.core.strongreminder.StrongReminderReceiver` 可手动触发链
+  （debug 包可打未导出 receiver）；logcat 过滤 StrongReminder。
 
 ## v2.9.13：作业也加「安排到日历」（2026-11-25，`0614096`，code 39，**已装机验收 7/7 全过 ✅**）
 
