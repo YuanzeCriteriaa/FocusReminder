@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 强提醒（v2.9.14）链式调度：照 TimetableFocusScheduler（v2.9.7）模板——
@@ -89,8 +90,15 @@ object StrongReminderScheduler {
     /**
      * 对账 + 重放 + 排下一条：唯一状态入口（闹钟触发/开机/导入/保存/设置变更都调，幂等）。
      * 总开关关闭：撤掉所有链托管卡并停链（条目开关/颜色保留）。
+     * Mutex 串行：写路径回调/显式调用可能并发进来，交错执行会用旧数据撤掉刚弹的卡。
      */
+    private val reconcileMutex = kotlinx.coroutines.sync.Mutex()
+
     suspend fun reconcileAndSchedule(context: Context) {
+        reconcileMutex.withLock { reconcileLocked(context) }
+    }
+
+    private suspend fun reconcileLocked(context: Context) {
         val app = context.applicationContext as? FocusBookApplication ?: return
         val container = app.container
         val config = StrongReminderConfig.load(context)
@@ -103,6 +111,8 @@ object StrongReminderScheduler {
         }
 
         val items = collectTrackedItems(context, container, config, now)
+        android.util.Log.d("StrongRem", "reconcile items=${items.size} lead=${config.leadMinutes} master=${config.masterEnabled} " +
+            items.joinToString(";") { "${it.type}/${it.itemId}/${it.title}: alert=${it.alertAt} start=${it.startAt}" })
         replay(context, config, items, now)
         val next = nextTriggerAt(items, now, nextMidnight(now))
         if (next != null) {
@@ -113,8 +123,11 @@ object StrongReminderScheduler {
     }
 
     /** 该条目实例的按名规则覆盖（文案/播报/提前量）。 */
-    private fun ruleFor(context: Context, type: String, title: String?): StrongNameRules.Overrides? =
-        title?.let { StrongNameRules.get(context, type, it) }
+    private fun ruleFor(context: Context, type: String, title: String?): StrongNameRules.Overrides? {
+        val rule = title?.let { StrongNameRules.get(context, type, it) }
+        android.util.Log.d("StrongRem", "ruleFor type=$type title=$title -> $rule")
+        return rule
+    }
 
     /** 链托管的全部条目实例（8 天窗口内）。 */
     internal suspend fun collectTrackedItems(

@@ -19,6 +19,10 @@
     <!-- 只查询有启动入口的应用，替代 QUERY_ALL_PACKAGES，保证最近应用列表能解析应用名 -->
     <queries>
         <intent>
+            <!-- 强提醒语音播报（v2.9.14）：允许绑定系统 TTS 引擎（ColorOS oplus 引擎） -->
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>

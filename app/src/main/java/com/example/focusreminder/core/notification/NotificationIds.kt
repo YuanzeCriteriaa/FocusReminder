@@ -47,15 +47,16 @@ object NotificationIds {
     const val TASK_DUE_START = 250_000
     const val TASK_DUE_END = 299_999
 
-    // 300xxx 段：强提醒大卡（v2.9.14）。四类条目（课程/日程/待办/提醒）混用一个段，
-    // key = 类型序号 * 1_000_000_000 + itemId 混合散列；大卡生命周期由链式闹钟自动撤，
-    // 不进 isStrongReminderId（避免进 APP 被统一清理误撤）。
+    // 300xxx 段：强提醒大卡（v2.9.14）。四类条目（课程/日程/待办/提醒）混用；
+    // 宽空间映射（itemId×4099 + 分钟级 occurrenceKey 量化，空间约 200 万）——
+    // 旧版 50_000 槽哈希实测两对键撞同一 id：未到提前量的课清理时会撤掉已弹课程的卡。
+    // 大卡生命周期由链式闹钟自动撤，不进 isStrongReminderId（避免进 APP 被统一清理误撤）。
     const val STRONG_REMINDER_START = 300_000
-    const val STRONG_REMINDER_END = 349_999
+    const val STRONG_REMINDER_END = 2_299_999
 
     fun strongReminderNotificationId(typeCode: Int, itemId: Long, occurrenceKey: Long): Int {
         val span = STRONG_REMINDER_END - STRONG_REMINDER_START + 1
-        val mixed = itemId * 31 + occurrenceKey + typeCode * 7_777_777L
+        val mixed = itemId * 4099L + occurrenceKey / 60_000L + typeCode * 7_777_777L
         return STRONG_REMINDER_START + (spreadNotificationOffset(mixed) % span)
     }
 

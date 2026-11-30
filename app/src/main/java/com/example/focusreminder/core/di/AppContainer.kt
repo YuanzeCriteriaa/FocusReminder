@@ -126,7 +126,7 @@ class AppContainer(context: Context) {
             reminderDao = database.calendarReminderDao(),
             categoryDao = database.calendarCategoryDao(),
             onTasksChanged = { assignmentRepository.refreshSummary() },
-            onEventsChanged = { strongReminderScheduler.reconcileAndSchedule(appContext) }
+            onEventsChanged = { scheduleStrongReconcileDebounced() }
         )
     }
 
@@ -143,13 +143,27 @@ class AppContainer(context: Context) {
             appContext,
             database,
             database.icsEventDao(),
-            onEventsChanged = { strongReminderScheduler.reconcileAndSchedule(appContext) }
+            onEventsChanged = { scheduleStrongReconcileDebounced() }
         )
     }
 
     /** v2.9.14：强提醒链式调度（课程/非重复日程的大卡生命周期托管）。 */
     val strongReminderScheduler: com.example.focusreminder.core.strongreminder.StrongReminderScheduler
         get() = com.example.focusreminder.core.strongreminder.StrongReminderScheduler
+
+    /**
+     * v2.9.14：强提醒链的重跑去抖——批量写多条同名条目时每行都会回调，
+     * 去抖合并成一轮 reconcile，避免并发轮次用中间状态互相撤卡。
+     */
+    private var strongReconcileDebounce: kotlinx.coroutines.Job? = null
+
+    fun scheduleStrongReconcileDebounced() {
+        strongReconcileDebounce?.cancel()
+        strongReconcileDebounce = appScope.launch {
+            kotlinx.coroutines.delay(500)
+            runCatching { strongReminderScheduler.reconcileAndSchedule(appContext) }
+        }
+    }
 
     val v1Migration: V1Migration by lazy {
         V1Migration(appContext, database.focusRuleDao(), focusRuleRepository)

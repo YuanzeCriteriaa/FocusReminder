@@ -154,7 +154,8 @@ fun StrongRuleManagerDialog(
                                     row.name.ifBlank { "（未命名）" },
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.weight(1f),
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                                 Switch(
                                     checked = row.enabled,

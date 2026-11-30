@@ -171,17 +171,17 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             val rules = com.example.focusreminder.core.strongreminder.StrongNameRules
             val card = com.example.focusreminder.core.strongreminder.StrongReminderCard
             val trimmedName = name.trim()
-            writeEntitiesByName(application, type, trimmedName, enabled, colorHex, leadMinutes)
-            // 提醒的提前量走实体 advanceMinutes，不进规则表；课程/日程进规则表
-            val ruleLead = leadMinutes?.takeIf { type == card.TYPE_COURSE || type == card.TYPE_SCHEDULE }
+            // 先落规则再写实体：任何一轮 reconcile 读到的都是新规则，
+            // 避免旧提前量的并发轮次把刚弹出的卡撤掉
             rules.put(
                 application, type, trimmedName,
                 com.example.focusreminder.core.strongreminder.StrongNameRules.Overrides(
                     template = template?.takeIf { it.isNotBlank() },
                     ttsTemplate = ttsTemplate?.takeIf { it.isNotBlank() },
-                    leadMinutes = ruleLead
+                    leadMinutes = leadMinutes?.takeIf { type == card.TYPE_COURSE || type == card.TYPE_SCHEDULE }
                 )
             )
+            writeEntitiesByName(application, type, trimmedName, enabled, colorHex, leadMinutes)
             com.example.focusreminder.core.strongreminder.StrongReminderScheduler
                 .reconcileAndSchedule(application)
         }
