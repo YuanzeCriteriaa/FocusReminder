@@ -64,6 +64,64 @@ object StrongReminderCard {
     /** {分钟} 占位符的渲染值：纯数字（单位由模板文案自带），如「1」「15」。 */
     fun minutesPhrase(minutes: Long): String = minutes.coerceAtLeast(0L).toString()
 
+    /**
+     * 大卡配色（外观定稿）：未选色 = 默认深色磨砂底 + 白字 + 红倒计时（Wakeup 同款）；
+     * 选色 = 卡底用该色，文字按底色亮度自动黑/白对比保证可读（亮度阈值 0.6）。
+     */
+    data class CardColors(
+        val background: Int,
+        val headline: Int,
+        val subtitle: Int,
+        val status: Int,
+        val corner: Int,
+        /** true = 浅色底（点线/胶囊切深色变体）。 */
+        val light: Boolean
+    )
+
+    fun colorsFor(colorHex: String?): CardColors {
+        if (colorHex.isNullOrBlank()) {
+            return CardColors(
+                background = 0xE6202124.toInt(),
+                headline = 0xFFFFFFFF.toInt(),
+                subtitle = 0xCCFFFFFF.toInt(),
+                status = 0xFFFF6B6B.toInt(),
+                corner = 0x99FFFFFF.toInt(),
+                light = false
+            )
+        }
+        val bg = runCatching {
+            android.graphics.Color.parseColor(colorHex)
+        }.getOrDefault(0xFF202124.toInt())
+        val luminance = luminanceOf(bg)
+        return if (luminance > 0.6) {
+            CardColors(
+                background = bg,
+                headline = 0xEE000000.toInt(),
+                subtitle = 0x99000000.toInt(),
+                status = 0xFFC62828.toInt(),
+                corner = 0x66000000.toInt(),
+                light = true
+            )
+        } else {
+            CardColors(
+                background = bg,
+                headline = 0xFFFFFFFF.toInt(),
+                subtitle = 0xCCFFFFFF.toInt(),
+                status = 0xFFFF8A80.toInt(),
+                corner = 0x99FFFFFF.toInt(),
+                light = false
+            )
+        }
+    }
+
+    /** 相对亮度（WCAG 近似）：0=黑 1=白。 */
+    fun luminanceOf(color: Int): Double {
+        val r = (color shr 16 and 0xFF) / 255.0
+        val g = (color shr 8 and 0xFF) / 255.0
+        val b = (color and 0xFF) / 255.0
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
     /** 剩余分钟（向上取整），已到点返回 0。 */
     fun minutesUntil(startAt: Long, nowMillis: Long): Long =
         ((startAt - nowMillis + 59_999L) / 60_000L).coerceAtLeast(0L)

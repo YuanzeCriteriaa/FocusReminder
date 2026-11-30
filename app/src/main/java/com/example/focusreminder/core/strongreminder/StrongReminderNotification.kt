@@ -52,15 +52,56 @@ object StrongReminderNotification {
     ) {
         ensureChannel(context)
         val id = notificationId(spec.type, spec.itemId, spec.occurrenceKey)
+        val colors = StrongReminderCard.colorsFor(spec.colorHex)
+
+        // step② 大窗格：RemoteViews 版式（标题行映射/点线/强调行/右下角/胶囊按钮），
+        // DecoratedCustomViewStyle 保留系统装饰（右上角 app 图标/时间）；低版本或被
+        // ColorOS 简化时回退 contentTitle/BigTextStyle 富样式。
+        val views = android.widget.RemoteViews(context.packageName, com.example.focusreminder.R.layout.strong_reminder_card)
+        views.setInt(com.example.focusreminder.R.id.strong_card_root, "setBackgroundColor", colors.background)
+        views.setTextViewText(com.example.focusreminder.R.id.strong_headline, spec.headline)
+        views.setTextColor(com.example.focusreminder.R.id.strong_headline, colors.headline)
+        views.setTextViewText(com.example.focusreminder.R.id.strong_subtitle, spec.subtitle)
+        views.setTextColor(com.example.focusreminder.R.id.strong_subtitle, colors.subtitle)
+        views.setTextViewText(com.example.focusreminder.R.id.strong_status, spec.statusLine)
+        views.setTextColor(com.example.focusreminder.R.id.strong_status, colors.status)
+        views.setTextViewText(com.example.focusreminder.R.id.strong_corner, spec.cornerText)
+        views.setTextColor(com.example.focusreminder.R.id.strong_corner, colors.corner)
+        views.setInt(
+            com.example.focusreminder.R.id.strong_dots,
+            "setBackgroundResource",
+            if (colors.light) {
+                com.example.focusreminder.R.drawable.strong_dotted_line_dark
+            } else {
+                com.example.focusreminder.R.drawable.strong_dotted_line
+            }
+        )
+        val focusPi = if (spec.showFocusButton) {
+            actionIntent(context, ACTION_FOCUS, spec, offset = 1)
+        } else null
+        val donePi = if (spec.showDoneButton) {
+            actionIntent(context, doneActionFor(spec.type), spec, offset = 2)
+        } else null
+        views.setViewVisibility(
+            com.example.focusreminder.R.id.strong_btn_focus,
+            if (focusPi != null) android.view.View.VISIBLE else android.view.View.GONE
+        )
+        views.setViewVisibility(
+            com.example.focusreminder.R.id.strong_btn_done,
+            if (donePi != null) android.view.View.VISIBLE else android.view.View.GONE
+        )
+        focusPi?.let { views.setOnClickPendingIntent(com.example.focusreminder.R.id.strong_btn_focus, it) }
+        donePi?.let { views.setOnClickPendingIntent(com.example.focusreminder.R.id.strong_btn_done, it) }
+
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(spec.headline)
-            .setContentText(spec.subtitle)
+            .setContentText(listOf(spec.subtitle, spec.statusLine).filter { it.isNotBlank() }.joinToString(" · "))
             .setStyle(
-                NotificationCompat.BigTextStyle()
-                    .bigText(listOf(spec.subtitle, spec.statusLine).filter { it.isNotBlank() }.joinToString("\n"))
+                NotificationCompat.DecoratedCustomViewStyle()
             )
-            .setSubText(spec.cornerText)
+            .setCustomBigContentView(views)
+            .setCustomContentView(views)
             .setContentIntent(openIntent(context, spec))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -73,19 +114,6 @@ object StrongReminderNotification {
         }
         if (ongoing) {
             builder.setOngoing(true)
-        }
-        if (spec.showFocusButton) {
-            builder.addAction(
-                0, "开专注",
-                actionIntent(context, ACTION_FOCUS, spec, offset = 1)
-            )
-        }
-        if (spec.showDoneButton) {
-            val label = if (spec.type == StrongReminderCard.TYPE_TODO) "✓ 完成" else "✓ 完成"
-            builder.addAction(
-                0, label,
-                actionIntent(context, doneActionFor(spec.type), spec, offset = 2)
-            )
         }
         try {
             val manager = NotificationManagerCompat.from(context)
