@@ -66,6 +66,7 @@ object StrongReminderCard {
 
     /**
      * 大卡配色（外观定稿）：未选色 = 默认深色磨砂底 + 白字 + 红倒计时（Wakeup 同款）；
+     * **课程**未选色 = 天蓝色底（按名管理追加的默认色）；
      * 选色 = 卡底用该色，文字按底色亮度自动黑/白对比保证可读（亮度阈值 0.6）。
      */
     data class CardColors(
@@ -78,8 +79,19 @@ object StrongReminderCard {
         val light: Boolean
     )
 
-    fun colorsFor(colorHex: String?): CardColors {
+    fun colorsFor(colorHex: String?, type: String = TYPE_SCHEDULE): CardColors {
         if (colorHex.isNullOrBlank()) {
+            if (type == TYPE_COURSE) {
+                // 天蓝色默认底：亮度 >0.6 → 黑字系保证可读
+                return CardColors(
+                    background = 0xFF4FC3F7.toInt(),
+                    headline = 0xEE000000.toInt(),
+                    subtitle = 0x99000000.toInt(),
+                    status = 0xFFB71C1C.toInt(),
+                    corner = 0x66000000.toInt(),
+                    light = true
+                )
+            }
             return CardColors(
                 background = 0xE6202124.toInt(),
                 headline = 0xFFFFFFFF.toInt(),

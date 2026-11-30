@@ -232,11 +232,15 @@ class CalendarReminderReceiver : BroadcastReceiver() {
                 "${start.format(TIME_FORMAT)}–${end.format(TIME_FORMAT)}"
             }
             val type = com.example.focusreminder.core.strongreminder.StrongReminderCard.TYPE_SCHEDULE
+            // 按名规则：提醒文案/播报内容覆盖全局模板
+            val rule = event.title.trim().takeIf { it.isNotBlank() }?.let {
+                com.example.focusreminder.core.strongreminder.StrongNameRules.get(context, type, it)
+            }
             val headline = com.example.focusreminder.core.strongreminder.StrongReminderCard
                 .headlineFor(type, event.title, event.location, event.startAt, event.endAt, event.allDay, zone)
             val statusLine = com.example.focusreminder.core.strongreminder.StrongReminderCard
                 .statusLineFor(
-                    type, config.templateFor(type), event.title, event.location,
+                    type, rule?.template ?: config.templateFor(type), event.title, event.location,
                     event.startAt, event.endAt, event.allDay, zone, now
                 )
             val spec = com.example.focusreminder.core.strongreminder.StrongCardSpec(
@@ -257,7 +261,14 @@ class CalendarReminderReceiver : BroadcastReceiver() {
                 route = "calendar",
                 showFocusButton = false,
                 showDoneButton = false,
-                ttsText = "$timeText，${event.title}，$statusLine",
+                ttsText = rule?.ttsTemplate?.takeIf { it.isNotBlank() }
+                    ?.let { tpl ->
+                        com.example.focusreminder.core.strongreminder.StrongReminderCard.renderTemplate(
+                            tpl, event.title, event.location,
+                            com.example.focusreminder.core.strongreminder.StrongReminderCard
+                                .minutesUntil(event.startAt, now)
+                        )
+                    } ?: "$timeText，${event.title}，$statusLine",
                 silent = false
             )
             com.example.focusreminder.core.strongreminder.StrongReminderNotification

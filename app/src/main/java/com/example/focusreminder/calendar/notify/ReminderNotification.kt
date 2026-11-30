@@ -171,6 +171,12 @@ object ReminderNotification {
             Instant.ofEpochMilli(occurrence.scheduledAt).atZone(zone)
         )
         val title = item.title?.trim().takeUnless { it.isNullOrBlank() } ?: "提醒"
+        // 按名规则：播报内容可覆盖（模板渲染 {标题}）；状态行仍按 kind 语义
+        val rule = item.title?.trim()?.takeIf { it.isNotBlank() }?.let {
+            com.example.focusreminder.core.strongreminder.StrongNameRules.get(
+                context, com.example.focusreminder.core.strongreminder.StrongReminderCard.TYPE_REMINDER, it
+            )
+        }
         val statusLine = when (kind) {
             KIND_ADVANCE -> "还有 ${item.advanceMinutes} 分钟 · $timeText"
             KIND_REPEAT -> "还没完成 · 第 ${occurrence.repeatCount} 次提醒"
@@ -199,7 +205,12 @@ object ReminderNotification {
             route = "calendar",
             showFocusButton = false,
             showDoneButton = true,
-            ttsText = if (kind == KIND_ADVANCE || kind == KIND_ON_TIME) "$title，$statusLine" else "",
+            ttsText = if (kind == KIND_ADVANCE || kind == KIND_ON_TIME) {
+                rule?.ttsTemplate?.takeIf { it.isNotBlank() }
+                    ?.replace("{标题}", title) ?: "$title，$statusLine"
+            } else {
+                ""
+            },
             silent = kind == KIND_FINAL
         )
         val cardId = com.example.focusreminder.core.strongreminder.StrongReminderNotification

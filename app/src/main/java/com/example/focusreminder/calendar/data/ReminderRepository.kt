@@ -30,6 +30,23 @@ class ReminderRepository(
 
     suspend fun find(id: Long): ReminderItemEntity? = itemDao.findById(id)
 
+    /** v2.9.14 按名管理：定点改单条提醒的强提醒开关/底色/提前量，改后重排。 */
+    suspend fun setStrongReminder(
+        id: Long,
+        enabled: Boolean,
+        colorHex: String?,
+        advanceMinutes: Int? = null
+    ) {
+        val existing = itemDao.findById(id) ?: return
+        val updated = existing.copy(
+            strongReminderEnabled = enabled,
+            strongReminderColor = colorHex,
+            advanceMinutes = advanceMinutes ?: existing.advanceMinutes
+        )
+        itemDao.update(updated)
+        scheduleForItem(updated)
+    }
+
     suspend fun save(input: ReminderInput): Long {
         val now = System.currentTimeMillis()
         val existing = input.id.takeIf { it > 0L }?.let { itemDao.findById(it) }

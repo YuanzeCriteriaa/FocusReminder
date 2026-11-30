@@ -100,6 +100,20 @@
   -n com.example.focusreminder/.core.strongreminder.StrongReminderReceiver` 可手动触发链
   （debug 包可打未导出 receiver）；logcat 过滤 StrongReminder。
 
+**追加：按名称管理（2026-11-30 当晚，用户四点拍板，装机验证通过）**
+- 拍板：入口=**日历右上角「管理」按钮**（非设置页）；存量课程**装上即全部默认开**
+  + 课程默认底色**天蓝色**；常驻方式固定「常驻到下课」不配置；**四类都按名管理**。
+- 实现：`StrongNameRules`（prefs JSON，key=TYPE|名称，存文案/播报/提前量覆盖）；
+  聚合编辑=`calendar/ui/StrongRuleManagerDialog`（四类按名列表+行内开关+编辑弹窗）；
+  开关/颜色批量写同名实体（`setStrongEnabledByName`/`saveStrongRule`，提醒的提前量
+  批量写 advanceMinutes），文案/播报/课程与日程提前量进规则表、运行时优先于全局。
+- 存量 seed：`StrongNameRules.consumeCoursesSeed` 一次性旗标（键 courses_seeded_v1）
+  + `IcsEventDao.enableAllStrongReminder`，Application 启动协程内执行；之后用户手动关的保持关。
+- colorsFor(colorHex, type)：课程未选色=天蓝 #4FC3F7（黑字系）；其余类仍深磨砂白字。
+- 规则读取点：Scheduler（课程/日程 lead 覆盖+template/tts 覆盖）、TodoNotification
+  （statusLine=规则模板整体渲染）、ReminderNotification（tts 覆盖）、CalendarReminderReceiver
+  （日程 template/tts 覆盖）。注意：开关行只写实体不动规则表（避免抹掉文案）。
+
 ## v2.9.13：作业也加「安排到日历」（2026-11-25，`0614096`，code 39，**已装机验收 7/7 全过 ✅**）
 
 > 用户追加：作业编辑器同加「安排到日历」。**复用 v2.9.12 全套**（beforeInstant +

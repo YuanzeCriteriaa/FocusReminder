@@ -52,7 +52,7 @@ object StrongReminderNotification {
     ) {
         ensureChannel(context)
         val id = notificationId(spec.type, spec.itemId, spec.occurrenceKey)
-        val colors = StrongReminderCard.colorsFor(spec.colorHex)
+        val colors = StrongReminderCard.colorsFor(spec.colorHex, spec.type)
 
         // step② 大窗格：RemoteViews 版式（标题行映射/点线/强调行/右下角/胶囊按钮），
         // DecoratedCustomViewStyle 保留系统装饰（右上角 app 图标/时间）；低版本或被

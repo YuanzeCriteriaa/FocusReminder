@@ -36,6 +36,12 @@ class TodoRepository(
 
     suspend fun loadAll(): List<TodoEntity> = dao.loadAll()
 
+    /** v2.9.14 按名管理：定点改单条待办的强提醒开关/底色，改后重排。 */
+    suspend fun setStrongReminder(id: Long, enabled: Boolean, colorHex: String?) {
+        val existing = dao.findById(id) ?: return
+        save(existing.copy(strongReminderEnabled = enabled, strongReminderColor = colorHex))
+    }
+
     suspend fun save(todo: TodoEntity): Long {
         val id = dao.upsert(todo.copy(createdAt = if (todo.createdAt == 0L) System.currentTimeMillis() else todo.createdAt))
         val saved = todo.copy(id = if (id > 0L) id else todo.id)

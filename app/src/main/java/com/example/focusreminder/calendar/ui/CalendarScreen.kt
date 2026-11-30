@@ -128,6 +128,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     // 弹窗状态收敛为单个 sealed interface，同一时刻至多一个弹窗在展示。
     var activeDialog by remember { mutableStateOf<CalendarDialog?>(null) }
     var calendarExpanded by rememberSaveable { mutableStateOf(false) }
+    // v2.9.14：强提醒按名管理（日历右上角入口）
+    var showStrongManager by rememberSaveable { mutableStateOf(false) }
 
     // 派生数据全部 remember：过滤/分类查询只在相关 state 变化时重算，避免每次重组全量扫描。
     val overviewReminders = remember(
@@ -162,12 +164,20 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                 .padding(horizontal = 16.dp)
         ) {
             Column(Modifier.padding(top = 12.dp)) {
-                Text("日历", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "本地日程、截止与待办 · 左右滑动查看 Outlook 日历",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("日历", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            "本地日程、截止与待办 · 左右滑动查看 Outlook 日历",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    // v2.9.14：强提醒按名管理入口
+                    TextButton(onClick = { showStrongManager = true }) {
+                        Text("管理")
+                    }
+                }
             }
 
             if (!exactAllowed) {
@@ -359,6 +369,14 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             onDismiss = { activeDialog = null }
         )
         null -> {}
+    }
+
+    // v2.9.14：强提醒按名管理弹窗（日历右上角「管理」）
+    if (showStrongManager) {
+        StrongRuleManagerDialog(
+            viewModel = viewModel,
+            onDismiss = { showStrongManager = false }
+        )
     }
 }
 

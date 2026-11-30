@@ -97,12 +97,12 @@ object StrongReminderScheduler {
         val now = System.currentTimeMillis()
 
         if (!config.masterEnabled) {
-            cancelAllTracked(context, container, now)
+            cancelAllTracked(context, container, config, now)
             cancel(context)
             return
         }
 
-        val items = collectTrackedItems(container, config, now)
+        val items = collectTrackedItems(context, container, config, now)
         replay(context, config, items, now)
         val next = nextTriggerAt(items, now, nextMidnight(now))
         if (next != null) {
@@ -112,15 +112,19 @@ object StrongReminderScheduler {
         }
     }
 
+    /** 该条目实例的按名规则覆盖（文案/播报/提前量）。 */
+    private fun ruleFor(context: Context, type: String, title: String?): StrongNameRules.Overrides? =
+        title?.let { StrongNameRules.get(context, type, it) }
+
     /** 链托管的全部条目实例（8 天窗口内）。 */
     internal suspend fun collectTrackedItems(
+        context: Context,
         container: com.example.focusreminder.core.di.AppContainer,
         config: StrongReminderConfig.Config,
         now: Long
     ): List<TrackedItem> {
         val zone = ZoneId.systemDefault()
         val database = container.database
-        val leadMillis = config.leadMinutes.coerceAtLeast(0) * 60_000L
         val windowStart = now - DAY_MILLIS
         val windowEnd = now + LOOKAHEAD_DAYS * DAY_MILLIS
         val result = ArrayList<TrackedItem>()
@@ -132,6 +136,9 @@ object StrongReminderScheduler {
         for (o in occurrences) {
             val entity = icsById[o.eventId] ?: continue
             if (!entity.strongReminderEnabled) continue
+            // 按名规则的提前量覆盖全局（课程类，无提醒时刻条目的唯一 lead 来源）
+            val leadMillis = (ruleFor(context, StrongReminderCard.TYPE_COURSE, o.title)?.leadMinutes
+                ?: config.leadMinutes).coerceAtLeast(0) * 60_000L
             result += TrackedItem(
                 type = StrongReminderCard.TYPE_COURSE,
                 itemId = entity.id,
@@ -156,6 +163,8 @@ object StrongReminderScheduler {
                 .findForItem(com.example.focusreminder.calendar.data.CalendarRepository.ITEM_EVENT, event.id)
                 .firstOrNull { it.enabled && it.absoluteAt != null && it.absoluteAt > now - DAY_MILLIS }
                 ?.absoluteAt
+            val leadMillis = (ruleFor(context, StrongReminderCard.TYPE_SCHEDULE, event.title)?.leadMinutes
+                ?: config.leadMinutes).coerceAtLeast(0) * 60_000L
             result += TrackedItem(
                 type = StrongReminderCard.TYPE_SCHEDULE,
                 itemId = event.id,
@@ -192,7 +201,7 @@ object StrongReminderScheduler {
             when {
                 now < item.alertAt -> StrongReminderNotification.cancel(context, item.type, item.itemId, item.occurrenceKey)
                 now < item.startAt -> {
-                    val spec = buildSpec(item, config, zone, now, dndActive, silent = false)
+                    val spec = buildSpec(context, item, config, zone, now, dndActive, silent = false)
                     StrongReminderNotification.post(context, spec, ongoing = true)
                     val key = spokenKey(item)
                     if (!spoken.contains(key)) {
@@ -205,7 +214,7 @@ object StrongReminderScheduler {
                     }
                 }
                 now < item.endAt -> {
-                    val spec = buildSpec(item, config, zone, now, dndActive, silent = true)
+                    val spec = buildSpec(context, item, config, zone, now, dndActive, silent = true)
                     StrongReminderNotification.post(context, spec, ongoing = true)
                 }
                 else -> StrongReminderNotification.cancel(context, item.type, item.itemId, item.occurrenceKey)
@@ -215,6 +224,7 @@ object StrongReminderScheduler {
     }
 
     private fun buildSpec(
+        context: Context,
         item: TrackedItem,
         config: StrongReminderConfig.Config,
         zone: ZoneId,
@@ -222,16 +232,17 @@ object StrongReminderScheduler {
         dndActive: Boolean,
         silent: Boolean
     ): StrongCardSpec {
+        val rule = ruleFor(context, item.type, item.title)
         val headline = StrongReminderCard.headlineFor(
             item.type, item.title, item.room, item.startAt, item.endAt, item.allDay, zone
         )
         val timeText = if (item.allDay) "全天" else StrongReminderCard.formatRange(item.startAt, item.endAt, zone)
         val subtitle = StrongReminderCard.subtitleFor(item.type, item.title, timeText)
         val statusLine = StrongReminderCard.statusLineFor(
-            item.type, config.templateFor(item.type), item.title, item.room,
+            item.type, rule?.template ?: config.templateFor(item.type), item.title, item.room,
             item.startAt, item.endAt, item.allDay, zone, now
         )
-        val ttsTemplate = config.ttsTemplate.trim()
+        val ttsTemplate = rule?.ttsTemplate?.trim() ?: config.ttsTemplate.trim()
         val ttsText = if (ttsTemplate.isNotEmpty()) {
             StrongReminderCard.renderTemplate(
                 ttsTemplate, item.title, item.room,
@@ -278,10 +289,10 @@ object StrongReminderScheduler {
     private suspend fun cancelAllTracked(
         context: Context,
         container: com.example.focusreminder.core.di.AppContainer,
+        config: StrongReminderConfig.Config,
         now: Long
     ) {
-        val config = StrongReminderConfig.load(context)
-        for (item in collectTrackedItems(container, config, now)) {
+        for (item in collectTrackedItems(context, container, config, now)) {
             StrongReminderNotification.cancel(context, item.type, item.itemId, item.occurrenceKey)
         }
     }

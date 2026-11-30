@@ -15,6 +15,7 @@ import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.notification.NotificationIds
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 import com.example.focusreminder.core.strongreminder.StrongCardSpec
+import com.example.focusreminder.core.strongreminder.StrongNameRules
 import com.example.focusreminder.core.strongreminder.StrongReminderCard
 import com.example.focusreminder.core.strongreminder.StrongReminderConfig
 import com.example.focusreminder.core.strongreminder.StrongReminderNotification
@@ -94,7 +95,15 @@ object TodoNotification {
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val config = StrongReminderConfig.load(context)
+        val rule = StrongNameRules.get(context, StrongReminderCard.TYPE_TODO, todo.title)
         val timeText = strategyText(todo)
+        val template = rule?.template
+        // 待办到点即弹：规则模板直接作为状态行文本（{分钟} 无意义，渲染清空），无规则用默认
+        val statusLine = template?.takeIf { it.isNotBlank() }
+            ?.let { StrongReminderCard.renderTemplate(it, todo.title, null, null) }
+            ?: "到待办时间"
+        val ttsText = rule?.ttsTemplate?.takeIf { it.isNotBlank() }
+            ?.replace("{标题}", todo.title) ?: "${todo.title}，到待办时间"
         val spec = StrongCardSpec(
             type = StrongReminderCard.TYPE_TODO,
             typeCode = StrongReminderCard.typeCode(StrongReminderCard.TYPE_TODO),
@@ -104,16 +113,13 @@ object TodoNotification {
                 StrongReminderCard.TYPE_TODO, todo.title, null, todo.startAt, todo.endAt, false, zone
             ),
             subtitle = StrongReminderCard.subtitleFor(StrongReminderCard.TYPE_TODO, todo.title, timeText),
-            statusLine = StrongReminderCard.statusLineFor(
-                StrongReminderCard.TYPE_TODO, config.templateFor(StrongReminderCard.TYPE_TODO),
-                todo.title, null, todo.startAt, todo.endAt, false, zone, now
-            ),
+            statusLine = statusLine,
             cornerText = timeText,
             colorHex = todo.strongReminderColor,
             route = "calendar",
             showFocusButton = false,
             showDoneButton = true,
-            ttsText = "${todo.title}，到待办时间",
+            ttsText = ttsText,
             silent = false
         )
         StrongReminderNotification.post(context, spec, ongoing = true)

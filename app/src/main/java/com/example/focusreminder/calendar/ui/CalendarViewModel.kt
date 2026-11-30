@@ -153,6 +153,80 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     suspend fun setIcsStrongReminder(eventId: Long, enabled: Boolean, colorHex: String?) =
         icsRepository.setStrongReminder(eventId, enabled, colorHex)
 
+    /**
+     * v2.9.14 按名管理：对同名条目批量生效——开关/颜色写实体，提醒类同时支持
+     * 批量改提前量（advanceMinutes）；文案/播报/课程与日程的提前量存按名规则表。
+     */
+    fun saveStrongRule(
+        type: String,
+        name: String,
+        enabled: Boolean,
+        colorHex: String?,
+        template: String?,
+        ttsTemplate: String?,
+        leadMinutes: Int?
+    ) {
+        viewModelScope.launch {
+            val application = getApplication<com.example.focusreminder.FocusBookApplication>()
+            val rules = com.example.focusreminder.core.strongreminder.StrongNameRules
+            val card = com.example.focusreminder.core.strongreminder.StrongReminderCard
+            val trimmedName = name.trim()
+            writeEntitiesByName(application, type, trimmedName, enabled, colorHex, leadMinutes)
+            // 提醒的提前量走实体 advanceMinutes，不进规则表；课程/日程进规则表
+            val ruleLead = leadMinutes?.takeIf { type == card.TYPE_COURSE || type == card.TYPE_SCHEDULE }
+            rules.put(
+                application, type, trimmedName,
+                com.example.focusreminder.core.strongreminder.StrongNameRules.Overrides(
+                    template = template?.takeIf { it.isNotBlank() },
+                    ttsTemplate = ttsTemplate?.takeIf { it.isNotBlank() },
+                    leadMinutes = ruleLead
+                )
+            )
+            com.example.focusreminder.core.strongreminder.StrongReminderScheduler
+                .reconcileAndSchedule(application)
+        }
+    }
+
+    /** 按名管理的开关行：只批量写实体（不动已存的文案/提前量规则）。 */
+    fun setStrongEnabledByName(type: String, name: String, enabled: Boolean, colorHex: String?) {
+        viewModelScope.launch {
+            val application = getApplication<com.example.focusreminder.FocusBookApplication>()
+            writeEntitiesByName(
+                application, type, name.trim(), enabled, colorHex,
+                leadMinutes = null
+            )
+            com.example.focusreminder.core.strongreminder.StrongReminderScheduler
+                .reconcileAndSchedule(application)
+        }
+    }
+
+    private suspend fun writeEntitiesByName(
+        application: com.example.focusreminder.FocusBookApplication,
+        type: String,
+        trimmedName: String,
+        enabled: Boolean,
+        colorHex: String?,
+        leadMinutes: Int?
+    ) {
+        val card = com.example.focusreminder.core.strongreminder.StrongReminderCard
+        when (type) {
+            card.TYPE_COURSE -> icsEvents.value
+                .filter { it.title.trim() == trimmedName }
+                .forEach { icsRepository.setStrongReminder(it.id, enabled, colorHex) }
+            card.TYPE_SCHEDULE -> state.value.events
+                .filter { it.title.trim() == trimmedName }
+                .forEach { repository.setEventStrongReminder(it.id, enabled, colorHex) }
+            card.TYPE_TODO -> activeTodos.value
+                .filter { it.title.trim() == trimmedName }
+                .forEach { todoRepository.setStrongReminder(it.id, enabled, colorHex) }
+            card.TYPE_REMINDER -> state.value.reminders
+                .filter { (it.title ?: "").trim() == trimmedName }
+                .forEach {
+                    reminderRepository.setStrongReminder(it.id, enabled, colorHex, leadMinutes)
+                }
+        }
+    }
+
     suspend fun icsDatesInRange(startAt: Long, endAt: Long): Set<LocalDate> =
         icsRepository.occurrencesBetween(startAt, endAt)
             .map { Instant.ofEpochMilli(it.startAt).atZone(zone).toLocalDate() }

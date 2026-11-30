@@ -201,6 +201,15 @@ class CalendarRepository(
         onEventsChanged()
     }
 
+    /** v2.9.14 按名管理：定点改单条日程的强提醒开关/底色（不改其他字段）。 */
+    suspend fun setEventStrongReminder(id: Long, enabled: Boolean, colorHex: String?) {
+        val existing = eventDao.findById(id) ?: return
+        eventDao.update(
+            existing.copy(strongReminderEnabled = enabled, strongReminderColor = colorHex)
+        )
+        onEventsChanged()
+    }
+
     suspend fun deleteTask(id: Long) {
         database.withTransaction {
             cancelRemindersFor(ITEM_TASK, id)

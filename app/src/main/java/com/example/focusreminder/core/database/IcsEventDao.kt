@@ -28,4 +28,8 @@ interface IcsEventDao {
         "UPDATE ics_event SET strongReminderEnabled = :enabled, strongReminderColor = :colorHex WHERE id = :id"
     )
     suspend fun updateStrongReminder(id: Long, enabled: Boolean, colorHex: String?)
+
+    /** v2.9.14 按名管理：存量课程一次性全开（装机后首个启动执行一次）。 */
+    @Query("UPDATE ics_event SET strongReminderEnabled = 1")
+    suspend fun enableAllStrongReminder()
 }
