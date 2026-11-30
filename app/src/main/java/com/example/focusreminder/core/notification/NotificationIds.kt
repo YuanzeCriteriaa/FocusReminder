@@ -56,8 +56,11 @@ object NotificationIds {
 
     fun strongReminderNotificationId(typeCode: Int, itemId: Long, occurrenceKey: Long): Int {
         val span = STRONG_REMINDER_END - STRONG_REMINDER_START + 1
-        val mixed = itemId * 4099L + occurrenceKey / 60_000L + typeCode * 7_777_777L
-        return STRONG_REMINDER_START + (spreadNotificationOffset(mixed) % span)
+        // 不能走 spreadNotificationOffset：其输出域只有 50_000，宽 span 形同虚设
+        //（实测与其他段的待办清理 cancel 相撞）。这里直接对混合值取模，输出域=全段。
+        val mixed = itemId * 1_000_003L + (occurrenceKey / 60_000L) * 7L + typeCode * 777_777_777L
+        val v = mixed % span
+        return STRONG_REMINDER_START + (if (v < 0) v + span else v).toInt()
     }
 
     fun assignmentDueNotificationId(assignmentId: Long): Int {

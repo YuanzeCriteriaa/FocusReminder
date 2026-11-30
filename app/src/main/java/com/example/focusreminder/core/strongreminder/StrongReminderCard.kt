@@ -75,7 +75,9 @@ object StrongReminderCard {
         val subtitle: Int,
         val status: Int,
         val corner: Int,
-        /** true = 浅色底（点线/胶囊切深色变体）。 */
+        /** 点线文字色。 */
+        val dots: Int,
+        /** true = 浅色底（分隔线/胶囊切深色变体）。 */
         val light: Boolean
     )
 
@@ -89,6 +91,7 @@ object StrongReminderCard {
                     subtitle = 0x99000000.toInt(),
                     status = 0xFFB71C1C.toInt(),
                     corner = 0x66000000.toInt(),
+                    dots = 0x66000000.toInt(),
                     light = true
                 )
             }
@@ -98,6 +101,7 @@ object StrongReminderCard {
                 subtitle = 0xCCFFFFFF.toInt(),
                 status = 0xFFFF6B6B.toInt(),
                 corner = 0x99FFFFFF.toInt(),
+                dots = 0x66FFFFFF.toInt(),
                 light = false
             )
         }
@@ -112,6 +116,7 @@ object StrongReminderCard {
                 subtitle = 0x99000000.toInt(),
                 status = 0xFFC62828.toInt(),
                 corner = 0x66000000.toInt(),
+                dots = 0x66000000.toInt(),
                 light = true
             )
         } else {
@@ -121,6 +126,7 @@ object StrongReminderCard {
                 subtitle = 0xCCFFFFFF.toInt(),
                 status = 0xFFFF8A80.toInt(),
                 corner = 0x99FFFFFF.toInt(),
+                dots = 0x66FFFFFF.toInt(),
                 light = false
             )
         }

@@ -95,10 +95,22 @@ object StrongReminderScheduler {
     private val reconcileMutex = kotlinx.coroutines.sync.Mutex()
 
     suspend fun reconcileAndSchedule(context: Context) {
+        android.util.Log.d("StrongRem", "reconcileAndSchedule enter")
         reconcileMutex.withLock { reconcileLocked(context) }
+        android.util.Log.d("StrongRem", "reconcileAndSchedule done")
     }
 
+    /** 轮次节流：启动/保存/导入会连环触发 reconcile，密集同 id notify 会触发
+     *  ColorOS 通知洪水丢弃（弹后秒撤）。2 秒内的后续轮直接跳过。 */
+    private var lastReplayAt = 0L
+
     private suspend fun reconcileLocked(context: Context) {
+        val now0 = System.currentTimeMillis()
+        if (now0 - lastReplayAt < 2_000L) {
+            android.util.Log.d("StrongRem", "reconcile skipped (throttled)")
+            return
+        }
+        lastReplayAt = now0
         val app = context.applicationContext as? FocusBookApplication ?: return
         val container = app.container
         val config = StrongReminderConfig.load(context)
@@ -212,25 +224,36 @@ object StrongReminderScheduler {
         for (item in items) {
             val id = StrongReminderNotification.notificationId(item.type, item.itemId, item.occurrenceKey)
             when {
-                now < item.alertAt -> StrongReminderNotification.cancel(context, item.type, item.itemId, item.occurrenceKey)
+                now < item.alertAt -> {
+                    android.util.Log.d("StrongRem", "branch CANCEL-early id=$id ${item.title}")
+                    StrongReminderNotification.cancel(context, item.type, item.itemId, item.occurrenceKey)
+                }
                 now < item.startAt -> {
-                    val spec = buildSpec(context, item, config, zone, now, dndActive, silent = false)
-                    StrongReminderNotification.post(context, spec, ongoing = true)
                     val key = spokenKey(item)
-                    if (!spoken.contains(key)) {
+                    val firstTime = !spoken.contains(key)
+                    android.util.Log.d("StrongRem", "branch POP id=$id ${item.title} first=$firstTime")
+                    // 首弹响铃、重放轮静默原地更新（OnlyAlertOnce 开关，见 post）——
+                    // 同 id 高频 cancel+notify 会触发 ColorOS 通知洪水丢弃
+                    val spec = buildSpec(context, item, config, zone, now, dndActive, silent = !firstTime)
+                    StrongReminderNotification.post(context, spec, ongoing = true)
+                    if (firstTime) {
                         spoken += key
                         spokenDirty = true
                         // 免扰默认不播（speakFromAlarm 内按 ttsWhenDnd 再判），链侧只管去重与静默
-                        if (!spec.silent && spec.ttsText.isNotBlank()) {
+                        if (spec.ttsText.isNotBlank()) {
                             StrongTtsService.speakFromAlarm(context, spec.ttsText)
                         }
                     }
                 }
                 now < item.endAt -> {
+                    android.util.Log.d("StrongRem", "branch ONGOING id=$id ${item.title}")
                     val spec = buildSpec(context, item, config, zone, now, dndActive, silent = true)
                     StrongReminderNotification.post(context, spec, ongoing = true)
                 }
-                else -> StrongReminderNotification.cancel(context, item.type, item.itemId, item.occurrenceKey)
+                else -> {
+                    android.util.Log.d("StrongRem", "branch CANCEL-done id=$id ${item.title}")
+                    StrongReminderNotification.cancel(context, item.type, item.itemId, item.occurrenceKey)
+                }
             }
         }
         if (spokenDirty) saveSpokenKeys(context, spoken, now)

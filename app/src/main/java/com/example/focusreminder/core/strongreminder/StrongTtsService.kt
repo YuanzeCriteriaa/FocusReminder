@@ -79,7 +79,7 @@ class StrongTtsService : Service() {
             )
         }
         val notification = androidx.core.app.NotificationCompat.Builder(this, TTS_CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(com.example.focusreminder.R.drawable.ic_launcher_foreground)
             .setContentTitle("正在语音播报")
             .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)

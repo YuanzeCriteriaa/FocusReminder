@@ -67,15 +67,9 @@ object StrongReminderNotification {
         views.setTextColor(com.example.focusreminder.R.id.strong_status, colors.status)
         views.setTextViewText(com.example.focusreminder.R.id.strong_corner, spec.cornerText)
         views.setTextColor(com.example.focusreminder.R.id.strong_corner, colors.corner)
-        views.setInt(
-            com.example.focusreminder.R.id.strong_dots,
-            "setBackgroundResource",
-            if (colors.light) {
-                com.example.focusreminder.R.drawable.strong_dotted_line_dark
-            } else {
-                com.example.focusreminder.R.drawable.strong_dotted_line
-            }
-        )
+        // 点线为文本「· · ·」，深浅底切文字色（无 View/layerType——ColorOS 会撤
+        // 含 software layer 的 RemoteViews 通知）
+        views.setTextColor(com.example.focusreminder.R.id.strong_dots, colors.dots)
         val focusPi = if (spec.showFocusButton) {
             actionIntent(context, ACTION_FOCUS, spec, offset = 1)
         } else null
@@ -94,7 +88,9 @@ object StrongReminderNotification {
         donePi?.let { views.setOnClickPendingIntent(com.example.focusreminder.R.id.strong_btn_done, it) }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            // ColorOS 对 smallIcon 为系统图标（appIcon=null）的通知会触发 fixAppIcon
+            // 并快速撤掉（OplusNotificationFixHelper），必须用应用自有图标
+            .setSmallIcon(com.example.focusreminder.R.drawable.ic_launcher_foreground)
             .setContentTitle(spec.headline)
             .setContentText(listOf(spec.subtitle, spec.statusLine).filter { it.isNotBlank() }.joinToString(" · "))
             .setStyle(
@@ -103,7 +99,7 @@ object StrongReminderNotification {
             .setCustomBigContentView(views)
             .setCustomContentView(views)
             .setContentIntent(openIntent(context, spec))
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             // 同卡换文案静默；首次弹出照常响铃横幅。
             .setOnlyAlertOnce(true)
@@ -117,11 +113,12 @@ object StrongReminderNotification {
         }
         try {
             val manager = NotificationManagerCompat.from(context)
-            // 非静默（首弹/间隔型每次到点）先撤再发强制响铃横幅；静默（链换「正在上课」文案）
-            // 原地更新，靠 setOnlyAlertOnce 不重响。
-            if (!spec.silent) manager.cancel(id)
-            val notification = builder.setOnlyAlertOnce(true).build()
+            // 不用 cancel+notify 强制响铃：cancel 异步生效，连环 post 时迟到的 cancel 会
+            // 撤掉后发的 notify（实测弹后秒撤）。响铃交给 OnlyAlertOnce 开关——
+            // 静默更新=true；首弹/间隔型到点=false（每次 notify 都响）。
+            val notification = builder.setOnlyAlertOnce(spec.silent).build()
             if (deleteIntent != null) notification.deleteIntent = deleteIntent
+            android.util.Log.d("StrongRem", "notify id=$id silent=${spec.silent}")
             manager.notify(id, notification)
         } catch (_: SecurityException) {
             // 未授予通知权限时静默失败

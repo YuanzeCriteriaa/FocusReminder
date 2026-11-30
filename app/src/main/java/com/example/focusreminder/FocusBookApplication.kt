@@ -39,6 +39,7 @@ class FocusBookApplication : Application() {
             // 强提醒（v2.9.14）：重放大卡事件点链（进程死亡后兜底 + 残留卡清理）
             StrongReminderScheduler.reconcileAndSchedule(this@FocusBookApplication)
             // v2.9.14 按名管理前置：存量课程一次性全默认开（仅升级后首个启动执行）
+            StrongNameRules.migrateFromGsonIfNeeded(this@FocusBookApplication)
             if (StrongNameRules.consumeCoursesSeed(this@FocusBookApplication)) {
                 container.database.icsEventDao().enableAllStrongReminder()
             }

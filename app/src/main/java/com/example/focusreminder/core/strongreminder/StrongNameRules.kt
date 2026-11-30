@@ -1,63 +1,82 @@
 package com.example.focusreminder.core.strongreminder
 
 import android.content.Context
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
 
 /**
  * 按名称的强提醒规则（v2.9.14 追加）：同名条目（课程/日程/待办/提醒）统一管理
  * 提醒文案/播报文案/提前量；开关与颜色按名批量写实体字段（数据单层，链路不变）。
- * key = "TYPE|名称"；值只存与全局默认不同的覆盖项（null = 用全局默认）。
+ *
+ * 存储用 SharedPreferences 原生键值（key = "TYPE|名称|字段"），不用 Gson 整包反序列化：
+ * 早期 Gson Map 版实测间歇性读取失败（弹/撤交替，根因未深究），原生读取绝对稳定。
  */
 object StrongNameRules {
     private const val PREFS = "strong_name_rules"
-    private const val KEY_RULES = "rules"
-    private val gson = Gson()
 
-    /** 提醒文案/播报文案/提前量的按名覆盖。 */
+    /** 提醒文案/播报文案/提前量的按名覆盖（null = 用全局默认）。 */
     data class Overrides(
-        /** 提醒文案模板（{标题}{教室}{分钟}），null = 用全局该类型模板。 */
         val template: String? = null,
-        /** 播报内容模板，null = 读当次卡片文案。 */
         val ttsTemplate: String? = null,
-        /** 提前量（分钟），仅课程/日程生效（无提醒时刻的条目用），null = 用全局提前量。 */
         val leadMinutes: Int? = null
     ) {
         val hasAny: Boolean get() = template != null || ttsTemplate != null || leadMinutes != null
     }
 
-    private fun key(type: String, name: String) = "$type|${name.trim()}"
+    private fun base(type: String, name: String) = "${type}|${name.trim()}"
 
     fun get(context: Context, type: String, name: String): Overrides? {
-        val name = name.trim()
-        if (name.isEmpty()) return null
-        return all(context)[key(type, name)]
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val base = base(type, trimmed)
+        if (!prefs.contains("$base|exists")) return null
+        val lead = prefs.getInt("$base|lead", Int.MIN_VALUE)
+        return Overrides(
+            template = prefs.getString("$base|template", null),
+            ttsTemplate = prefs.getString("$base|tts", null),
+            leadMinutes = if (lead == Int.MIN_VALUE) null else lead
+        )
     }
 
     fun put(context: Context, type: String, name: String, overrides: Overrides) {
-        val rules = all(context).toMutableMap()
-        val k = key(type, name)
-        if (overrides.hasAny) rules[k] = overrides else rules.remove(k)
-        save(context, rules)
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val base = base(type, trimmed)
+        if (overrides.hasAny) {
+            prefs.putBoolean("$base|exists", true)
+            overrides.template?.let { prefs.putString("$base|template", it) } ?: prefs.remove("$base|template")
+            overrides.ttsTemplate?.let { prefs.putString("$base|tts", it) } ?: prefs.remove("$base|tts")
+            overrides.leadMinutes?.let { prefs.putInt("$base|lead", it) } ?: prefs.remove("$base|lead")
+        } else {
+            // 全空 = 清除该名规则，回退全局默认
+            prefs.remove("$base|exists").remove("$base|template").remove("$base|tts").remove("$base|lead")
+        }
+        prefs.apply()
     }
 
-    fun all(context: Context): Map<String, Overrides> {
-        val json = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_RULES, null) ?: return emptyMap()
-        return runCatching {
-            val type = object : TypeToken<Map<String, Overrides>>() {}.type
-            gson.fromJson<Map<String, Overrides>>(json, type) ?: emptyMap()
-        }.getOrDefault(emptyMap())
+    /** 兼容迁移：旧版 Gson JSON（key="TYPE|名称"）里的 leadMinutes 迁移到原生键（一次性）。 */
+    fun migrateFromGsonIfNeeded(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean("migrated_v2", false)) return
+        prefs.edit().putBoolean("migrated_v2", true).apply()
+        val legacyJson = prefs.getString("rules", null) ?: return
+        runCatching {
+            val map = com.google.gson.Gson().fromJson(
+                legacyJson,
+                object : com.google.gson.reflect.TypeToken<Map<String, Overrides>>() {}.type
+            ) as? Map<String, Overrides> ?: return
+            map.forEach { (key, overrides) ->
+                val base = "$key|"
+                prefs.edit().apply {
+                    putBoolean("${base}exists", true)
+                    overrides.template?.let { putString("${base}template", it) }
+                    overrides.ttsTemplate?.let { putString("${base}tts", it) }
+                    overrides.leadMinutes?.let { putInt("${base}lead", it) }
+                }.apply()
+            }
+            prefs.edit().remove("rules").apply()
+        }
     }
-
-    private fun save(context: Context, rules: Map<String, Overrides>) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_RULES, gson.toJson(rules))
-            .apply()
-    }
-
-    private fun <T> Result<T>.getOrDefault(default: T): T =
-        fold({ it }, { default })
 
     /**
      * 存量课程一次性默认开的旗标（装机升级后首个启动消费一次，返回 true 表示需要刷）：
