@@ -477,37 +477,25 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "版本 ${state.appVersion}",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = viewModel::testNotification,
-                        enabled = !state.busy
-                    ) { Text("发送测试通知") }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = viewModel::createTestDraft,
-                        enabled = !state.busy,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("生成测试草稿") }
-                    Text(
-                        if (state.pendingDraftCount > 0) "待确认 ${state.pendingDraftCount} 笔" else "暂无草稿",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                Text(
+                    "版本 ${state.appVersion}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Button(
+                    onClick = viewModel::testNotification,
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("发送测试通知") }
+                OutlinedButton(
+                    onClick = viewModel::createTestDraft,
+                    enabled = !state.busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("生成测试草稿") }
+                Text(
+                    if (state.pendingDraftCount > 0) "待确认 ${state.pendingDraftCount} 笔" else "暂无草稿",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
