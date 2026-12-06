@@ -5,6 +5,59 @@
 > （B 快捷打卡卡）、v2.9.8→**v2.9.6(C)**（C 今日课表卡）、v2.9.9→**v2.9.6(D)**
 > （D 今日摘要卡）。versionCode 不变（29/30/31/32），历史提交不改。
 
+## v2.9.16：验收助手（2026-12-07，**已实现待装机验收**，code 42）
+
+> 需求：App 内置验收工具，减少每次装机验收的麻烦。四项能力：**状态核查**（免 dumpsys/logcat）、
+> **手动触发器**（一键触发异步行为）、**版本验收清单**打勾+一键导出、**更新自检**（覆盖安装后
+> 自动跑只读 smoke）。观感类判定（通知样式/秒撤/组件渲染）仍需人眼，助手只负责触发+展示。
+
+- **新模块 `settings/acceptance/`（5 文件）**：
+  - `AcceptanceConfig.kt`：纯数据。`VersionChecklist / CheckItem(AUTO|MANUAL) / TriggerDef`；
+    首批两节——2.9.15(code 41) 剩 5 项日常验证全 MANUAL（③通知点击 ④状态保留 ⑤飞行模式
+    ⑥夜间跳过 ⑦重启恢复）；2.9.16(code 42) 自身 9 项（3 AUTO + 6 MANUAL）。8 个触发器 id
+    常量 + 3 个 AUTO 检查器 id 常量（CHECK_DB/CHECK_WORKERS/CHECK_NEXT_STRONG）。
+    新版本在 `checklists` 追加一节即可，勾选进度按 versionCode 键控自动重置。
+  - `AcceptanceStateChecker.kt`：纯逻辑（单测 14 例）。**16 渠道期望静态表**
+    `channelExpectations`（id 抓自各创建点常量，实测 16 个非 15）；AUTO 检查器
+    `runAutoCheck`；smoke 合并 `mergeSmokeResults`；`needsSelfCheck`；Markdown 报告
+    `buildReport`（ZoneId 可注入）。
+  - `AcceptancePrefs.kt`：prefs `"acceptance"`：勾选 `done_<code>_<itemId>`、
+    `last_seen_version_code`、smoke 报告（at/pass_count/failures）、触发器上次结果。
+  - `AcceptanceViewModel.kt`：AndroidViewModel + container。refresh() 采集快照（版本 /
+    DB user_version via `openHelper.readableDatabase.version` / 权限五项 / 渠道比对 /
+    周期任务 / 下一提醒合并取最近 3 个 / 条数）；runTrigger 按 id 分发 8 个触发器；
+    导出=剪贴板 + SAF（`CreateDocument("text/markdown")`）。同文件 `AcceptanceSelfCheck`：
+    共享采集器（gatherWorkerStatuses/gatherStrong）+ `maybeRunAfterUpgrade`
+    （Application 启动协程尾部调用，lastSeen≠当前 → delay(8s) → 只读 smoke → 存 Prefs）。
+  - `AcceptanceDialog.kt`：全屏 Dialog（Surface 0.96×0.9 圆角 24），分区：自检横幅
+    （异常 errorContainer 标红+可重跑）/ 状态核查 / 触发器（按钮+上次结果）/ 清单
+    （AUTO 亮灯、MANUAL Checkbox、进度 N/M）/ 导出行；无 BackHandler。
+- **三处接入**：SettingsScreen 诊断卡后插「验收助手」入口卡（开 Dialog，open 状态记在
+  item 内）；FocusBookApplication 启动协程尾部 `AcceptanceSelfCheck.maybeRunAfterUpgrade`；
+  build.gradle versionCode 42 / versionName "2.9.16"。
+- **关键复用**：`StrongReminderScheduler.collectTrackedItems`（internal suspend，单模块
+  可直调）+ `nextTriggerAt` 算强提醒链下次触发；`CanvasAutoImportScheduler.runOnceNow`；
+  `HealthCheckReceiver.runCheck`（suspend）；`StrongTtsService.speakFromAlarm`；
+  强提醒试弹=合成 `StrongCardSpec`（type=REMINDER、itemId=-1）→ `post(ongoing=false)`。
+- **坑（本次编译三轮修正，后续版本引以为鉴）**：
+  1. WorkManager 2.12 的 ktx `await()` 对 `getWorkInfosForUniqueWork` 返回的
+     ListenableFuture **不可用**（只匹配 `Operation.await`）→ 改 `.get(5, SECONDS)`
+     同步取（调用方已在 IO 线程）。
+  2. **非内联局部函数参数**（`block: () -> Int`）内不能调 suspend；runCatching /
+     buildList / let 等内联块才可以。daoCounts 改逐项 `runCatching { name to dao.count() }`。
+  3. `a to (b ?: c)` 必须带括号：`a to b ?: c` 会把 elvis 绑到 Pair 上（Pair 可空类型）。
+  4. 每日汇总/Canvas 都有配置开关（`DailySummaryConfig.enabled` / `CanvasImportConfig.autoEnabled`），
+     关闭即 cancelUniqueWork → worker 检查必须按开关判定期望，停用显示「已停用（配置关闭）」
+     不算异常。
+- **边界声明**：「下一个提醒」为查库近似（App 不用 setAlarmClock，系统侧查不到本 App 闹钟）；
+  OPPO 闹钟对齐 ±40min；渠道惰性创建显示「未创建（触发后出现）」；TTS 试播受
+  ttsEnabled/免扰静音两道开关，结果行有提示。
+- **测试**：`AcceptanceConfigTest` 7 例 + `AcceptanceStateCheckerTest` 14 例；全量
+  testDebugUnitTest **124 例全过** + assembleDebug 过。无 DB 迁移、无 Manifest 改动。
+- **装机验收清单**（App 内设置→验收助手页有同款可打勾导出）：41→42 覆盖安装自检横幅 PASS、
+  状态核查与 adb 抽查一致、8 触发器逐个点 logcat 无崩溃、勾选杀进程重进保留、
+  复制/存文件 Markdown 完整。
+
 ## v2.9.15：Canvas 作业自动导入（2026-12-01，**已实现待装机验收**，code 41）
 
 > 需求：每天自动导入 Canvas 作业，昼间每小时一次、夜间跳过。设计三问用户拍板：

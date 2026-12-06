@@ -10,6 +10,7 @@ import com.example.focusreminder.core.di.AppContainer
 import com.example.focusreminder.core.strongreminder.StrongNameRules
 import com.example.focusreminder.core.strongreminder.StrongReminderScheduler
 import com.example.focusreminder.focus.preset.TimetableFocusScheduler
+import com.example.focusreminder.settings.acceptance.AcceptanceSelfCheck
 import com.example.focusreminder.todo.canvas.CanvasAutoImportScheduler
 import com.example.focusreminder.widget.WidgetTimetableScheduler
 import kotlinx.coroutines.launch
@@ -44,6 +45,8 @@ class FocusBookApplication : Application() {
             if (StrongNameRules.consumeCoursesSeed(this@FocusBookApplication)) {
                 container.database.icsEventDao().enableAllStrongReminder()
             }
+            // 验收助手（v2.9.16）：覆盖安装/首装后延迟 8s 跑只读自检（不阻塞启动、零通知副作用）
+            AcceptanceSelfCheck.maybeRunAfterUpgrade(this@FocusBookApplication)
         }
         DailySummaryScheduler.scheduleFromConfig(this)
         // Canvas 作业自动导入（v2.9.15）：昼间每小时周期任务（关闭时自动取消；隔夜补导在内部判定）

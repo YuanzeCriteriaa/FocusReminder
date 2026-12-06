@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import com.example.focusreminder.settings.acceptance.AcceptanceDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -496,6 +497,26 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        item {
+            // 验收助手入口（v2.9.16）：全屏 Dialog 子页；open 状态记在 item 内即可——
+            // Dialog 打开期间本 item 必然在屏（Dialog 遮挡背后内容，无法滚动回收）。
+            val showAcceptance = remember { mutableStateOf(false) }
+            SettingsCard("验收助手") {
+                Button(
+                    onClick = { showAcceptance.value = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("打开验收助手") }
+                Text(
+                    "状态核查 · 手动触发器 · 验收清单 · 更新自检",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (showAcceptance.value) {
+                AcceptanceDialog(onDismiss = { showAcceptance.value = false })
             }
         }
 
