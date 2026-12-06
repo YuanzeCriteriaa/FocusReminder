@@ -10,6 +10,7 @@ import com.example.focusreminder.core.di.AppContainer
 import com.example.focusreminder.core.strongreminder.StrongNameRules
 import com.example.focusreminder.core.strongreminder.StrongReminderScheduler
 import com.example.focusreminder.focus.preset.TimetableFocusScheduler
+import com.example.focusreminder.todo.canvas.CanvasAutoImportScheduler
 import com.example.focusreminder.widget.WidgetTimetableScheduler
 import kotlinx.coroutines.launch
 
@@ -45,6 +46,8 @@ class FocusBookApplication : Application() {
             }
         }
         DailySummaryScheduler.scheduleFromConfig(this)
+        // Canvas 作业自动导入（v2.9.15）：昼间每小时周期任务（关闭时自动取消；隔夜补导在内部判定）
+        CanvasAutoImportScheduler.scheduleFromConfig(this)
         // B 快捷打卡卡：分类表/预设切换驱动的自动刷新（去抖 1.5s）
         container.registerWidgetRefresh()
         // 课表联动专注：导入/重导/清空课表后立即重排

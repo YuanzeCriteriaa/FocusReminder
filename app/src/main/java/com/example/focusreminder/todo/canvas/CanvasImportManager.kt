@@ -7,7 +7,7 @@ import com.example.focusreminder.assignment.data.AssignmentRepository
  * 课程作业导入（v2.9.9）：串起 配置 → Canvas API → 对账 → 落库为独立「作业」模块。
  * 对账按 externalKey 保留完成状态（见 CanvasImportLogic.buildPlan）；
  * 落库后由 AssignmentRepository 自动刷新汇总常驻通知 + 排截止闹钟。
- * 仅在用户手动点「导入作业」时执行，无后台自动同步。
+ * 调用方：设置页手动导入，或自动导入 Worker（CanvasAutoImportWorker）昼间每小时。
  */
 class CanvasImportManager(
     private val context: Context,

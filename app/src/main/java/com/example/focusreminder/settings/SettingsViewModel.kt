@@ -79,7 +79,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             com.example.focusreminder.todo.canvas.CanvasImportConfig.Config(),
         val importing: Boolean = false,
         val message: String? = null,
-        val lastImportLabel: String? = null
+        val lastImportLabel: String? = null,
+        val lastAutoLabel: String? = null
     )
 
     private val _canvasState = MutableStateFlow(CanvasImportUiState())
@@ -90,18 +91,33 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _canvasState.update {
             it.copy(
                 config = com.example.focusreminder.todo.canvas.CanvasImportConfig.load(app),
-                lastImportLabel = com.example.focusreminder.todo.canvas.CanvasImportConfig.lastImportLabel(app)
+                lastImportLabel = com.example.focusreminder.todo.canvas.CanvasImportConfig.lastImportLabel(app),
+                lastAutoLabel = com.example.focusreminder.todo.canvas.CanvasImportConfig.lastAutoSummary(app)
             )
         }
     }
 
-    /** 保存 Canvas 导入配置（地址/密钥/强提醒开关），改动即持久化。 */
+    /** 保存 Canvas 导入配置（地址/密钥/自动导入开关），改动即持久化；开关变化时重排自动导入任务。 */
     fun saveCanvasConfig(
         config: com.example.focusreminder.todo.canvas.CanvasImportConfig.Config
     ) {
         val effective = config.effective()
+        val previous = com.example.focusreminder.todo.canvas.CanvasImportConfig.load(app)
         com.example.focusreminder.todo.canvas.CanvasImportConfig.save(app, effective)
         _canvasState.update { it.copy(config = effective) }
+        if (previous.autoEnabled != effective.autoEnabled) {
+            com.example.focusreminder.todo.canvas.CanvasAutoImportScheduler.schedule(app, effective)
+        }
+    }
+
+    /** 重读导入状态行：自动导入在 Worker 里异步完成后，刷新设置卡显示用。 */
+    fun refreshCanvasStatus() {
+        _canvasState.update {
+            it.copy(
+                lastImportLabel = com.example.focusreminder.todo.canvas.CanvasImportConfig.lastImportLabel(app),
+                lastAutoLabel = com.example.focusreminder.todo.canvas.CanvasImportConfig.lastAutoSummary(app)
+            )
+        }
     }
 
     /** 手动导入：拉 Canvas 未截止作业 → 对账落库为待办（强提醒走 TodoRepository 全套）。 */

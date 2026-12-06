@@ -503,7 +503,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             SettingsCard("隐私与关于") {
                 Text(
                     "FocusBook 本地优先：所有规则、流水和日程只保存在本机，不上传数据、不需要账号。" +
-                        "唯一的联网功能是「课程作业导入」，且仅在你手动点导入时访问课程平台 API。" +
+                        "唯一的联网功能是「课程作业导入」：手动导入或开启自动同步（昼间每小时）时访问课程平台 API。" +
                         "卸载应用会删除本地数据，请先导出备份。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -664,16 +664,25 @@ private fun QuietHoursCard(context: android.content.Context) {
     }
 }
 
-/** 课程作业导入（v2.9.8）：从 Canvas 课程平台手动导入未截止作业为待办。 */
+/** 课程作业导入（v2.9.8）：从 Canvas 导入未截止作业；v2.9.15 起支持昼间每小时自动导入。 */
 @Composable
 private fun CanvasImportCard(viewModel: SettingsViewModel) {
     val canvas by viewModel.canvasState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    // 「立即测试」触发计数：Worker 异步跑完后分两次刷新状态行
+    var testTick by remember { mutableStateOf(0) }
     LaunchedEffect(canvas.message) {
         canvas.message?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
             viewModel.clearCanvasMessage()
         }
+    }
+    LaunchedEffect(testTick) {
+        if (testTick == 0) return@LaunchedEffect
+        kotlinx.coroutines.delay(6_000)
+        viewModel.refreshCanvasStatus()
+        kotlinx.coroutines.delay(8_000)
+        viewModel.refreshCanvasStatus()
     }
     // 本地输入态只 seed 一次（配置在 ViewModel 构造时同步加载），改动即经 ViewModel 持久化
     var baseUrl by remember { mutableStateOf(canvas.config.baseUrl) }
@@ -688,7 +697,7 @@ private fun CanvasImportCard(viewModel: SettingsViewModel) {
         Text(
             "从 Canvas 课程平台（canvas.westlake.edu.cn）把未截止的作业导入为「作业」：" +
                 "截止前通知栏常驻汇总提醒、到点弹强提醒、可在日历页勾选完成。" +
-                "重复导入按作业对账，已勾选的完成状态不丢。仅在点「导入作业」时联网。",
+                "重复导入按作业对账，已勾选的完成状态不丢。手动导入之外可开启昼间每小时自动同步。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -724,6 +733,34 @@ private fun CanvasImportCard(viewModel: SettingsViewModel) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("每小时自动导入")
+                Text(
+                    "8:00–23:00 每小时同步一次，夜间跳过；发现新作业时通知，失败连续 3 次才提醒。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = canvas.config.autoEnabled,
+                onCheckedChange = {
+                    viewModel.saveCanvasConfig(canvas.config.copy(autoEnabled = it))
+                }
+            )
+        }
+        if (canvas.config.autoEnabled) {
+            TextButton(
+                onClick = {
+                    com.example.focusreminder.todo.canvas.CanvasAutoImportScheduler.runOnceNow(context)
+                    testTick++
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("立即测试一轮（走自动导入完整路径，夜间会跳过）") }
+        }
         if (canvas.importing) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
@@ -737,6 +774,13 @@ private fun CanvasImportCard(viewModel: SettingsViewModel) {
         canvas.lastImportLabel?.let {
             Text(
                 "上次导入：$it",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        canvas.lastAutoLabel?.let {
+            Text(
+                "上次自动导入：$it",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

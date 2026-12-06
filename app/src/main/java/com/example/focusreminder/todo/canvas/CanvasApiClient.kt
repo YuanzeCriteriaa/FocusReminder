@@ -13,7 +13,7 @@ import okhttp3.Response
  * Canvas LMS REST API 客户端（v2.9.8 课程作业导入）。
  * 鉴权：用户在 Canvas「个人设置 → New Access Token」生成的 Bearer Token。
  * 流程：拉在修课程列表 → 逐课程拉作业（Link header 分页）→ 展平为 [CanvasImportLogic.CanvasAssignment]。
- * 仅在手动导入时被调用，无任何后台轮询。
+ * 手动导入之外，v2.9.15 起也被自动导入 Worker（CanvasAutoImportWorker）昼间每小时调用。
  */
 class CanvasApiClient {
 

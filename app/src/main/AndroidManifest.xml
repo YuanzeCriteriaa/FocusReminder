@@ -44,7 +44,8 @@
             android:name=".ComposeShellActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.FocusReminder">
+            android:theme="@style/Theme.FocusReminder"
+            android:enableOnBackInvokedCallback="false">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

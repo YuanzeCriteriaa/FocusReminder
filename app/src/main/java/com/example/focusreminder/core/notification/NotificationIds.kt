@@ -33,6 +33,8 @@ object NotificationIds {
     const val HEALTH = 90_001
     const val DAILY_SUMMARY = 90_002
     const val BOOK_DRAFT = 90_003
+    // Canvas 作业自动导入（v2.9.15）：新增作业/连续失败提醒，可划掉
+    const val CANVAS_AUTO_IMPORT = 90_004
 
     // 91xxx 固定段：课表联动专注（v2.9.7）
     const val TIMETABLE_FOCUS = 91_001

@@ -119,7 +119,7 @@ fun IcsCalendarPage(
     val icsEvents by viewModel.icsEvents.collectAsStateWithLifecycle()
     val importing by viewModel.icsImporting.collectAsStateWithLifecycle()
     val message by viewModel.icsMessage.collectAsStateWithLifecycle()
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
     val lastImport = remember { viewModel.icsLastImportLabel() }
 
