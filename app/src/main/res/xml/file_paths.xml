@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 记账附件（v2.9.17）：filesDir/attachments/ 暴露给相机与系统播放器（只授权临时读） -->
+<paths>
+    <files-path
+        name="attachments"
+        path="attachments/" />
+</paths>

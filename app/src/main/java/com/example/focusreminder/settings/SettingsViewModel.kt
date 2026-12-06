@@ -279,15 +279,34 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _state.update { it.copy(busy = true, restoreUri = null, message = null) }
         viewModelScope.launch {
             val result = runCatching {
-                val text = withContext(Dispatchers.IO) {
-                    app.contentResolver.openInputStream(uri)?.use { input ->
-                        readTextLimited(input)
-                    } ?: error("无法读取备份文件")
+                // v2.9.17：ZIP 备份走流式解包（含附件文件），JSON 走原路径。
+                val isZip = runCatching {
+                    app.contentResolver.getType(uri)?.contains("zip") == true
+                }.getOrDefault(false) || uri.toString().lowercase().let {
+                    it.endsWith(".zip") || it.contains("%2ezip")
                 }
                 // 恢复前快照本机待办 ID：恢复覆盖删除的待办不经过 delete，
                 // 其旧闹钟不会自动撤除，导入后按缺失情况补 cancelRuntime。
                 val oldTodoIds = container.todoRepository.loadAll().map { it.id }
-                val importResult = container.backupRepository.importJson(text)
+                val importResult = if (isZip) {
+                    withContext(Dispatchers.IO) {
+                        app.contentResolver.openInputStream(uri)?.use { input ->
+                            container.backupRepository.restoreFromZip(input)
+                        } ?: error("无法读取备份文件")
+                    }
+                } else {
+                    val text = withContext(Dispatchers.IO) {
+                        app.contentResolver.openInputStream(uri)?.use { input ->
+                            readTextLimited(input)
+                        } ?: error("无法读取备份文件")
+                    }
+                    container.backupRepository.importJson(text).also {
+                        // JSON 备份不含附件文件：缺文件的行清掉 + 孤儿文件扫掉，
+                        // 同机重装场景（文件还在磁盘）附件可存活。
+                        container.bookkeepingRepository.pruneMissingAttachments()
+                        container.bookkeepingRepository.sweepOrphanAttachmentFiles()
+                    }
+                }
                 container.focusRuleRepository.refresh()
                 container.bookkeepingRepository.ensureSeeded()
                 container.calendarRepository.ensureSeeded()
@@ -301,21 +320,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     .reconcileAndSchedule(app)
                 importResult
             }
-            result.onSuccess { restored ->
-                _state.update {
-                    it.copy(
-                        busy = false,
-                        message = "恢复完成：规则 ${restored.focusRules} 条、" +
-                            "流水 ${restored.bookTransactions} 笔、" +
-                            "日程 ${restored.calendarEvents} 个、" +
-                            "截止 ${restored.calendarTasks} 个、" +
-                            "提醒 ${restored.reminderItems} 条、" +
-                            "待办 ${restored.todoItems} 条、" +
-                            "作业 ${restored.assignments} 个"
-                    )
-                }
-                refresh()
-            }.onFailure { error ->
+                result.onSuccess { restored ->
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            message = "恢复完成：规则 ${restored.focusRules} 条、" +
+                                "流水 ${restored.bookTransactions} 笔、" +
+                                "附件 ${restored.bookAttachments} 个、" +
+                                "日程 ${restored.calendarEvents} 个、" +
+                                "截止 ${restored.calendarTasks} 个、" +
+                                "提醒 ${restored.reminderItems} 条、" +
+                                "待办 ${restored.todoItems} 条、" +
+                                "作业 ${restored.assignments} 个"
+                        )
+                    }
+                    refresh()
+                }.onFailure { error ->
                 _state.update {
                     it.copy(
                         busy = false,

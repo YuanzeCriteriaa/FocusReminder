@@ -10,6 +10,54 @@
 > （MANUAL 项 + 该版本所需触发器），装机后用页面状态核查 / 手动触发器 / 打勾导出
 > 替代连电脑逐项手查；logcat/dumpsys 技术抽查只在助手读数存疑时做补充。
 
+## v2.9.17：记账附件（2026-12-07，**已装机验收通过**，code 43）
+
+> 需求：记账备注可挂图片/视频。设计三问用户拍板：①**拍照+相册**（视频仅相册选，不录像）；
+> ②**每笔 9 个 + 图片压缩**（长边 1600px JPEG q85，视频原样）；③附件**进 ZIP 备份**。
+
+- **数据**：新表 `book_transaction_attachment`（transactionId/fileName/kind IMAGE|VIDEO/mime/
+  sizeBytes/displayOrder/createdAt，Index(transactionId)），Room **v17→v18**
+  （`MIGRATION_17_18`：CREATE TABLE + 同名索引，同 ICS 迁移口径）。全库无外键惯例 →
+  删流水在 `BookkeepingRepository.deleteTransaction/deleteTransactions` 手动清行+删文件
+  （先删文件再删行）；导入批次删除不经过这两条路且批次流水无附件，无需处理。
+- **文件区 `filesDir/attachments/`（App 首个持久文件区）**：UUID 文件名与来源解耦。
+  `bookkeeping/attachments/` 新模块 4 文件：`AttachmentPolicy.kt`（纯逻辑：上限 9/长边 1600/
+  q85/sampleSize 2 的幂/mime→kind/UUID 文件名/ZIP 条目名映射，单测 5 例）、
+  `BookkeepingAttachmentStore.kt`（stageImageFromUri 压缩拷贝+EXIF 烤进像素/
+  stageCameraFile 就地压/stageVideoFromUri 原样拷/decodeBitmap 缩略图与视频首帧/
+  pruneMissingFiles+sweepOrphanFiles 对账/wipeFiles）、`AttachmentSection.kt`
+  （AttachmentEditorSection 附件条+64dp 缩略图 chips+删除叉/AttachmentViewerDialog 全屏看图/
+  openVideoWithSystemPlayer 调系统播放器）、单测 `AttachmentPolicyTest`。
+- **UI（都在 TransactionEditorDialog，App 无独立详情页）**：备注下方附件条（拍照/相册选图/
+  相册选视频 三选 AlertDialog，BulkCategoryDialog 样式）；TakePicture 需预建目标文件
+  （pendingCameraFile），相机权限 RequestPermission 先行（Manifest 新增 CAMERA + FileProvider
+  `${applicationId}.fileprovider` + `res/xml/file_paths.xml` files-path attachments/）；
+  暂存文件在取消/关闭时统一删（dismissWithCleanup），保存成功才落库不清理；
+  **保存流改挂起**：`addTransaction/updateTransaction` 变 suspend（返回 id/Boolean），
+  保存成功后 attachStaged(newId, pending)；编辑态移除已存附件记 removedIds 保存时统一删；
+  列表行金额前 🖼×N 角标（UiState.attachmentCounts，observeCounts GROUP BY 流）。
+  点图全屏（VIEWER 2400px），视频 Intent ACTION_VIEW+grantUri。
+- **备份（重要口径变化）**：`SCHEMA_VERSION 1→2`，payload 加 `bookAttachments`
+  （**JSON 导出也含附件行**，但附件文件只在 ZIP：`attachments/<fileName>` 条目）；
+  importJson 接受 schema {1,2}（旧 v1 备份附件空表随流水清）；新方法 `restoreFromZip`：
+  ZipInputStream 流式解包（JSON 限长 50MB）→ 附件文件先解 cacheDir/restore_attachments →
+  importJson 成功后整体换入 attachments/（失败不动本机文件）——**顺手补齐：ZIP 备份此前
+  只能导出不能恢复**（恢复入口只收 JSON）；仅 JSON 恢复后 pruneMissingAttachments+
+  sweepOrphanFiles（同机重装场景文件还在磁盘，附件可存活）；设置页恢复按钮收
+  application/zip，文案与恢复完成消息更新（含「附件 N 个」）。
+- **验收助手**：`AcceptanceConfig.checklists` 追加 v43 节（1 AUTO + 12 MANUAL，含 ZIP 导出/
+  恢复/取消清理/删除清理等）；`EXPECTED_DB_VERSION=18`。**已知显示误差**：v42 节的
+  「user_version = 17」AUTO 项在 v43 上会以 18 显示 PASS（checker 用全局期望值，标题是历史文案）。
+- **范围决策**：草稿编辑器不做附件——草稿确认记账生成全新 id（draft id 不随交易走），
+  附件只挂已落库交易。
+- **已知边界**：取消时若有图片还在压缩中，该文件可能残留（罕见，下轮 sweepOrphanFiles 清）；
+  视频无大小上限（用户选择）；OPPO 相册选择器走 Photo Picker（minSdk 24 回退 OPEN_DOCUMENT）。
+- **版本 2.9.17/code 43**；新增依赖 `androidx.exifinterface:exifinterface:1.3.7`。
+  装机验收清单见 App 内设置→验收助手 v43 节。
+- **装机验收（2026-12-07）**：42→43 覆盖安装，adb 核查全绿——user_version=18、
+  流水 145 笔与装前快照一致、新表 8 列+索引就位、启动无 FATAL、更新自检 smoke
+  PASS 4/4；12 项 MANUAL 用户在验收助手里逐项验证通过。
+
 ## v2.9.16：验收助手（2026-12-07，**已实现待装机验收**，code 42）
 
 > 需求：App 内置验收工具，减少每次装机验收的麻烦。四项能力：**状态核查**（免 dumpsys/logcat）、

@@ -1,5 +1,8 @@
 package com.example.focusreminder.bookkeeping.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,6 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
@@ -57,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,9 +77,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.core.content.ContextCompat
 import com.example.focusreminder.core.database.BookAccountEntity
 import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.database.BookTransactionEntity
+import com.example.focusreminder.core.database.BookTransactionAttachmentEntity
+import com.example.focusreminder.bookkeeping.attachments.AttachmentEditorSection
+import com.example.focusreminder.bookkeeping.attachments.AttachmentPolicy
+import com.example.focusreminder.bookkeeping.attachments.AttachmentViewerDialog
+import com.example.focusreminder.bookkeeping.attachments.BookkeepingAttachmentStore
+import com.example.focusreminder.bookkeeping.attachments.openVideoWithSystemPlayer
 import com.example.focusreminder.core.ui.DateTimePickerField
 import com.example.focusreminder.bookkeeping.importing.BillImportDialog
 import com.example.focusreminder.bookkeeping.importing.BillImportViewModel
@@ -85,6 +99,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.io.File
+import kotlinx.coroutines.launch
 
 @Composable
 fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
@@ -381,6 +397,7 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                             accountNames = accountNames,
                             categoryNames = categoryNames,
                             categoryColors = categoryColors,
+                            attachmentCount = state.attachmentCounts[transaction.id] ?: 0,
                             selectionMode = selectionMode,
                             selected = transaction.id in selectedIds,
                             onClick = {
@@ -732,6 +749,7 @@ private fun TransactionRow(
     accountNames: Map<Long, String>,
     categoryNames: Map<Long, String>,
     categoryColors: Map<Long, String>,
+    attachmentCount: Int,
     selectionMode: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
@@ -811,6 +829,23 @@ private fun TransactionRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+            }
+            // v2.9.17：有附件的流水在金额前挂图片角标 ×N
+            if (attachmentCount > 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Outlined.Image,
+                        contentDescription = "附件",
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "×$attachmentCount",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
             }
             Text(
                 (if (isExpense) "-" else if (isIncome) "+" else "") +
@@ -908,8 +943,135 @@ private fun TransactionEditorDialog(
     }
     var error by remember { mutableStateOf<String?>(null) }
 
+    // ===== 附件（v2.9.17）：暂存新附件 + 编辑态移除已存附件，保存时统一落库 =====
+    val store = viewModel.attachmentStore
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val txKey = transaction?.id
+    // 已存附件（编辑态实时观察）；removedIds 在保存时统一删行+删文件
+    var savedAttachments by remember(txKey) { mutableStateOf<List<BookTransactionAttachmentEntity>?>(null) }
+    LaunchedEffect(txKey) {
+        if (transaction != null) {
+            viewModel.observeAttachments(transaction.id).collect { savedAttachments = it }
+        }
+    }
+    var removedIds by remember(txKey) { mutableStateOf(setOf<Long>()) }
+    var pending by remember(txKey) { mutableStateOf(listOf<BookkeepingAttachmentStore.StagedAttachment>()) }
+    var processingCount by remember { mutableStateOf(0) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var showSourceDialog by remember { mutableStateOf(false) }
+    var viewerFile by remember { mutableStateOf<File?>(null) }
+    var saving by remember { mutableStateOf(false) }
+
+    // 回调里读委托变量取当前值；别在这里缓存 count（闭包会过期）
+    fun currentTotalCount(): Int =
+        savedAttachments.orEmpty().count { it.id !in removedIds } + pending.size
+
+    fun toastLimit() {
+        Toast.makeText(
+            context,
+            "每笔最多 ${AttachmentPolicy.MAX_PER_TRANSACTION} 个附件",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    val pickImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            processingCount++
+            scope.launch {
+                val staged = runCatching { store.stageImageFromUri(uri) }.getOrNull()
+                processingCount--
+                when {
+                    staged == null -> Toast.makeText(context, "添加失败：无法读取所选图片", Toast.LENGTH_SHORT).show()
+                    currentTotalCount() >= AttachmentPolicy.MAX_PER_TRANSACTION -> {
+                        staged.file.delete()
+                        toastLimit()
+                    }
+                    else -> pending = pending + staged
+                }
+            }
+        }
+    }
+    val pickVideoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            processingCount++
+            scope.launch {
+                val staged = runCatching { store.stageVideoFromUri(uri) }.getOrNull()
+                processingCount--
+                when {
+                    staged == null -> Toast.makeText(context, "添加失败：仅支持常见图片/视频格式", Toast.LENGTH_SHORT).show()
+                    currentTotalCount() >= AttachmentPolicy.MAX_PER_TRANSACTION -> {
+                        staged.file.delete()
+                        toastLimit()
+                    }
+                    else -> pending = pending + staged
+                }
+            }
+        }
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val file = pendingCameraFile
+        pendingCameraFile = null
+        if (file == null) return@rememberLauncherForActivityResult
+        if (!ok) {
+            file.delete()
+            return@rememberLauncherForActivityResult
+        }
+        processingCount++
+        scope.launch {
+            val staged = runCatching { store.stageCameraFile(file) }.getOrNull()
+            processingCount--
+            when {
+                staged == null -> {
+                    file.delete()
+                    Toast.makeText(context, "照片处理失败", Toast.LENGTH_SHORT).show()
+                }
+                currentTotalCount() >= AttachmentPolicy.MAX_PER_TRANSACTION -> {
+                    staged.file.delete()
+                    toastLimit()
+                }
+                else -> pending = pending + staged
+            }
+        }
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val file = pendingCameraFile
+        if (granted && file != null) {
+            cameraLauncher.launch(store.contentUriFor(file))
+        } else {
+            file?.delete()
+            pendingCameraFile = null
+            if (!granted) Toast.makeText(context, "没有相机权限，无法拍照", Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun startCapture() {
+        val file = store.newCameraFile()
+        pendingCameraFile = file
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            cameraLauncher.launch(store.contentUriFor(file))
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+    fun openAttachment(file: File, kind: String, mime: String) {
+        if (kind == BookTransactionAttachmentEntity.KIND_VIDEO) {
+            if (!openVideoWithSystemPlayer(context, store, file, mime)) {
+                Toast.makeText(context, "没有可播放视频的应用", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            viewerFile = file
+        }
+    }
+    // 取消/关闭：清掉没入库的暂存文件；保存成功走 onDismiss 不清理（文件已挂到流水）
+    val dismissWithCleanup: () -> Unit = {
+        pending.forEach { runCatching { it.file.delete() } }
+        onDismiss()
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismissWithCleanup,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -929,7 +1091,7 @@ private fun TransactionEditorDialog(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = dismissWithCleanup) {
                         Icon(Icons.Outlined.Close, contentDescription = "关闭")
                     }
                 }
@@ -1039,6 +1201,22 @@ private fun TransactionEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    AttachmentEditorSection(
+                        savedRows = savedAttachments.orEmpty(),
+                        removedIds = removedIds,
+                        pending = pending,
+                        store = store,
+                        canAdd = processingCount == 0 &&
+                            AttachmentPolicy.canAdd(currentTotalCount()),
+                        onAdd = { showSourceDialog = true },
+                        onRemoveSaved = { row -> removedIds = removedIds + row.id },
+                        onRemovePending = { staged ->
+                            pending = pending - staged
+                            staged.file.delete()
+                        },
+                        onOpen = { file, kind, mime -> openAttachment(file, kind, mime) }
+                    )
+
                     error?.let {
                         Text(
                             it,
@@ -1055,7 +1233,7 @@ private fun TransactionEditorDialog(
                         .padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                    TextButton(onClick = dismissWithCleanup, modifier = Modifier.weight(1f)) {
                         Text("取消")
                     }
                     Button(
@@ -1073,43 +1251,115 @@ private fun TransactionEditorDialog(
                                     error = "转出和转入账户不能相同"
 
                                 else -> {
-                                    if (transaction == null) {
-                                        viewModel.addTransaction(
-                                            type = type,
-                                            amountCents = amount,
-                                            occurredAt = occurredAt,
-                                            accountId = accountId,
-                                            toAccountId = if (type == "TRANSFER") toAccountId else null,
-                                            categoryId = if (type == "TRANSFER") null else categoryId,
-                                            merchant = merchant,
-                                            note = note,
-                                            mealTag = mealTag
-                                        )
-                                    } else {
-                                        viewModel.updateTransaction(
-                                            id = transaction.id,
-                                            type = type,
-                                            amountCents = amount,
-                                            occurredAt = occurredAt,
-                                            accountId = accountId,
-                                            toAccountId = if (type == "TRANSFER") toAccountId else null,
-                                            categoryId = if (type == "TRANSFER") null else categoryId,
-                                            merchant = merchant,
-                                            note = note,
-                                            mealTag = mealTag
-                                        )
+                                    // v2.9.17：保存改成挂起拿 id/结果，附件随后落库
+                                    error = null
+                                    saving = true
+                                    scope.launch {
+                                        val ok = if (transaction == null) {
+                                            val newId = viewModel.addTransaction(
+                                                type = type,
+                                                amountCents = amount,
+                                                occurredAt = occurredAt,
+                                                accountId = accountId,
+                                                toAccountId = if (type == "TRANSFER") toAccountId else null,
+                                                categoryId = if (type == "TRANSFER") null else categoryId,
+                                                merchant = merchant,
+                                                note = note,
+                                                mealTag = mealTag
+                                            )
+                                            if (newId > 0L) {
+                                                if (pending.isNotEmpty()) {
+                                                    viewModel.attachStaged(newId, pending)
+                                                }
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        } else {
+                                            val updated = viewModel.updateTransaction(
+                                                id = transaction.id,
+                                                type = type,
+                                                amountCents = amount,
+                                                occurredAt = occurredAt,
+                                                accountId = accountId,
+                                                toAccountId = if (type == "TRANSFER") toAccountId else null,
+                                                categoryId = if (type == "TRANSFER") null else categoryId,
+                                                merchant = merchant,
+                                                note = note,
+                                                mealTag = mealTag
+                                            )
+                                            if (updated) {
+                                                if (removedIds.isNotEmpty()) {
+                                                    viewModel.deleteAttachments(removedIds.toList())
+                                                }
+                                                if (pending.isNotEmpty()) {
+                                                    viewModel.attachStaged(transaction.id, pending)
+                                                }
+                                            }
+                                            updated
+                                        }
+                                        saving = false
+                                        // 保存成功直接关（暂存文件已挂到流水，不清理）
+                                        if (ok) onDismiss() else error = "保存失败，请重试"
                                     }
-                                    onDismiss()
                                 }
                             }
                         },
+                        enabled = !saving,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("保存")
+                        Text(if (saving) "保存中…" else "保存")
                     }
                 }
             }
         }
+    }
+
+    if (showSourceDialog) {
+        AlertDialog(
+            onDismissRequest = { showSourceDialog = false },
+            title = { Text("添加附件") },
+            text = {
+                Column {
+                    TextButton(
+                        onClick = {
+                            showSourceDialog = false
+                            startCapture()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("拍照") }
+                    TextButton(
+                        onClick = {
+                            showSourceDialog = false
+                            pickImageLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("相册选图片") }
+                    TextButton(
+                        onClick = {
+                            showSourceDialog = false
+                            pickVideoLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("相册选视频") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSourceDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
+    viewerFile?.let { file ->
+        AttachmentViewerDialog(
+            file = file,
+            store = store,
+            onDismiss = { viewerFile = null }
+        )
     }
 }
 

@@ -427,7 +427,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             SettingsCard("数据与备份") {
                 Text(
                     "备份包含专注规则与统计、记账账户/分类/流水/预算/导入批次、" +
-                        "日历日程/截止/提醒/待办。文件只写入你选择的位置。",
+                        "日历日程/截止/提醒/待办、记账附件（仅 ZIP）。文件只写入你选择的位置。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -453,12 +453,17 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 }
                 HorizontalDivider()
                 OutlinedButton(
-                    onClick = { restoreLauncher.launch(arrayOf("application/json", "text/plain")) },
+                    onClick = {
+                        restoreLauncher.launch(
+                            arrayOf("application/json", "text/plain", "application/zip")
+                        )
+                    },
                     enabled = !state.busy,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("从 JSON 恢复（覆盖当前数据）") }
+                ) { Text("恢复备份（JSON / ZIP，覆盖当前数据）") }
                 Text(
-                    "CSV 使用 UTF-8 BOM，可直接用 Excel 打开；金额单位为元。",
+                    "CSV 使用 UTF-8 BOM，可直接用 Excel 打开；金额单位为元。" +
+                        "附件文件仅包含在 ZIP 备份中，仅 JSON 恢复会丢弃缺文件的附件。",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

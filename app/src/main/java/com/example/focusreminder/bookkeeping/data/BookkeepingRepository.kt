@@ -1,5 +1,6 @@
 package com.example.focusreminder.bookkeeping.data
 
+import com.example.focusreminder.bookkeeping.attachments.BookkeepingAttachmentStore
 import com.example.focusreminder.bookkeeping.importing.BillParseResult
 import com.example.focusreminder.bookkeeping.importing.ImportOutcome
 import com.example.focusreminder.bookkeeping.importing.ImportPreview
@@ -32,7 +33,9 @@ class BookkeepingRepository(
     private val categoryDao: BookCategoryDao,
     private val transactionDao: BookTransactionDao,
     private val budgetDao: BookBudgetDao,
-    private val importBatchDao: BookImportBatchDao
+    private val importBatchDao: BookImportBatchDao,
+    /** v2.9.17 记账附件（行+文件统一在这里删）。 */
+    private val attachmentStore: BookkeepingAttachmentStore? = null
 ) {
     val accounts: Flow<List<BookAccountEntity>> = accountDao.observeAll()
     val allAccounts: Flow<List<BookAccountEntity>> = accountDao.observeAllIncludingArchived()
@@ -128,6 +131,8 @@ class BookkeepingRepository(
 
     suspend fun deleteTransaction(id: Long) {
         val transaction = transactionDao.findById(id) ?: return
+        // v2.9.17：附件文件与行随流水一起清（导入批次删除不经过这里，批次流水无附件）
+        attachmentStore?.deleteForTransactions(listOf(id))
         transactionDao.delete(transaction)
     }
 
@@ -173,8 +178,37 @@ class BookkeepingRepository(
     }
 
     suspend fun deleteTransactions(ids: List<Long>) {
-        if (ids.isNotEmpty()) transactionDao.deleteByIds(ids)
+        if (ids.isNotEmpty()) {
+            attachmentStore?.deleteForTransactions(ids)
+            transactionDao.deleteByIds(ids)
+        }
     }
+
+    // ===== 记账附件（v2.9.17）=====
+
+    fun observeAttachments(transactionId: Long): Flow<List<com.example.focusreminder.core.database.BookTransactionAttachmentEntity>> =
+        database.bookTransactionAttachmentDao().observeByTransaction(transactionId)
+
+    fun observeAttachmentCounts(): Flow<List<com.example.focusreminder.core.database.AttachmentCountRow>> =
+        database.bookTransactionAttachmentDao().observeCounts()
+
+    suspend fun insertAttachments(
+        transactionId: Long,
+        staged: List<BookkeepingAttachmentStore.StagedAttachment>
+    ) {
+        attachmentStore?.insertForTransaction(transactionId, staged)
+    }
+
+    suspend fun deleteAttachmentsByIds(ids: List<Long>) {
+        attachmentStore?.deleteByIds(ids)
+    }
+
+    /** 仅 JSON 恢复后对账：文件缺失的附件行清掉。 */
+    suspend fun pruneMissingAttachments(): Int = attachmentStore?.pruneMissingFiles() ?: 0
+
+    /** 恢复后对账：清孤儿附件文件。 */
+    suspend fun sweepOrphanAttachmentFiles(): Int =
+        attachmentStore?.sweepOrphanFiles() ?: 0
 
     suspend fun updateTransactionsCategory(ids: List<Long>, categoryId: Long?) {
         if (ids.isNotEmpty()) {

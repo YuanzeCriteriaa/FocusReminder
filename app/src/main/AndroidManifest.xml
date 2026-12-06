@@ -15,6 +15,8 @@
     <!-- 强提醒（v2.9.14）语音播报前台服务（mediaPlayback 兜底） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- 记账附件（v2.9.17）：拍照添加小票/凭证；相册走系统照片选择器无需存储权限 -->
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- 只查询有启动入口的应用，替代 QUERY_ALL_PACKAGES，保证最近应用列表能解析应用名 -->
     <queries>
@@ -51,6 +53,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 记账附件（v2.9.17）：TakePicture 拍照目标 URI + 系统播放器读视频 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <receiver
             android:name=".StartupReceiver"

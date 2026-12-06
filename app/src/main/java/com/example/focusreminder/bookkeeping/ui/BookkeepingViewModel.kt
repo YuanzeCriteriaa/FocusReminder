@@ -68,7 +68,9 @@ data class BookkeepingUiState(
     /** 今天已过时段但没打对应餐次标的餐（BREAKFAST/LUNCH/DINNER）。 */
     val missingMeals: List<String> = emptyList(),
     val categoryBudgetRows: List<CategoryBudgetRow> = emptyList(),
-    val dayGroups: List<DayGroup> = emptyList()
+    val dayGroups: List<DayGroup> = emptyList(),
+    /** 交易 id → 附件数（v2.9.17，列表角标）。 */
+    val attachmentCounts: Map<Long, Int> = emptyMap()
 ) {
     val balanceCents: Long get() = incomeCents - expenseCents
     val totalBudgetProgress: Float
@@ -139,6 +141,11 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
                 recompute()
             }
         }
+        viewModelScope.launch {
+            repository.observeAttachmentCounts().collect { rows ->
+                _state.update { it.copy(attachmentCounts = rows.associate { r -> r.transactionId to r.cnt }) }
+            }
+        }
     }
 
     fun changeMonth(delta: Long) {
@@ -173,7 +180,8 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         recompute()
     }
 
-    fun addTransaction(
+    /** v2.9.17 改为挂起返回新 id：编辑弹窗保存后要拿 id 挂附件。 */
+    suspend fun addTransaction(
         type: String,
         amountCents: Long,
         occurredAt: Long,
@@ -183,27 +191,24 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         merchant: String,
         note: String?,
         mealTag: String? = null
-    ) {
-        viewModelScope.launch {
-            repository.addManualTransaction(
-                type = type,
-                amountCents = amountCents,
-                occurredAt = occurredAt,
-                accountId = accountId,
-                toAccountId = toAccountId,
-                categoryId = categoryId,
-                merchant = merchant,
-                note = note,
-                mealTag = mealTag
-            )
-        }
-    }
+    ): Long = repository.addManualTransaction(
+        type = type,
+        amountCents = amountCents,
+        occurredAt = occurredAt,
+        accountId = accountId,
+        toAccountId = toAccountId,
+        categoryId = categoryId,
+        merchant = merchant,
+        note = note,
+        mealTag = mealTag
+    )
 
     fun deleteTransaction(transaction: BookTransactionEntity) {
         viewModelScope.launch { repository.deleteTransaction(transaction.id) }
     }
 
-    fun updateTransaction(
+    /** v2.9.17 改为挂起返回是否成功。 */
+    suspend fun updateTransaction(
         id: Long,
         type: String,
         amountCents: Long,
@@ -214,22 +219,18 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         merchant: String,
         note: String?,
         mealTag: String? = null
-    ) {
-        viewModelScope.launch {
-            repository.updateTransaction(
-                id = id,
-                type = type,
-                amountCents = amountCents,
-                occurredAt = occurredAt,
-                accountId = accountId,
-                toAccountId = toAccountId,
-                categoryId = categoryId,
-                merchant = merchant,
-                note = note,
-                mealTag = mealTag
-            )
-        }
-    }
+    ): Boolean = repository.updateTransaction(
+        id = id,
+        type = type,
+        amountCents = amountCents,
+        occurredAt = occurredAt,
+        accountId = accountId,
+        toAccountId = toAccountId,
+        categoryId = categoryId,
+        merchant = merchant,
+        note = note,
+        mealTag = mealTag
+    )
 
     fun deleteTransactions(ids: Set<Long>) {
         viewModelScope.launch { repository.deleteTransactions(ids.toList()) }
@@ -237,6 +238,25 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
 
     fun updateTransactionsCategory(ids: Set<Long>, categoryId: Long?) {
         viewModelScope.launch { repository.updateTransactionsCategory(ids.toList(), categoryId) }
+    }
+
+    // ===== 记账附件（v2.9.17）=====
+
+    /** 编辑弹窗取附件仓（暂存文件/拍照目标/缩略图解码都走它）。 */
+    val attachmentStore: com.example.focusreminder.bookkeeping.attachments.BookkeepingAttachmentStore
+        get() = getApplication<FocusBookApplication>().container.bookkeepingAttachmentStore
+
+    fun observeAttachments(transactionId: Long) = repository.observeAttachments(transactionId)
+
+    suspend fun attachStaged(
+        transactionId: Long,
+        staged: List<com.example.focusreminder.bookkeeping.attachments.BookkeepingAttachmentStore.StagedAttachment>
+    ) {
+        if (staged.isNotEmpty()) repository.insertAttachments(transactionId, staged)
+    }
+
+    suspend fun deleteAttachments(ids: List<Long>) {
+        repository.deleteAttachmentsByIds(ids)
     }
 
     fun addAccount(name: String, type: String) {

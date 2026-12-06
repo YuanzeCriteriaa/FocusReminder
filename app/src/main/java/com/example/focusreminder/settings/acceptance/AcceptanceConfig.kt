@@ -197,6 +197,91 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.9.17",
+            versionCode = 43,
+            summary = "记账附件——备注可挂图片/视频（拍照+相册，ZIP 备份含附件）",
+            items = listOf(
+                CheckItem(
+                    id = "v17_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v17_migrate_existing",
+                    title = "覆盖安装后旧流水数据完整（v17→v18 迁移）",
+                    kind = CheckKind.MANUAL,
+                    hint = "42 → 43 覆盖安装后打开记账页，旧流水/预算数量不变，无崩溃。",
+                ),
+                CheckItem(
+                    id = "v17_camera",
+                    title = "记一笔：拍照添加图片并出现在附件条",
+                    kind = CheckKind.MANUAL,
+                    hint = "首次拍照应弹相机权限；拍完缩略图出现在备注下方（图片已按长边压缩）。",
+                ),
+                CheckItem(
+                    id = "v17_gallery_image",
+                    title = "记一笔：相册选图片添加",
+                    kind = CheckKind.MANUAL,
+                    hint = "保存后列表行金额前出现 🖼×N 角标。",
+                ),
+                CheckItem(
+                    id = "v17_gallery_video",
+                    title = "记一笔：相册选视频添加并保存",
+                    kind = CheckKind.MANUAL,
+                    hint = "缩略图带播放角标；保存后列表角标计数正确。",
+                ),
+                CheckItem(
+                    id = "v17_limit9",
+                    title = "加满 9 个后再添加被拦截提示",
+                    kind = CheckKind.MANUAL,
+                    hint = "第 10 个附件应提示「每笔最多 9 个附件」且不新增。",
+                ),
+                CheckItem(
+                    id = "v17_view",
+                    title = "点图片全屏查看、点视频调系统播放器",
+                    kind = CheckKind.MANUAL,
+                    hint = "图片点开全屏、右上角可关；视频点开拉起系统播放器。",
+                ),
+                CheckItem(
+                    id = "v17_edit_remove",
+                    title = "编辑流水：移除附件保存后不再出现",
+                    kind = CheckKind.MANUAL,
+                    hint = "移除一个附件保存，重进编辑弹窗应不再出现，列表角标数同步减。",
+                ),
+                CheckItem(
+                    id = "v17_cancel_cleanup",
+                    title = "加了附件但点取消：不留垃圾文件",
+                    kind = CheckKind.MANUAL,
+                    hint = "添加附件后直接取消弹窗，再进编辑弹窗不应出现该附件；磁盘无残留（重装可验证）。",
+                ),
+                CheckItem(
+                    id = "v17_delete_tx_cleanup",
+                    title = "删除带附件的流水：附件行与文件一并清理",
+                    kind = CheckKind.MANUAL,
+                    hint = "删除流水后列表角标消失；编辑同类流水的附件区正常（无空占位）。",
+                ),
+                CheckItem(
+                    id = "v17_zip_export",
+                    title = "导出 ZIP 含 attachments/ 目录",
+                    kind = CheckKind.MANUAL,
+                    hint = "一键导出 ZIP 解包应见 focusbook-backup.json、transactions.csv、attachments/（含附件文件）。",
+                ),
+                CheckItem(
+                    id = "v17_zip_restore",
+                    title = "用 ZIP 备份恢复：流水与附件都回来",
+                    kind = CheckKind.MANUAL,
+                    hint = "删一笔带附件的流水 → 设置页用该 ZIP 恢复 → 流水回来且附件可查看，恢复消息含「附件 N 个」。",
+                ),
+                CheckItem(
+                    id = "v17_json_restore_prune",
+                    title = "仅 JSON 恢复不产生空附件行",
+                    kind = CheckKind.MANUAL,
+                    hint = "换设备（或清应用数据）后仅 JSON 恢复：缺文件的附件行应被清理，编辑弹窗无空占位。",
+                ),
+            ),
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

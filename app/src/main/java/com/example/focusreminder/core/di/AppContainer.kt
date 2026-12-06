@@ -25,6 +25,7 @@ import com.example.focusreminder.core.database.MIGRATION_13_14
 import com.example.focusreminder.core.database.MIGRATION_14_15
 import com.example.focusreminder.core.database.MIGRATION_15_16
 import com.example.focusreminder.core.database.MIGRATION_16_17
+import com.example.focusreminder.core.database.MIGRATION_17_18
 import com.example.focusreminder.core.database.TodoDao
 import com.example.focusreminder.todo.data.TodoRepository
 import com.example.focusreminder.focus.data.FocusRuleRepository
@@ -75,7 +76,8 @@ class AppContainer(context: Context) {
             MIGRATION_13_14,
             MIGRATION_14_15,
             MIGRATION_15_16,
-            MIGRATION_16_17
+            MIGRATION_16_17,
+            MIGRATION_17_18
         ).build()
     }
 
@@ -106,6 +108,13 @@ class AppContainer(context: Context) {
         FocusStatsRepository(appContext, database.focusStatsDao())
     }
 
+    val bookkeepingAttachmentStore: com.example.focusreminder.bookkeeping.attachments.BookkeepingAttachmentStore by lazy {
+        com.example.focusreminder.bookkeeping.attachments.BookkeepingAttachmentStore(
+            appContext,
+            database.bookTransactionAttachmentDao()
+        )
+    }
+
     val bookkeepingRepository: BookkeepingRepository by lazy {
         BookkeepingRepository(
             database = database,
@@ -113,7 +122,8 @@ class AppContainer(context: Context) {
             categoryDao = database.bookCategoryDao(),
             transactionDao = database.bookTransactionDao(),
             budgetDao = database.bookBudgetDao(),
-            importBatchDao = database.bookImportBatchDao()
+            importBatchDao = database.bookImportBatchDao(),
+            attachmentStore = bookkeepingAttachmentStore
         )
     }
 

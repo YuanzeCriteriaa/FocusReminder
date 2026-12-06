@@ -2,10 +2,13 @@ package com.example.focusreminder.core.backup
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.example.focusreminder.bookkeeping.attachments.AttachmentPolicy
+import com.example.focusreminder.bookkeeping.attachments.BookkeepingAttachmentStore
 import com.example.focusreminder.core.database.BookAccountEntity
 import com.example.focusreminder.core.database.BookBudgetEntity
 import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.database.BookImportBatchEntity
+import com.example.focusreminder.core.database.BookTransactionAttachmentEntity
 import com.example.focusreminder.core.database.BookTransactionEntity
 import com.example.focusreminder.core.database.CalendarCategoryEntity
 import com.example.focusreminder.core.database.CalendarCompletionLogEntity
@@ -23,7 +26,10 @@ import com.example.focusreminder.core.database.ReminderOccurrenceEntity
 import com.example.focusreminder.core.database.TodoEntity
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
+import java.io.BufferedInputStream
 import java.io.BufferedWriter
+import java.io.File
+import java.io.InputStream
 import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.time.Instant
@@ -31,6 +37,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,6 +53,8 @@ data class BackupPayload(
     val bookAccounts: List<BookAccountEntity>? = null,
     val bookCategories: List<BookCategoryEntity>? = null,
     val bookTransactions: List<BookTransactionEntity>? = null,
+    /** v2.9.17：附件行随备份走；附件文件本体只进 ZIP（attachments/ 条目）。 */
+    val bookAttachments: List<BookTransactionAttachmentEntity>? = null,
     val bookBudgets: List<BookBudgetEntity>? = null,
     val bookImportBatches: List<BookImportBatchEntity>? = null,
     val calendarCategories: List<CalendarCategoryEntity>? = null,
@@ -68,7 +77,8 @@ data class BackupImportResult(
     val calendarTasks: Int,
     val reminderItems: Int = 0,
     val todoItems: Int = 0,
-    val assignments: Int = 0
+    val assignments: Int = 0,
+    val bookAttachments: Int = 0
 )
 
 class BackupFormatException(message: String) : Exception(message)
@@ -100,6 +110,7 @@ class BackupRepository(
         bookAccounts = database.bookAccountDao().loadAllBackup(),
         bookCategories = database.bookCategoryDao().loadAllBackup(),
         bookTransactions = database.bookTransactionDao().loadAllBackup(),
+        bookAttachments = database.bookTransactionAttachmentDao().loadAllBackup(),
         bookBudgets = database.bookBudgetDao().loadAllBackup(),
         bookImportBatches = database.bookImportBatchDao().loadAllBackup(),
         calendarCategories = database.calendarCategoryDao().loadAllBackup(),
@@ -168,6 +179,14 @@ class BackupRepository(
             zip.putNextEntry(ZipEntry("transactions.csv"))
             writeTransactionsCsvTo(zip)
             zip.closeEntry()
+            // v2.9.17：附件文件本体跟在 JSON/CSV 后（JSON payload 已含附件行）。
+            val dir = File(context.filesDir, BookkeepingAttachmentStore.DIR_NAME)
+            dir.listFiles()?.sortedBy { it.name }?.forEach { file ->
+                if (!file.isFile) return@forEach
+                zip.putNextEntry(ZipEntry(AttachmentPolicy.backupEntryNameFor(file.name)))
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
         }
     }
 
@@ -175,9 +194,9 @@ class BackupRepository(
         val payload = runCatching { gson.fromJson(text, BackupPayload::class.java) }
             .getOrElse { throw BackupFormatException("备份文件不是有效的 JSON") }
             ?: throw BackupFormatException("备份文件为空")
-        if (payload.schemaVersion != SCHEMA_VERSION) {
+        if (payload.schemaVersion !in SUPPORTED_SCHEMA_VERSIONS) {
             throw BackupFormatException(
-                "不支持的备份版本：${payload.schemaVersion ?: "未知"}，当前支持 $SCHEMA_VERSION"
+                "不支持的备份版本：${payload.schemaVersion ?: "未知"}，当前支持 $SUPPORTED_SCHEMA_VERSIONS"
             )
         }
 
@@ -188,6 +207,8 @@ class BackupRepository(
         val bookAccounts = payload.bookAccounts.orEmpty()
         val bookCategories = payload.bookCategories.orEmpty()
         val bookTransactions = payload.bookTransactions.orEmpty()
+        // v2.9.17：旧备份（schema 1）没有该字段 → 空表随流水一起清，不会留孤儿行。
+        val bookAttachments = payload.bookAttachments.orEmpty()
         val bookBudgets = payload.bookBudgets.orEmpty()
         val bookImportBatches = payload.bookImportBatches.orEmpty()
         val calendarCategories = payload.calendarCategories.orEmpty()
@@ -220,6 +241,8 @@ class BackupRepository(
             database.bookAccountDao().insertAllBackup(bookAccounts)
             database.bookCategoryDao().insertAllBackup(bookCategories)
             database.bookTransactionDao().insertAllBackup(bookTransactions)
+            database.bookTransactionAttachmentDao().deleteAll()
+            database.bookTransactionAttachmentDao().insertAllBackup(bookAttachments)
             database.bookBudgetDao().insertAllBackup(bookBudgets)
             database.bookImportBatchDao().insertAllBackup(bookImportBatches)
 
@@ -256,8 +279,71 @@ class BackupRepository(
             calendarTasks = calendarTasks.size,
             reminderItems = reminderItems.size,
             todoItems = todoItems?.size ?: 0,
-            assignments = assignments?.size ?: 0
+            assignments = assignments?.size ?: 0,
+            bookAttachments = bookAttachments.size
         )
+    }
+
+    /**
+     * v2.9.17：从 ZIP 备份恢复（focusbook-backup.json + 附件文件）。
+     * 附件文件先解到缓存目录，JSON 导入成功后再整体换入 attachments/，
+     * 保证 JSON 解析失败时本机附件目录不被破坏。
+     */
+    suspend fun restoreFromZip(input: InputStream): BackupImportResult = withContext(Dispatchers.IO) {
+        val tempDir = File(context.cacheDir, "restore_attachments")
+        tempDir.deleteRecursively()
+        tempDir.mkdirs()
+        try {
+            var jsonText: String? = null
+            var attachmentCount = 0
+            ZipInputStream(BufferedInputStream(input)).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    val name = entry.name
+                    when {
+                        name == AttachmentPolicy.BACKUP_JSON_ENTRY -> {
+                            jsonText = readTextLimited(zip)
+                        }
+
+                        AttachmentPolicy.isBackupAttachmentEntry(name) -> {
+                            val fileName = AttachmentPolicy.attachmentFileNameFromEntry(name)
+                            if (fileName != null) {
+                                File(tempDir, fileName).outputStream().use { zip.copyTo(it) }
+                                attachmentCount++
+                            }
+                        }
+                    }
+                    entry = zip.nextEntry
+                }
+            }
+            val text = jsonText
+                ?: throw BackupFormatException("ZIP 中缺少 ${AttachmentPolicy.BACKUP_JSON_ENTRY}")
+            val result = importJson(text)
+            // JSON 导入成功后才动附件目录：清空 → 换入备份里的文件。
+            val dir = File(context.filesDir, BookkeepingAttachmentStore.DIR_NAME).apply { mkdirs() }
+            dir.listFiles()?.forEach { runCatching { it.delete() } }
+            tempDir.listFiles()?.forEach { file ->
+                runCatching { file.copyTo(File(dir, file.name), overwrite = true) }
+            }
+            result.copy(bookAttachments = attachmentCount)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    /** ZIP 里的 JSON 也不设防地读，但同样限长，避免超大条目撑爆内存。 */
+    private fun readTextLimited(input: InputStream): String {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(32 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > MAX_JSON_ENTRY_BYTES) error("备份 JSON 过大")
+            output.write(buffer, 0, read)
+        }
+        return output.toString(Charsets.UTF_8.name())
     }
 
     private fun normalizeFocusRules(
@@ -311,6 +397,9 @@ class BackupRepository(
     }
 
     companion object {
-        const val SCHEMA_VERSION = 1
+        /** v2.9.17 起为 2（新增记账附件表）；仍接受 v1 旧备份（无附件字段，随流水清空）。 */
+        const val SCHEMA_VERSION = 2
+        val SUPPORTED_SCHEMA_VERSIONS = setOf(1, 2)
+        private const val MAX_JSON_ENTRY_BYTES = 50L * 1024 * 1024
     }
 }

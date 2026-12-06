@@ -14,6 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BookAccountEntity::class,
         BookCategoryEntity::class,
         BookTransactionEntity::class,
+        BookTransactionAttachmentEntity::class,
         BookBudgetEntity::class,
         BookImportBatchEntity::class,
         CalendarCategoryEntity::class,
@@ -33,7 +34,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         IcsEventEntity::class,
         AssignmentEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -42,6 +43,7 @@ abstract class FocusBookDatabase : RoomDatabase() {
     abstract fun bookAccountDao(): BookAccountDao
     abstract fun bookCategoryDao(): BookCategoryDao
     abstract fun bookTransactionDao(): BookTransactionDao
+    abstract fun bookTransactionAttachmentDao(): BookTransactionAttachmentDao
     abstract fun bookBudgetDao(): BookBudgetDao
     abstract fun bookImportBatchDao(): BookImportBatchDao
     abstract fun calendarEventDao(): CalendarEventDao
@@ -653,5 +655,30 @@ val MIGRATION_16_17 = object : Migration(16, 17) {
         db.execSQL("ALTER TABLE todo ADD COLUMN strongReminderColor TEXT")
         db.execSQL("ALTER TABLE reminder_item ADD COLUMN strongReminderEnabled INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE reminder_item ADD COLUMN strongReminderColor TEXT")
+    }
+}
+
+val MIGRATION_17_18 = object : Migration(17, 18) {
+    // v2.9.17 记账附件：备注可挂图片/视频，文件存 filesDir/attachments/，表里只记文件名
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS book_transaction_attachment (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                transactionId INTEGER NOT NULL,
+                fileName TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                mime TEXT NOT NULL,
+                sizeBytes INTEGER NOT NULL,
+                displayOrder INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        // 实体声明了 Index("transactionId")，Room 校验要求迁移里建同名索引（同 ICS 迁移口径）
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_book_transaction_attachment_transactionId " +
+                "ON book_transaction_attachment (transactionId)"
+        )
     }
 }

@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.focusreminder"
         minSdk = 24
         targetSdk = 37
-        versionCode = 42
-        versionName = "2.9.16"
+        versionCode = 43
+        versionName = "2.9.17"
     }
 
     buildTypes {
@@ -81,6 +81,7 @@ dependencies {
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("net.sf.biweekly:biweekly:0.6.8")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
