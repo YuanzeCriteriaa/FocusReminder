@@ -5,6 +5,79 @@
 > （B 快捷打卡卡）、v2.9.8→**v2.9.6(C)**（C 今日课表卡）、v2.9.9→**v2.9.6(D)**
 > （D 今日摘要卡）。versionCode 不变（29/30/31/32），历史提交不改。
 
+## v2.9.15：Canvas 作业自动导入（2026-12-01，**已实现待装机验收**，code 41）
+
+> 需求：每天自动导入 Canvas 作业，昼间每小时一次、夜间跳过。设计三问用户拍板：
+> ①夜间窗口 **23:00–8:00**；②发现新增→发**高优先级通知**（无新增静默）；③失败**连续 3 次
+> 才发一次提醒**，成功清零。
+
+- **复用链路**：Worker 直接调 `CanvasImportManager.import()`（externalKey 对账保留完成
+  状态、落库后汇总常驻/截止闹钟自动刷新、lastImport 记录，全套现成）。
+- **调度**（同 DailySummaryScheduler 模式，WorkManager 周期任务开机自动恢复，无需 BOOT）：
+  `PeriodicWorkRequest 1h + NetworkType.CONNECTED`，**夜间窗口由 Worker 内自判短路**
+  （周期任务表达不了时段）；整点有漂移，可接受。ColorOS force-stop 后不调度 →
+  应用启动 scheduleFromConfig 里**补导兜底**：开着+有密钥+白天+距上次成功 ≥2h →
+  额外 enqueue 一次 unique OneTime（导入幂等，与周期 tick 撞车无害）。
+- **新文件 3 个**（`todo/canvas/`）：
+  - `CanvasAutoImportPolicy.kt`：纯函数（单测 3 例）——`isNight`（23:00–8:00 边界）、
+    `shouldNotifyFailure`（==3）、`catchUpNeeded`（从未成功或 ≥2h）。
+  - `CanvasAutoImportWorker.kt`：CoroutineWorker。夜间/token 空→短路（不计失败）；
+    成功 markAutoSuccess+清零，added>0 发通知；失败 markAutoFailure 计数，==3 发一次。
+    渠道 `canvas_auto_import`（IMPORTANCE_HIGH，名「作业自动导入」，**渠道名系统固化**）、
+    id `NotificationIds.CANVAS_AUTO_IMPORT=90_004`、点开去日历页、非 sticky 可划掉。
+  - `CanvasAutoImportScheduler.kt`：scheduleFromConfig/schedule（关→cancelUniqueWork）、
+    runOnceNow（REPLACE OneTime，「立即测试」按钮与补导共用）。
+- **状态存储**：沿用 prefs `"canvas_import"`：`Config` 加 `autoEnabled`（Gson 旧 JSON 缺
+  字段→基本类型默认 false，存量兼容）；新 keys last_auto_at / last_auto_success_at /
+  last_auto_summary / auto_fail_count，不覆盖手动导入摘要。
+- **挂接**：FocusBookApplication.onCreate（DailySummaryScheduler 旁 scheduleFromConfig）、
+  SettingsViewModel（canvasState 加 lastAutoLabel；saveCanvasConfig **仅开关变化时重排**——
+  文本框每键都持久化，别每次 enqueue UPDATE）、SettingsScreen Canvas 卡（开关行+
+  「立即测试一轮」按钮+「上次自动导入」状态行；测试后 6s/14s 两次 refreshCanvasStatus）、「隐私与关于」文案+Canvas 三处注释口径改「手动+可选自动」。
+- **版本 2.9.15/code 41**；compileDebugKotlin + testDebugUnitTest 全过
+  （新增 `CanvasAutoImportPolicyTest` 3 例）。无 DB 迁移、无 Manifest 改动。
+- **并入顺手修（2026-12-01）**：Outlook 日历页月网格改**默认收起**——
+  `IcsCalendarPage.kt:122` expanded 默认 true→false，与第一页自建日历/总览卡/
+  已完成列表口径统一；仍 rememberSaveable（不持久化，当次展开会话内保持）。
+  另发现 `CalendarScreen.kt:130` 有被同名局部变量遮蔽的 `calendarExpanded` 死代码，
+  无引用未动，后续清理可删。
+- **并入顺手修（2026-12-06）**：非专注页按系统返回键偶发「原页面缩到中间→转专注页」。
+  根因：设备 Android 16 + targetSdk 37，系统对 36+ 默认强制 predictive back，
+  系统先按「将退出应用」播回桌面的窗口缩小动画，应用内 Navigation 又弹回起始页（专注），
+  两边抢返回错位。修复：`ComposeShellActivity` 加
+  `android:enableOnBackInvokedCallback="false"` 显式退出（官方临时开关），返回恢复
+  Android 15 前行为——非专注页直接淡切回专注，专注页按返回正常退出。属本批 Manifest 改动
+  （上条「无 Manifest 改动」指 Canvas 功能本身）。
+- **装机验收清单**：①覆盖安装 autoEnabled 默认关、旧 token/摘要完好；②开开关（已有
+  密钥）→补导立即跑一轮，或点「立即测试」：新增→高优通知+汇总常驻刷新，无新增→静默；
+  ③通知划掉不弹回、点击进日历页；④勾完成一条→下一轮「新增 0·更新 N」完成状态保留、
+  无通知；⑤飞行模式 3 轮→失败通知恰一次，恢复网络计数清零；⑥夜间边界靠单测，真机可
+  23 点后点「立即测试」看 logcat `CanvasAutoImport` "night window, skip"；⑦重启手机→
+  周期任务自动恢复；⑧关开关→任务取消不再跑；⑨Outlook 日历页进页默认收起（一周行），
+  点「展开」出整月。⑩非专注页按系统返回键→直接淡切回专注页，无缩小动画；专注页按返回→
+  正常退出回桌面（覆盖安装后需重开一次 App 让 Manifest 生效）。
+
+- **装机代验收实测（2026-12-06，OPPO 真机，code 40→41 覆盖安装）**：
+  - **通过**：①覆盖安装 autoEnabled 无键默认关、token/摘要完好；⑩记账/设置按返回
+    →直接淡切回专注（无缩小中间帧）、专注页按返回正常退出；②开开关→补导立即跑
+    （Worker SUCCESS「新增 0 · 更新 11」，无新增→静默无通知），周期任务注册
+    （+59m NET）、force-stop 重启后 scheduleFromConfig 自动重注册（+58m）；
+    ⑧关开关→JobStatus 清零任务取消，恢复装机原状（关）；⑨Outlook 页进页默认一周行，
+    「展开」出整月/「收起」复原。
+  - **留用户/日常验证**：③通知点击进日历页、划掉不弹回（本轮无新增未触发通知）；
+    ④勾完成→下轮状态保留；⑤飞行模式 3 轮失败恰一次通知；⑥夜间 23 点后「立即测试」
+    看 logcat skip；⑦手机整机重启。
+  - **小瑕疵（不阻塞，待后续顺手修）**：
+    a. 打开开关的当次会话里，「上次自动导入」状态行不即时出现（6s/14s 刷新只挂测试
+       按钮，开关→补导路径没刷）；重启 App 后显示正常。
+    b. 自动导入运行后「上次导入」（手动摘要行）也被刷成自动那轮结果（import() 共用
+       路径写 last_import_*），与「不覆盖手动导入摘要」口径不符；信息无损
+       （last_auto_* 独立保存），仅两行显示趋同。
+  - **观察**：开开关瞬间补导 OneTime 与周期任务首 tick 并发双跑（两条 import 日志），
+    幂等对账兜住、无重复数据，与设计预期一致。
+- **坑**：Compose 函数体里变量声明必须在使用点之前（Kotlin 顺序解析，testTick 放
+  LaunchedEffect 后面直接 Unresolved reference）。
+
 ## v2.9.14：Wakeup 同款强提醒——大窗格+语音播报，四类条目通用（2026-11-30，**已实现待装机验收**，`414910b`+`e1a874b`，code 40）
 
 > 背景：用户拿 Wakeup 课程表截图（桌面横幅/通知栏/锁屏同一张大卡：时间+教室大字、
@@ -125,13 +198,28 @@
      撤掉已弹课程的卡（诊断栈证实化学/微积分 cancel 撞生物卡 id）→ 宽空间映射；
   2. TTS 引擎绑定 BLOCKED → manifest queries TTS_SERVICE（修后 not bound 日志消失）；
   3. 写路径并发 reconcile 互踩 → 去抖 500ms + Mutex + 规则先落。
-- ⚠ **复验未完成（设备 USB 断线）**：宽 id 修复版装机后最后一次 UI 保存（lead 810）
-  未观察到弹卡（ruleFor 已读到 810、items=24 含生物，replay 应走弹卡分支但 events 无
-  enqueue——疑 ColorOS 对重复 shell 广播限流干扰了观察，或 events -t 过滤失真）。
-  **设备重连后复验步骤**：①管理→生物→提前量改 820 保存 → `dumpsys notification
-  --noredact | grep strong_reminder`（应见 1~2 张 ONGOING 卡且持续存在）→ 展开通知栏
-  截图看大窗格版式；②TTS：`logcat -s TextToSpeech` 无 not bound + strong_tts FGS
-  enqueue；③测完把生物提前量清空恢复全局。诊断日志（logcat -s StrongRem）暂留。
+- ⚠→✓ **复验完成（12-01 凌晨，四轮二分定位根因）**：
+  1. 大卡「弹出即被撤」（~100-400ms，reason=4）——app 内所有 cancel 调用点加栈日志
+     证实**无调用者**（撤卡来自系统层，非本 app 代码）；
+  2. A/B 对照（大卡 vs 极简卡同轮并弹）→ **RemoteViews 自定义视图是被撤诱因**；
+  3. 二分③（完整布局删点线 View）→ **实锤：点线 View 的 `layerType="software"` +
+     line shape 背景**——ColorOS（mbrain 智能通知模块/OplusNotificationFixHelper）
+     校验含 software layer 的 RemoteViews 失败即以 app 身份撤除；
+  4. **修复**：点线分隔改文本「· · · · · ·」（strong_dots TextView，深浅底由代码
+     设色）；删 line shape drawable；
+  5. **验证**：大卡存活（4 轮采样稳定=1）；锁屏通知组内展开**大窗格完整渲染**
+     （天蓝底+大字时间段+教室+课程名，Wakeup 同款版式，截图 acc_23）；TTS 前台
+     服务完整生命周期 3.2s（init+播报+自停，queries 修复后引擎绑定成功）。
+- 附加修复（复验过程中实测发现）：通知 id 旧 spread 输出域仅 50_000，宽 span 形同
+  虚设——改直接取模（~200 万域）；StrongNameRules 改 SharedPreferences 原生键值
+  （Gson 整包反序列化间歇失败）；replay 首弹响铃/重放静默（OnlyAlertOnce 开关，
+  替代 cancel+notify——同 id 高频 cancel+notify 触发 ColorOS 通知洪水丢弃）；
+  reconcile 2s 节流；管理列表 Ellipsis。
+- 验收遗留观察：**ColorOS 智能归组**——大卡被收进「时账」通知组，锁屏需展开组见
+  完整大窗格；状态行/点线/按钮在折叠摘要中不显示（系统高度策略，展开组后可见）。
+- 复验后已清理：测试用生物课规则（strong_name_rules 已清空）、A/B 试验代码、
+  试验布局。诊断日志（logcat -s StrongRem：enter/done/branch）暂留，发布前删。
+  **自然验收机会：全局提前量 15 分钟 → 07:45 会真实弹出「生物课 08:00」大卡+TTS。**
 
 ## v2.9.13：作业也加「安排到日历」（2026-11-25，`0614096`，code 39，**已装机验收 7/7 全过 ✅**）
 
