@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,6 +34,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ripple
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -624,13 +626,19 @@ private fun SettingsCard(
         targetValue = if (expanded) 180f else 0f,
         label = "settingsChevron"
     )
+    val headerInteraction = remember { MutableInteractionSource() }
     Card(Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.animateContentSize()) {
-            // 热区 = 整张收起卡（含边距）：clickable 必须在 padding 之前，贴边可点、波纹到边
+            // 热区 = 整张收起卡（含边距）：clickable 必须在 padding 之前，贴边可点。
+            // 波纹限半径 32dp（v2.9.18 验收反馈：默认波纹被头部矩形裁剪，贴边点时铺满卡面）。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle)
+                    .clickable(
+                        interactionSource = headerInteraction,
+                        indication = ripple(bounded = true, radius = 32.dp),
+                        onClick = onToggle
+                    )
                     .padding(
                         start = 20.dp,
                         top = 20.dp,

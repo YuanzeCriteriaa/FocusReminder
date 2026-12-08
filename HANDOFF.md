@@ -35,6 +35,10 @@
 - **热区修复（用户验收反馈）**：初版 `clickable` 在 20dp padding 外圈之内，卡片四周 20dp 是
   死区。改为 padding 拆回头部/内容两段、`clickable` 置于 padding **之前**——热区覆盖整张收起卡
   （贴边可点、波纹到边）；展开时头部底 padding 收到 10dp 保持原「标题→内容 10dp」节奏。
+- **波纹定稿（grilling 三轮拍板）**：热区整卡不动，波纹改 **M3 限半径圆形**
+  `ripple(bounded = true, radius = 32.dp)` + 默认灰——从按压点扩散 32dp 封顶，不再被头部矩形
+  裁剪铺满卡面；仅 SettingsCard 头部，其他行/页面不动。实现：头部 Row 换
+  `clickable(interactionSource, indication, onClick)` 重载 + `MutableInteractionSource`。
 
 ## v2.9.17：记账附件（2026-12-07，**已装机验收通过**，code 43）
 
