@@ -87,6 +87,22 @@ object AcceptancePrefs {
             .apply()
     }
 
+    // —— 一键验收（v2.9.19，仅展示） ——
+
+    fun oneClickResult(context: Context): String? {
+        val at = prefs(context).getLong(KEY_ONECLICK_AT, 0L)
+        if (at == 0L) return null
+        val text = prefs(context).getString(KEY_ONECLICK_SUMMARY, null) ?: ""
+        return "$text · ${AcceptanceStateChecker.clock(at)}"
+    }
+
+    fun saveOneClickResult(context: Context, summary: String) {
+        prefs(context).edit()
+            .putLong(KEY_ONECLICK_AT, System.currentTimeMillis())
+            .putString(KEY_ONECLICK_SUMMARY, summary)
+            .apply()
+    }
+
     private fun doneKey(versionCode: Long, itemId: String) = "done_${versionCode}_$itemId"
 
     private fun triggerAtKey(triggerId: String) = "${KEY_TRIGGER_PREFIX}at_$triggerId"
@@ -102,4 +118,6 @@ object AcceptancePrefs {
     private const val KEY_SMOKE_PASS = "smoke_pass_count"
     private const val KEY_SMOKE_FAILURES = "smoke_failures"
     private const val KEY_TRIGGER_PREFIX = "trigger_"
+    private const val KEY_ONECLICK_AT = "oneclick_at"
+    private const val KEY_ONECLICK_SUMMARY = "oneclick_summary"
 }

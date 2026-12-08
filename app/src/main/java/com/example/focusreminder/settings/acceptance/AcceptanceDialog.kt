@@ -2,6 +2,7 @@ package com.example.focusreminder.settings.acceptance
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,9 +18,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,8 +34,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,6 +57,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 fun AcceptanceDialog(onDismiss: () -> Unit) {
     val viewModel: AcceptanceViewModel = viewModel()
     val ui by viewModel.ui.collectAsStateWithLifecycle()
+    // 版本分区展开状态：默认仅最新版展开，不持久化（退出重进恢复默认）
+    val expandedCodes = remember { mutableStateMapOf<Long, Boolean>() }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/markdown")
@@ -55,7 +66,10 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
         if (uri != null) viewModel.writeExport(uri) else viewModel.cancelExport()
     }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LaunchedEffect(Unit) {
+        viewModel.beginSession()
+        viewModel.refresh()
+    }
     LaunchedEffect(ui.pendingExport) {
         ui.pendingExport?.let { exportLauncher.launch(it.fileName) }
     }
@@ -156,6 +170,27 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                         }
                     }
 
+                    // —— 一键验收（v2.9.19） ——
+                    item(key = "oneclick") {
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Button(
+                                    onClick = viewModel::runOneClickAcceptance,
+                                    enabled = !ui.busy,
+                                ) { Text(if (ui.busy) "一键验收…" else "一键验收") }
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "自检 + 6 个安全触发器串行跑完，报告自动进剪贴板；强提醒试弹/TTS 仍需手动。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            ui.oneClickResult?.let {
+                                Text("上次：$it", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+
                     // —— 状态核查 ——
                     item(key = "state-title") { SectionTitle("状态核查") }
                     item(key = "state-body") {
@@ -242,12 +277,32 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                         }
                     }
 
-                    // —— 验收清单（逐版本节） ——
+                    // —— 验收清单（逐版本节；旧版默认收起、最新版展开，热区仅箭头，不持久化） ——
                     AcceptanceConfig.checklists.forEach { checklist ->
+                        val expanded = expandedCodes[checklist.versionCode]
+                            ?: (checklist.versionCode == AcceptanceConfig.current.versionCode)
                         item(key = "cl-${checklist.versionCode}") {
+                            val chevronRotation by animateFloatAsState(
+                                targetValue = if (expanded) 180f else 0f,
+                                label = "chevron-${checklist.versionCode}",
+                            )
                             Column {
-                                SectionTitle("${checklist.versionName}（${checklist.versionCode}）")
-                                Text(checklist.summary, style = MaterialTheme.typography.bodySmall)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        SectionTitle("${checklist.versionName}（${checklist.versionCode}）")
+                                        Text(checklist.summary, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    // 热区只在箭头上：点标题不折叠（与设置页整卡热区是有意差异）
+                                    IconButton(
+                                        onClick = { expandedCodes[checklist.versionCode] = !expanded }
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.ExpandMore,
+                                            contentDescription = if (expanded) "收起" else "展开",
+                                            modifier = Modifier.rotate(chevronRotation),
+                                        )
+                                    }
+                                }
                                 val state = ui.state
                                 val checked = ui.checkedByCode[checklist.versionCode] ?: emptySet()
                                 val autoPass = checklist.items.count {
@@ -264,24 +319,46 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                                 HorizontalDivider(modifier = Modifier.padding(top = 6.dp))
                             }
                         }
-                        items(checklist.items, key = { "cl${checklist.versionCode}-${it.id}" }) { item ->
+                        if (expanded) items(checklist.items, key = { "cl${checklist.versionCode}-${it.id}" }) { item ->
                             when (item.kind) {
                                 CheckKind.MANUAL -> {
                                     val isChecked = item.id in (ui.checkedByCode[checklist.versionCode] ?: emptySet())
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { viewModel.toggleItem(checklist.versionCode, item.id) },
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Checkbox(
-                                            checked = isChecked,
-                                            onCheckedChange = { viewModel.toggleItem(checklist.versionCode, item.id) },
-                                        )
-                                        Column {
+                                    val wasInitiallyDone =
+                                        item.id in (ui.initiallyDone[checklist.versionCode] ?: emptySet())
+                                    if (isChecked && wasInitiallyDone) {
+                                        // 已勾项收起：重进后变单行紧凑（打勾当下不收）；点击反勾恢复完整行
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .alpha(0.55f)
+                                                .clickable { viewModel.toggleItem(checklist.versionCode, item.id) },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = "已勾选",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(14.dp))
                                             Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                                            item.hint?.let {
-                                                Text(it, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { viewModel.toggleItem(checklist.versionCode, item.id) },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Checkbox(
+                                                checked = isChecked,
+                                                onCheckedChange = { viewModel.toggleItem(checklist.versionCode, item.id) },
+                                            )
+                                            Column {
+                                                Text(item.title, style = MaterialTheme.typography.bodyMedium)
+                                                item.hint?.let {
+                                                    Text(it, style = MaterialTheme.typography.bodySmall)
+                                                }
                                             }
                                         }
                                     }

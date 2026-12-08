@@ -58,7 +58,11 @@ data class AcceptanceUiState(
     val smoke: AcceptancePrefs.SmokeReport? = null,
     val lastSeenVersionCode: Long = 0,
     val checkedByCode: Map<Long, Set<String>> = emptyMap(),
+    /** 弹窗打开时的已勾快照：会话内打勾不触发「已勾项收起」，退出重进后才生效（v2.9.19）。 */
+    val initiallyDone: Map<Long, Set<String>> = emptyMap(),
     val triggerResults: Map<String, String> = emptyMap(),
+    /** 上次一键验收摘要（v2.9.19）。 */
+    val oneClickResult: String? = null,
     val busy: Boolean = false,
     val message: String? = null,
     val pendingExport: AcceptanceViewModel.PendingReport? = null,
@@ -82,12 +86,21 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
         AcceptanceUiState(
             smoke = AcceptancePrefs.smokeReport(app),
             lastSeenVersionCode = AcceptancePrefs.lastSeenVersionCode(app),
+            oneClickResult = AcceptancePrefs.oneClickResult(app),
         )
     )
     val ui: StateFlow<AcceptanceUiState> = _ui.asStateFlow()
 
     init {
         refresh()
+    }
+
+    /** 弹窗打开时快照已勾集合（决定哪些条目以紧凑行渲染）；会话内不再更新，退出重进才生效。 */
+    fun beginSession() {
+        val snapshot = AcceptanceConfig.checklists.associate { c ->
+            c.versionCode to AcceptancePrefs.checkedIds(app, c.versionCode)
+        }
+        _ui.update { it.copy(initiallyDone = snapshot) }
     }
 
     fun refresh() {
@@ -125,11 +138,15 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
 
     fun runTrigger(triggerId: String) {
         if (_ui.value.busy) return
-        when (triggerId) {
-            AcceptanceConfig.TRIGGER_TEST_NOTIFICATION -> runTriggerJob(triggerId) {
-                if (!hasNotificationPermission()) {
-                    return@runTriggerJob "通知权限未开启，无法发送测试通知"
-                }
+        runTriggerJob(triggerId) { triggerBody(triggerId) }
+    }
+
+    /** 一键验收与手动点击共用的触发器正文：纯执行并返回结果文本（分发与 AcceptanceConfig 常量对齐）。 */
+    private suspend fun triggerBody(triggerId: String): String = when (triggerId) {
+        AcceptanceConfig.TRIGGER_TEST_NOTIFICATION -> {
+            if (!hasNotificationPermission()) {
+                "通知权限未开启，无法发送测试通知"
+            } else {
                 val manager = app.getSystemService(NotificationManager::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     manager.createNotificationChannel(
@@ -158,80 +175,80 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
                     .notify(NotificationIds.DAILY_SUMMARY + 10, notification)
                 "测试通知已发送（diagnostics 渠道）"
             }
+        }
 
-            AcceptanceConfig.TRIGGER_TEST_DRAFT -> runTriggerJob(triggerId) {
-                val repository = container.notificationDraftRepository
-                val text = "微信支付凭证：向测试商户付款 ¥12.34"
-                val draftId = repository.matchAndCreateDraft(
-                    packageName = NotificationDraftRepository.WECHAT_PACKAGE,
-                    title = "微信支付",
-                    text = text,
-                    postedAt = System.currentTimeMillis(),
-                    bypassEnabled = true
-                )
-                if (draftId != null) {
-                    DraftNotifications.post(app, draftId, text)
-                    "测试草稿已生成（book_draft 渠道），请到记账页查看"
-                } else {
-                    "测试草稿未生成，请检查内置规则"
-                }
+        AcceptanceConfig.TRIGGER_TEST_DRAFT -> {
+            val repository = container.notificationDraftRepository
+            val text = "微信支付凭证：向测试商户付款 ¥12.34"
+            val draftId = repository.matchAndCreateDraft(
+                packageName = NotificationDraftRepository.WECHAT_PACKAGE,
+                title = "微信支付",
+                text = text,
+                postedAt = System.currentTimeMillis(),
+                bypassEnabled = true
+            )
+            if (draftId != null) {
+                DraftNotifications.post(app, draftId, text)
+                "测试草稿已生成（book_draft 渠道），请到记账页查看"
+            } else {
+                "测试草稿未生成，请检查内置规则"
             }
+        }
 
-            AcceptanceConfig.TRIGGER_CANVAS_RUN_ONCE -> {
-                CanvasAutoImportScheduler.runOnceNow(app)
-                finishTrigger(
-                    triggerId,
-                    "已提交单轮测试任务（结果走通知；23 点后夜间窗口只跳过不拉取）"
-                )
-            }
+        AcceptanceConfig.TRIGGER_CANVAS_RUN_ONCE -> {
+            CanvasAutoImportScheduler.runOnceNow(app)
+            "已提交单轮测试任务（结果走通知；23 点后夜间窗口只跳过不拉取）"
+        }
 
-            AcceptanceConfig.TRIGGER_CANVAS_FULL_IMPORT -> runTriggerJob(triggerId) {
-                val r = container.canvasImportManager.import()
-                "导入完成（共 ${r.total} 个未截止作业）：${r.summary()}"
-            }
+        AcceptanceConfig.TRIGGER_CANVAS_FULL_IMPORT -> {
+            val r = container.canvasImportManager.import()
+            "导入完成（共 ${r.total} 个未截止作业）：${r.summary()}"
+        }
 
-            AcceptanceConfig.TRIGGER_STRONG_DEMO -> runTriggerJob(triggerId) {
-                val now = System.currentTimeMillis()
-                val spec = StrongCardSpec(
-                    type = StrongReminderCard.TYPE_REMINDER,
-                    typeCode = StrongReminderCard.typeCode(StrongReminderCard.TYPE_REMINDER),
-                    itemId = -1L,
-                    occurrenceKey = -1L,
-                    headline = "强提醒试弹",
-                    subtitle = "验收助手",
-                    statusLine = "这是一张验收试弹大卡，确认样式后划掉即可",
-                    cornerText = AcceptanceStateChecker.clock(now),
-                    colorHex = null,
-                    route = "",
-                    showFocusButton = false,
-                    showDoneButton = false,
-                    ttsText = "强提醒试播",
-                    silent = false
-                )
-                StrongReminderNotification.post(app, spec, ongoing = false)
-                "强提醒试弹已发（strong_reminder 渠道，不影响真实提醒）"
-            }
+        AcceptanceConfig.TRIGGER_STRONG_DEMO -> {
+            val now = System.currentTimeMillis()
+            val spec = StrongCardSpec(
+                type = StrongReminderCard.TYPE_REMINDER,
+                typeCode = StrongReminderCard.typeCode(StrongReminderCard.TYPE_REMINDER),
+                itemId = -1L,
+                occurrenceKey = -1L,
+                headline = "强提醒试弹",
+                subtitle = "验收助手",
+                statusLine = "这是一张验收试弹大卡，确认样式后划掉即可",
+                cornerText = AcceptanceStateChecker.clock(now),
+                colorHex = null,
+                route = "",
+                showFocusButton = false,
+                showDoneButton = false,
+                ttsText = "强提醒试播",
+                silent = false
+            )
+            StrongReminderNotification.post(app, spec, ongoing = false)
+            "强提醒试弹已发（strong_reminder 渠道，不影响真实提醒）"
+        }
 
-            AcceptanceConfig.TRIGGER_STRONG_TTS -> runTriggerJob(triggerId) {
-                if (!StrongReminderConfig.load(app).ttsEnabled) {
-                    return@runTriggerJob "TTS 总开关未开（设置 → 强提醒 → 语音播报）"
-                }
+        AcceptanceConfig.TRIGGER_STRONG_TTS -> {
+            if (!StrongReminderConfig.load(app).ttsEnabled) {
+                "TTS 总开关未开（设置 → 强提醒 → 语音播报）"
+            } else {
                 StrongTtsService.speakFromAlarm(app, "强提醒试播：这是一条验收测试语音。")
                 "已请求播报（走闹钟流；免扰时段默认静音）"
             }
-
-            AcceptanceConfig.TRIGGER_HEALTH_CHECK -> runTriggerJob(triggerId) {
-                HealthCheckReceiver.runCheck(app)
-                "健康检查已执行（结果走 monitor_health 通知；App 在前台时跳过补发）"
-            }
-
-            AcceptanceConfig.TRIGGER_WIDGET_REFRESH -> runTriggerJob(triggerId) {
-                QuickCheckInWidget().updateAll(app)
-                TodayTimetableWidget().updateAll(app)
-                TodaySummaryWidget().updateAll(app)
-                "桌面三卡已刷新"
-            }
         }
+
+        AcceptanceConfig.TRIGGER_HEALTH_CHECK -> {
+            HealthCheckReceiver.runCheck(app)
+            "健康检查已执行（结果走 monitor_health 通知；App 在前台时跳过补发）"
+        }
+
+        AcceptanceConfig.TRIGGER_WIDGET_REFRESH -> {
+            QuickCheckInWidget().updateAll(app)
+            TodayTimetableWidget().updateAll(app)
+            TodaySummaryWidget().updateAll(app)
+            "桌面三卡已刷新"
+        }
+
+        else -> "未知触发器：$triggerId"
     }
 
     private fun runTriggerJob(triggerId: String, block: suspend () -> String) {
@@ -272,6 +289,88 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
             AcceptancePrefs.markVersionSeen(app, currentVersionCode())
             _ui.update { it.copy(busy = false, message = "自检完成：${report.summaryLine()}") }
             refresh()
+        }
+    }
+
+    // ===== 一键验收（v2.9.19，B 档） =====
+
+    /**
+     * 一键跑完机器能做的部分：更新自检（smoke）→ 串行执行安全触发器（各隔 1 秒，避免通知互顶）
+     * → 生成报告自动进剪贴板 → 汇总存 Prefs。强提醒试弹/TTS 属感官打扰，不进一键流程（oneClickSafe = false）。
+     * 状态自检 PASS ≠ 行为验收通过：自动项与人工项在汇总里分开计数。
+     */
+    fun runOneClickAcceptance() {
+        if (_ui.value.busy) return
+        viewModelScope.launch {
+            _ui.update { it.copy(busy = true, message = "一键验收：采集中…") }
+            val snapshot = withContext(Dispatchers.IO) { collectState() }
+
+            val smoke = runCatching {
+                withContext(Dispatchers.IO) { AcceptanceSelfCheck.runSmoke(app, container) }
+            }.getOrElse {
+                AcceptancePrefs.SmokeReport(
+                    System.currentTimeMillis(), 0,
+                    listOf("自检执行失败：${it.message ?: "未知错误"}")
+                )
+            }
+            AcceptancePrefs.saveSmokeReport(app, smoke)
+            AcceptancePrefs.markVersionSeen(app, currentVersionCode())
+            _ui.update { it.copy(state = snapshot, smoke = smoke) }
+
+            val safeIds = AcceptanceConfig.oneClickTriggerIds
+            var failedCount = 0
+            safeIds.forEachIndexed { index, id ->
+                if (index > 0) delay(1_000)
+                val result = runCatching { withContext(Dispatchers.IO) { triggerBody(id) } }
+                    .getOrElse { "失败：${it.message ?: "未知错误"}" }
+                if (result.startsWith("失败：")) failedCount++
+                AcceptancePrefs.setTriggerResult(app, id, result)
+                _ui.update { st ->
+                    st.copy(
+                        triggerResults = st.triggerResults +
+                            (id to (AcceptancePrefs.triggerResult(app, id) ?: result)),
+                        message = "一键验收 ${index + 1}/${safeIds.size}：$result",
+                    )
+                }
+            }
+
+            val checked = AcceptanceConfig.checklists.associate { c ->
+                c.versionCode to AcceptancePrefs.checkedIds(app, c.versionCode)
+            }
+            val triggerResults = AcceptanceConfig.current.triggers.mapNotNull { t ->
+                AcceptancePrefs.triggerResult(app, t.id)?.let { r -> t.id to r }
+            }.toMap()
+            val report = AcceptanceStateChecker.buildReport(
+                state = snapshot,
+                smoke = smoke,
+                checkedByCode = checked,
+                triggerResults = triggerResults,
+                now = System.currentTimeMillis(),
+            )
+            withContext(Dispatchers.IO) {
+                val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("时账验收报告", report))
+            }
+
+            val autoItems = AcceptanceConfig.current.items.filter { it.kind == CheckKind.AUTO }
+            val autoPass = autoItems.count {
+                AcceptanceStateChecker.runAutoCheck(it.autoCheckerId, snapshot).result ==
+                    AcceptanceStateChecker.AutoResult.PASS
+            }
+            val manualTotal = AcceptanceConfig.current.items.count { it.kind == CheckKind.MANUAL }
+            val manualDone = checked[AcceptanceConfig.current.versionCode]?.size ?: 0
+            val summary = "自检 ${smoke.summaryLine()} · 自动项 $autoPass/${autoItems.size} · " +
+                "触发器 ${safeIds.size - failedCount}/${safeIds.size} · " +
+                "人工 $manualDone/$manualTotal（剩 ${manualTotal - manualDone} 项待勾）"
+            AcceptancePrefs.saveOneClickResult(app, summary)
+            _ui.update {
+                it.copy(
+                    busy = false,
+                    message = "一键验收完成：$summary · 报告已复制到剪贴板（${report.length} 字）",
+                    checkedByCode = checked,
+                    oneClickResult = AcceptancePrefs.oneClickResult(app),
+                )
+            }
         }
     }
 

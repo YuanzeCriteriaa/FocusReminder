@@ -23,6 +23,8 @@ data class TriggerDef(
     val id: String,
     val title: String,
     val description: String,
+    /** true = 无打扰，可进「一键验收」批跑（v2.9.19）；强提醒试弹/TTS 等感官打扰类保持 false。 */
+    val oneClickSafe: Boolean = false,
 )
 
 data class VersionChecklist(
@@ -55,16 +57,19 @@ object AcceptanceConfig {
             id = TRIGGER_CANVAS_RUN_ONCE,
             title = "Canvas 立即测试（单轮）",
             description = "拉取对比一轮、不落库，结果发通知。验证③⑤⑥用它。",
+            oneClickSafe = true,
         ),
         TriggerDef(
             id = TRIGGER_CANVAS_FULL_IMPORT,
             title = "Canvas 立即导入（全量）",
             description = "全量导入并入库。验证④用它。",
+            oneClickSafe = true,
         ),
         TriggerDef(
             id = TRIGGER_TEST_NOTIFICATION,
             title = "发送测试通知",
             description = "diagnostics 渠道发一条测试通知。",
+            oneClickSafe = true,
         ),
     )
 
@@ -73,6 +78,7 @@ object AcceptanceConfig {
             id = TRIGGER_TEST_DRAFT,
             title = "生成测试草稿",
             description = "合成一条记账通知草稿并落库，验证草稿链路。",
+            oneClickSafe = true,
         ),
         TriggerDef(
             id = TRIGGER_STRONG_DEMO,
@@ -88,13 +94,19 @@ object AcceptanceConfig {
             id = TRIGGER_HEALTH_CHECK,
             title = "立即健康检查",
             description = "跑一次 HealthCheckReceiver 并发结果通知。",
+            oneClickSafe = true,
         ),
         TriggerDef(
             id = TRIGGER_WIDGET_REFRESH,
             title = "刷新桌面小组件",
             description = "手动刷新全部桌面卡，验证组件渲染。",
+            oneClickSafe = true,
         ),
     )
+
+    /** 一键验收批跑清单（v2.9.19）：按声明顺序取安全项；强提醒试弹/TTS 不在其中，仍走手动。 */
+    val oneClickTriggerIds: List<String> =
+        allTriggers.filter { it.oneClickSafe }.map { it.id }
 
     val checklists: List<VersionChecklist> = listOf(
         VersionChecklist(
@@ -330,6 +342,50 @@ object AcceptanceConfig {
                     hint = "这四张收起时只有标题+箭头，无灰字摘要行。",
                 ),
             ),
+        ),
+        VersionChecklist(
+            versionName = "2.9.19",
+            versionCode = 45,
+            summary = "一键验收 + 验收清单折叠——一键跑安全触发器自动出报告，分区/已勾项可收起",
+            items = listOf(
+                CheckItem(
+                    id = "v19_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v19_oneclick_batch",
+                    title = "一键验收跑完 6 个安全触发器，报告自动进剪贴板",
+                    kind = CheckKind.MANUAL,
+                    hint = "点顶部「一键验收」：更新自检 → 测试通知/测试草稿/Canvas 单轮/Canvas 全量/健康检查/小组件刷新（各隔 1 秒）→ 完成后出汇总提示，剪贴板有完整 Markdown 报告。",
+                ),
+                CheckItem(
+                    id = "v19_oneclick_exclude",
+                    title = "一键验收不含强提醒试弹与 TTS 试播",
+                    kind = CheckKind.MANUAL,
+                    hint = "一键流程只跑 oneClickSafe = true 的触发器；强提醒试弹/TTS 试播仍在触发器区手动单独点。",
+                ),
+                CheckItem(
+                    id = "v19_section_collapse",
+                    title = "分区默认旧版收起、最新版展开；热区仅箭头",
+                    kind = CheckKind.MANUAL,
+                    hint = "打开验收助手只有 2.9.19 节展开；点分区标题文字不折叠，点右侧箭头才收起/展开，箭头转向有动画；收起态保留摘要与进度行。",
+                ),
+                CheckItem(
+                    id = "v19_done_collapse",
+                    title = "已勾项重进后收成单行紧凑，点紧凑行反勾恢复",
+                    kind = CheckKind.MANUAL,
+                    hint = "打勾当下条目保持完整行；退出验收助手再进入，之前勾过的项变「✓ + 标题」半透明单行；点该行反勾恢复完整行。",
+                ),
+                CheckItem(
+                    id = "v19_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含新增「安全触发器不含强提醒类」用例）。",
+                ),
+            ),
+            triggers = allTriggers,
         ),
     )
 

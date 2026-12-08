@@ -10,6 +10,35 @@
 > （MANUAL 项 + 该版本所需触发器），装机后用页面状态核查 / 手动触发器 / 打勾导出
 > 替代连电脑逐项手查；logcat/dumpsys 技术抽查只在助手读数存疑时做补充。
 
+## v2.9.19：一键验收 + 验收清单折叠（2026-12-08，**待装机验收**，code 45）
+
+> 需求（B 档拍板）：验收助手加「一键验收」——自动跑完机器能做的部分但不控制屏幕；
+> 另加两条 UI：版本分区可收起（**热区仅箭头**）、已勾项打勾后不立即收起（退出重进才收成单行）。
+
+- **一键验收（B 档）**：`AcceptanceViewModel.runOneClickAcceptance()`——采集快照 → 更新自检
+  smoke（复用 `AcceptanceSelfCheck.runSmoke`）→ **串行执行 6 个安全触发器**（各隔 1s：
+  测试通知/测试草稿/Canvas 单轮/Canvas 全量/健康检查/小组件刷新）→ buildReport 自动进剪贴板 →
+  汇总存 Prefs（`oneclick_at`/`oneclick_summary`）。强提醒试弹/TTS 试播属感官打扰**不进一键**
+  （`TriggerDef.oneClickSafe` 标记，`AcceptanceConfig.oneClickTriggerIds` 过滤，单测断言）。
+- **触发器分发重构**：`runTrigger` 的 when 体抽成 `triggerBody(id)`（suspend 纯执行返回文本），
+  手动点击与一键共用；两处 `return@runTriggerJob` 改为分支 if/else 表达式；
+  canvas_run_once 原直调 finishTrigger 改为统一走 runTriggerJob（行为等价，多套 busy/runCatching）。
+- **版本分区折叠**：Dialog 层 `remember { mutableStateMapOf<Long,Boolean>() }`，默认仅
+  `checklists.last()`（v2.9.19）展开、不持久化；**热区只在箭头 IconButton 上，点标题不折叠**
+  ——与设置页 SettingsCard 整卡热区（v2.9.18 定稿「勿再改小」）是**有意差异**，两条互不影响。
+  条目 items 用 `if (expanded) items(...)` 条件发射；收起态保留 summary+进度行+箭头转向动画。
+- **已勾项单行收起**：`beginSession()` 在弹窗打开时快照 checkedByCode 进 `UiState.initiallyDone`
+  （会话内不更新）→ 渲染时「当前已勾 ∧ 打开时已勾」才渲染紧凑行（✓ Icon+标题，整行 alpha 0.55，
+  hint 隐藏；点行=反勾恢复完整行）。本会话新勾的保持完整行，退出重进才收。
+- **版本节 v45**：1 AUTO（CHECK_DB）+ 5 MANUAL（一键批跑/排除项/分区折叠/勾后收起/单测），
+  triggers = allTriggers。AcceptanceConfigTest：44→45、byVersionCode 加 45、
+  新增「安全触发器不含强提醒类」用例。
+- **验收**：单测 130 全过（129+1），assembleDebug 通过。装机后**用一键验收本身做本版验收**
+  （自举）：确认批跑顺序间隔、剪贴板报告、折叠热区、勾后收起时序。
+- **一键验收边界**：状态自检 PASS ≠ 行为验收通过（汇总里自动项/人工项分开计数）；
+  已排程闹钟查不到（查库近似）；渠道惰性创建=提示非 FAIL。C 档（事件埋点表让「通知已发出」
+  可自动判）未做，可行性结论见记忆 one-click-acceptance-feasibility。
+
 ## v2.9.18：设置页分区折叠（2026-12-08，**待装机验收**，code 44）
 
 > 需求：设置页每个分区可展开/收起，默认收起。三问用户拍板：**每次进入全收起（不持久化）/

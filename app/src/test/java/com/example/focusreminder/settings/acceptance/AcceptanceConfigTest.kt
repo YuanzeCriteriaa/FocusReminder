@@ -58,7 +58,7 @@ class AcceptanceConfigTest {
     @Test
     fun `当前版本为清单最后一节`() {
         assertEquals(AcceptanceConfig.checklists.last(), AcceptanceConfig.current)
-        assertEquals(44L, AcceptanceConfig.current.versionCode)
+        assertEquals(45L, AcceptanceConfig.current.versionCode)
     }
 
     @Test
@@ -67,6 +67,15 @@ class AcceptanceConfigTest {
         assertEquals(42L, AcceptanceConfig.byVersionCode(42)?.versionCode)
         assertEquals(43L, AcceptanceConfig.byVersionCode(43)?.versionCode)
         assertEquals(44L, AcceptanceConfig.byVersionCode(44)?.versionCode)
+        assertEquals(45L, AcceptanceConfig.byVersionCode(45)?.versionCode)
         assertNull(AcceptanceConfig.byVersionCode(999))
+    }
+
+    @Test
+    fun `一键验收安全触发器不含强提醒试弹与 TTS`() {
+        val safe = AcceptanceConfig.oneClickTriggerIds.toSet()
+        assertTrue(AcceptanceConfig.TRIGGER_STRONG_DEMO !in safe)
+        assertTrue(AcceptanceConfig.TRIGGER_STRONG_TTS !in safe)
+        assertEquals(6, safe.size)
     }
 }
