@@ -625,16 +625,18 @@ private fun SettingsCard(
         label = "settingsChevron"
     )
     Card(Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .padding(20.dp)
-                .animateContentSize(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Column(modifier = Modifier.animateContentSize()) {
+            // 热区 = 整张收起卡（含边距）：clickable 必须在 padding 之前，贴边可点、波纹到边
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle),
+                    .clickable(onClick = onToggle)
+                    .padding(
+                        start = 20.dp,
+                        top = 20.dp,
+                        end = 20.dp,
+                        bottom = if (expanded) 10.dp else 20.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
@@ -662,7 +664,12 @@ private fun SettingsCard(
                 )
             }
             if (expanded) {
-                content()
+                Column(
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    content()
+                }
             }
         }
     }

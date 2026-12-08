@@ -32,6 +32,9 @@
   与「测试 dbVersion 要跟 EXPECTED 同步」同类坑。
 - **验收**：清单已入 `AcceptanceConfig`（v2.9.18 节，1 AUTO + 6 MANUAL：默认收起/展开收起动画/
   摘要实时/独立展开/旋转保留重进收起/无摘要卡）。单测 129 全过，assembleDebug 通过。
+- **热区修复（用户验收反馈）**：初版 `clickable` 在 20dp padding 外圈之内，卡片四周 20dp 是
+  死区。改为 padding 拆回头部/内容两段、`clickable` 置于 padding **之前**——热区覆盖整张收起卡
+  （贴边可点、波纹到边）；展开时头部底 padding 收到 10dp 保持原「标题→内容 10dp」节奏。
 
 ## v2.9.17：记账附件（2026-12-07，**已装机验收通过**，code 43）
 
