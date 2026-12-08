@@ -10,6 +10,29 @@
 > （MANUAL 项 + 该版本所需触发器），装机后用页面状态核查 / 手动触发器 / 打勾导出
 > 替代连电脑逐项手查；logcat/dumpsys 技术抽查只在助手读数存疑时做补充。
 
+## v2.9.18：设置页分区折叠（2026-12-08，**待装机验收**，code 44）
+
+> 需求：设置页每个分区可展开/收起，默认收起。三问用户拍板：**每次进入全收起（不持久化）/
+> 收起带状态摘要/独立展开（非手风琴）**。纯 UI 改动，不碰业务与数据库。
+
+- **单文件改动 `settings/SettingsScreen.kt`**：`SettingsCard` 加 `expanded/onToggle/summary`
+  三参——头部行可点、右侧 `ExpandMore` 箭头 `animateFloatAsState` 转 180°、内容
+  `if (expanded)` + `Modifier.animateContentSize()`；摘要仅收起时显示（labelMedium 灰字）。
+  展开状态 = Screen 层 `rememberSaveable { mutableStateOf(emptySet<String>()) }` + `toggleSection`
+  （item 键即分区标题；不持久化故旋转不丢、冷启动全收起）。
+- **摘要口径**（全部从已有 state 推导，零新查询）：权限与监控 `N/5 已开启`（五权限计数）、
+  免扰时段 `已开启 HH:mm–HH:mm/未配置时段/已关闭`、记账每日提醒 `已开启 HH:mm/已关闭`、
+  强提醒 `已开启/已关闭`、课程作业导入 `已配置/未配置`（按 token 非空）、桌面小组件
+  `已选 N 分类`（空则不显示）；强拦截/数据与备份/诊断/验收助手/隐私与关于为纯动作卡无摘要。
+  新增私有 `formatMinuteOfDay`（Locale.ROOT HH:mm）。
+- **坑与注意**：①强提醒卡的 `StrongReminderConfig.load` remember 从内容 lambda 提到 item 层——
+  收起后内容不重组，摘要仍需读总开关；②`rememberSaveable { mutableStateOf(setOf()) }` 的
+  Set 走 Serializable 存 Bundle，可直接用；③收起会销毁卡内容——各卡均「改动即持久化」，
+  无未保存状态丢失风险；④`AcceptanceConfigTest` 硬编码当前 versionCode（43→44），
+  与「测试 dbVersion 要跟 EXPECTED 同步」同类坑。
+- **验收**：清单已入 `AcceptanceConfig`（v2.9.18 节，1 AUTO + 6 MANUAL：默认收起/展开收起动画/
+  摘要实时/独立展开/旋转保留重进收起/无摘要卡）。单测 129 全过，assembleDebug 通过。
+
 ## v2.9.17：记账附件（2026-12-07，**已装机验收通过**，code 43）
 
 > 需求：记账备注可挂图片/视频。设计三问用户拍板：①**拍照+相册**（视频仅相册选，不录像）；

@@ -10,6 +10,8 @@ import android.widget.Toast
 import com.example.focusreminder.settings.acceptance.AcceptanceDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,11 +23,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,9 +45,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -77,6 +84,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     var showRulesDialog by remember { mutableStateOf(false) }
     var showOverlaySettings by remember { mutableStateOf(false) }
     val ruleViewModel: NotificationRuleViewModel = viewModel()
+
+    // v2.9.18 分区折叠：已展开分区名集合（不持久化，冷启动/重进全收起；旋转不丢）
+    var expandedSections by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    fun toggleSection(title: String) {
+        expandedSections = if (title in expandedSections) expandedSections - title
+        else expandedSections + title
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -187,7 +201,19 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
-            SettingsCard("权限与监控") {
+            val permissionGranted = listOf(
+                state.accessibilityEnabled,
+                state.batteryOptimizationIgnored,
+                state.notificationPermission,
+                state.exactAlarmAllowed,
+                state.notificationListenerEnabled
+            ).count { it }
+            SettingsCard(
+                "权限与监控",
+                expanded = "权限与监控" in expandedSections,
+                onToggle = { toggleSection("权限与监控") },
+                summary = "$permissionGranted/5 已开启"
+            ) {
                 StatusRow(
                     title = "无障碍服务",
                     description = "用于检测目标应用前台停留并提醒",
@@ -261,7 +287,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
-            SettingsCard("强拦截") {
+            SettingsCard(
+                "强拦截",
+                expanded = "强拦截" in expandedSections,
+                onToggle = { toggleSection("强拦截") }
+            ) {
                 Text(
                     "达到阈值先通知，宽限结束后仍停留在目标应用则显示全屏遮罩；" +
                         "遮罩不能滑动关闭，倒计时后自动回桌面。现有规则默认启用，可在规则编辑中改回仅通知。",
@@ -276,23 +306,37 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
-            QuietHoursCard(context)
+            QuietHoursCard(
+                context,
+                expanded = "免扰时段" in expandedSections,
+                onToggle = { toggleSection("免扰时段") }
+            )
         }
 
         item {
-            DailySummaryCard(context)
+            DailySummaryCard(
+                context,
+                expanded = "记账每日提醒" in expandedSections,
+                onToggle = { toggleSection("记账每日提醒") }
+            )
         }
 
         item {
             // v2.9.14 强提醒：总开关/提前量/四条文案模板/TTS 设置（条目开关与选色在各编辑器）
-            SettingsCard("强提醒") {
-                var config by remember {
-                    mutableStateOf(com.example.focusreminder.core.strongreminder.StrongReminderConfig.load(context))
-                }
-                fun save(new: com.example.focusreminder.core.strongreminder.StrongReminderConfig.Config) {
-                    config = new
-                    com.example.focusreminder.core.strongreminder.StrongReminderConfig.save(context, new)
-                }
+            // v2.9.18 config 提到卡内容之外：收起时内容不重组，摘要行仍需读总开关
+            var config by remember {
+                mutableStateOf(com.example.focusreminder.core.strongreminder.StrongReminderConfig.load(context))
+            }
+            fun save(new: com.example.focusreminder.core.strongreminder.StrongReminderConfig.Config) {
+                config = new
+                com.example.focusreminder.core.strongreminder.StrongReminderConfig.save(context, new)
+            }
+            SettingsCard(
+                "强提醒",
+                expanded = "强提醒" in expandedSections,
+                onToggle = { toggleSection("强提醒") },
+                summary = if (config.masterEnabled) "已开启" else "已关闭"
+            ) {
                 Text(
                     "到点弹 Wakeup 式大卡并语音播报（课程/日程/待办/提醒逐条开启，入口在各编辑器与课程详情）。" +
                         "豁免免扰照弹；走闹钟音量。",
@@ -420,11 +464,19 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
-            CanvasImportCard(viewModel)
+            CanvasImportCard(
+                viewModel,
+                expanded = "课程作业导入" in expandedSections,
+                onToggle = { toggleSection("课程作业导入") }
+            )
         }
 
         item {
-            SettingsCard("数据与备份") {
+            SettingsCard(
+                "数据与备份",
+                expanded = "数据与备份" in expandedSections,
+                onToggle = { toggleSection("数据与备份") }
+            ) {
                 Text(
                     "备份包含专注规则与统计、记账账户/分类/流水/预算/导入批次、" +
                         "日历日程/截止/提醒/待办、记账附件（仅 ZIP）。文件只写入你选择的位置。",
@@ -471,11 +523,19 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
-            WidgetQuickCard(context)
+            WidgetQuickCard(
+                context,
+                expanded = "桌面小组件" in expandedSections,
+                onToggle = { toggleSection("桌面小组件") }
+            )
         }
 
         item {
-            SettingsCard("诊断") {
+            SettingsCard(
+                "诊断",
+                expanded = "诊断" in expandedSections,
+                onToggle = { toggleSection("诊断") }
+            ) {
                 Text(
                     "专注规则 ${state.focusRuleCount} 条 · 流水 ${state.transactionCount} 笔 · " +
                         "日程 ${state.eventCount} 个 · 截止 ${state.taskCount} 个 · " +
@@ -509,7 +569,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             // 验收助手入口（v2.9.16）：全屏 Dialog 子页；open 状态记在 item 内即可——
             // Dialog 打开期间本 item 必然在屏（Dialog 遮挡背后内容，无法滚动回收）。
             val showAcceptance = remember { mutableStateOf(false) }
-            SettingsCard("验收助手") {
+            SettingsCard(
+                "验收助手",
+                expanded = "验收助手" in expandedSections,
+                onToggle = { toggleSection("验收助手") }
+            ) {
                 Button(
                     onClick = { showAcceptance.value = true },
                     modifier = Modifier.fillMaxWidth()
@@ -526,7 +590,11 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
-            SettingsCard("隐私与关于") {
+            SettingsCard(
+                "隐私与关于",
+                expanded = "隐私与关于" in expandedSections,
+                onToggle = { toggleSection("隐私与关于") }
+            ) {
                 Text(
                     "FocusBook 本地优先：所有规则、流水和日程只保存在本机，不上传数据、不需要账号。" +
                         "唯一的联网功能是「课程作业导入」：手动导入或开启自动同步（昼间每小时）时访问课程平台 API。" +
@@ -547,22 +615,62 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
 @Composable
 private fun SettingsCard(
     title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    summary: String? = null,
     content: @Composable () -> Unit
 ) {
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "settingsChevron"
+    )
     Card(Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier
+                .padding(20.dp)
+                .animateContentSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            content()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (!expanded && summary != null) {
+                        Text(
+                            summary,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Icon(
+                    Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "收起" else "展开",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.rotate(chevronRotation)
+                )
+            }
+            if (expanded) {
+                content()
+            }
         }
     }
 }
+
+/** 「已开启 23:05–07:00」类摘要用：分钟数 → HH:mm。 */
+private fun formatMinuteOfDay(minutes: Int): String =
+    String.format(java.util.Locale.ROOT, "%02d:%02d", minutes / 60, minutes % 60)
 
 @Composable
 private fun StatusRow(
@@ -629,7 +737,11 @@ private fun openNotificationListenerSettings(context: android.content.Context) {
 
 /** 免扰时段设置：时段内到点的提醒类通知顺延到时段结束再发。 */
 @Composable
-private fun QuietHoursCard(context: android.content.Context) {
+private fun QuietHoursCard(
+    context: android.content.Context,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
     var config by remember {
         mutableStateOf(QuietHours.load(context))
     }
@@ -644,7 +756,17 @@ private fun QuietHoursCard(context: android.content.Context) {
             app.container.todoRepository.rescheduleAll()
         }
     }
-    SettingsCard("免扰时段") {
+    val quietSummary = when {
+        !config.enabled -> "已关闭"
+        config.startMinutes == config.endMinutes -> "未配置时段"
+        else -> "已开启 ${formatMinuteOfDay(config.startMinutes)}–${formatMinuteOfDay(config.endMinutes)}"
+    }
+    SettingsCard(
+        "免扰时段",
+        expanded = expanded,
+        onToggle = onToggle,
+        summary = quietSummary
+    ) {
         Text(
             "时段内到点的提醒类通知（日程、待办、提醒）会顺延到时段结束再发；" +
                 "截止到点原点触发，不受免扰影响；专注遮罩等已在进行的强拦截不受影响。",
@@ -692,7 +814,11 @@ private fun QuietHoursCard(context: android.content.Context) {
 
 /** 课程作业导入（v2.9.8）：从 Canvas 导入未截止作业；v2.9.15 起支持昼间每小时自动导入。 */
 @Composable
-private fun CanvasImportCard(viewModel: SettingsViewModel) {
+private fun CanvasImportCard(
+    viewModel: SettingsViewModel,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
     val canvas by viewModel.canvasState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // 「立即测试」触发计数：Worker 异步跑完后分两次刷新状态行
@@ -719,7 +845,12 @@ private fun CanvasImportCard(viewModel: SettingsViewModel) {
         viewModel.saveCanvasConfig(canvas.config.copy(baseUrl = url, token = key))
     }
 
-    SettingsCard("课程作业导入") {
+    SettingsCard(
+        "课程作业导入",
+        expanded = expanded,
+        onToggle = onToggle,
+        summary = if (canvas.config.token.isNotBlank()) "已配置" else "未配置"
+    ) {
         Text(
             "从 Canvas 课程平台（canvas.westlake.edu.cn）把未截止的作业导入为「作业」：" +
                 "截止前通知栏常驻汇总提醒、到点弹强提醒、可在日历页勾选完成。" +
@@ -816,7 +947,11 @@ private fun CanvasImportCard(viewModel: SettingsViewModel) {
 
 /** 每日记账汇总提醒：开关 + 每日时间（默认 21:30），改后立即重排 WorkManager 任务。 */
 @Composable
-private fun DailySummaryCard(context: android.content.Context) {
+private fun DailySummaryCard(
+    context: android.content.Context,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
     var config by remember {
         mutableStateOf(DailySummaryConfig.load(context))
     }
@@ -825,7 +960,12 @@ private fun DailySummaryCard(context: android.content.Context) {
         DailySummaryConfig.save(context, updated)
         DailySummaryScheduler.schedule(context, updated)
     }
-    SettingsCard("记账每日提醒") {
+    SettingsCard(
+        "记账每日提醒",
+        expanded = expanded,
+        onToggle = onToggle,
+        summary = if (config.enabled) "已开启 ${formatMinuteOfDay(config.minuteOfDay)}" else "已关闭"
+    ) {
         Text(
             "每天在设定时间推送当日记账汇总（支出/收入/预算），点击通知可去记账。",
             style = MaterialTheme.typography.bodySmall,
@@ -858,7 +998,11 @@ private fun DailySummaryCard(context: android.content.Context) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WidgetQuickCard(context: Context) {
+private fun WidgetQuickCard(
+    context: Context,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
     val app = context.applicationContext as? FocusBookApplication ?: return
     val container = app.container
     val scope = rememberCoroutineScope()
@@ -876,7 +1020,12 @@ private fun WidgetQuickCard(context: Context) {
         scope.launch { runCatching { QuickCheckInWidget().updateAll(context) } }
     }
 
-    SettingsCard("桌面小组件") {
+    SettingsCard(
+        "桌面小组件",
+        expanded = expanded,
+        onToggle = onToggle,
+        summary = if (selectedIds.isNotEmpty()) "已选 ${selectedIds.size} 分类" else null
+    ) {
         Text(
             "桌面添加「快捷打卡」卡（2×2）：点分类按钮直达记账页预填弹窗。" +
                 "长按桌面空白处 → 小组件 → 时账。",

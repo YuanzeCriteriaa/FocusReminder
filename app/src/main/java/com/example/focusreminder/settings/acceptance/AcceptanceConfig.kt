@@ -282,6 +282,55 @@ object AcceptanceConfig {
                 ),
             ),
         ),
+        VersionChecklist(
+            versionName = "2.9.18",
+            versionCode = 44,
+            summary = "设置页分区折叠——默认全收起、点标题行展开、收起带状态摘要",
+            items = listOf(
+                CheckItem(
+                    id = "v18_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v18_default_collapsed",
+                    title = "进入设置页 11 个分区全部默认收起",
+                    kind = CheckKind.MANUAL,
+                    hint = "冷启动进设置页：所有卡只剩标题行（带摘要的显示灰字摘要）+ 右侧向下箭头。",
+                ),
+                CheckItem(
+                    id = "v18_toggle",
+                    title = "点标题行展开/再点收起，箭头转向且动画流畅",
+                    kind = CheckKind.MANUAL,
+                    hint = "点「权限与监控」展开五项权限，箭头转 180°；再点收起。展开/收起高度过渡应平滑。",
+                ),
+                CheckItem(
+                    id = "v18_summary_live",
+                    title = "摘要实时反映开关状态",
+                    kind = CheckKind.MANUAL,
+                    hint = "展开「免扰时段」开开关并设时段 → 收起后摘要应为「已开启 HH:mm–HH:mm」；关掉再收起应显示「已关闭」。",
+                ),
+                CheckItem(
+                    id = "v18_independent",
+                    title = "多张卡可同时展开，互不影响",
+                    kind = CheckKind.MANUAL,
+                    hint = "同时展开「数据与备份」「强提醒」：滚动能各自保持展开；导出按钮/文案编辑功能正常。",
+                ),
+                CheckItem(
+                    id = "v18_rotation",
+                    title = "旋转屏幕保留展开状态；退出重进全收起",
+                    kind = CheckKind.MANUAL,
+                    hint = "展开几张卡后旋转手机：展开状态不丢；退出设置页再进：全部恢复收起。",
+                ),
+                CheckItem(
+                    id = "v18_no_summary_cards",
+                    title = "无状态卡只显示标题（强拦截/诊断/验收助手/隐私与关于）",
+                    kind = CheckKind.MANUAL,
+                    hint = "这四张收起时只有标题+箭头，无灰字摘要行。",
+                ),
+            ),
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */
