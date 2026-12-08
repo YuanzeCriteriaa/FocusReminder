@@ -30,8 +30,11 @@
 - **已勾项单行收起**：`beginSession()` 在弹窗打开时快照 checkedByCode 进 `UiState.initiallyDone`
   （会话内不更新）→ 渲染时「当前已勾 ∧ 打开时已勾」才渲染紧凑行（✓ Icon+标题，整行 alpha 0.55，
   hint 隐藏；点行=反勾恢复完整行）。本会话新勾的保持完整行，退出重进才收。
-- **版本节 v45**：1 AUTO（CHECK_DB）+ 5 MANUAL（一键批跑/排除项/分区折叠/勾后收起/单测），
-  triggers = allTriggers。AcceptanceConfigTest：44→45、byVersionCode 加 45、
+- **手动触发器区移除（装机前定稿，用户拍板整区全删）**：安全触发器由一键验收串行执行后手动区已冗余——
+  Dialog 整节删除，`runTrigger`/`runTriggerJob`/`finishTrigger` 一并移除，`triggerBody` 仅剩一键调用；
+  强提醒试弹/TTS 无手动入口，强提醒链路由 CHECK_NEXT_STRONG 与 smoke 验证；报告「触发器上次结果」节保留。
+- **版本节 v45**：1 AUTO（CHECK_DB）+ 6 MANUAL（一键批跑/排除项/手动区移除/分区折叠/勾后收起/单测），
+  triggers = allTriggers（报告标题映射用）。AcceptanceConfigTest：44→45、byVersionCode 加 45、
   新增「安全触发器不含强提醒类」用例。
 - **验收**：单测 130 全过（129+1），assembleDebug 通过。装机后**用一键验收本身做本版验收**
   （自举）：确认批跑顺序间隔、剪贴板报告、折叠热区、勾后收起时序。

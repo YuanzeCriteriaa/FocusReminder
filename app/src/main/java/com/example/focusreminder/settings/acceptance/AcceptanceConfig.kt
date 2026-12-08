@@ -364,7 +364,13 @@ object AcceptanceConfig {
                     id = "v19_oneclick_exclude",
                     title = "一键验收不含强提醒试弹与 TTS 试播",
                     kind = CheckKind.MANUAL,
-                    hint = "一键流程只跑 oneClickSafe = true 的触发器；强提醒试弹/TTS 试播仍在触发器区手动单独点。",
+                    hint = "一键流程只跑 oneClickSafe = true 的触发器；强提醒试弹/TTS 试播不进一键，也无手动入口（见下一条）。",
+                ),
+                CheckItem(
+                    id = "v19_triggers_removed",
+                    title = "手动触发器区已整区移除（一键验收替代）",
+                    kind = CheckKind.MANUAL,
+                    hint = "验收助手页面不再有「手动触发器」一节；强提醒试弹/TTS 不再提供手动入口，强提醒链路由 AUTO 项与 smoke 验证。",
                 ),
                 CheckItem(
                     id = "v19_section_collapse",

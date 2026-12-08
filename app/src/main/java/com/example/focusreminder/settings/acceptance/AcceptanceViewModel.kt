@@ -71,7 +71,7 @@ data class AcceptanceUiState(
 /**
  * 验收助手（v2.9.16）ViewModel：
  * - refresh() 采集装机状态快照（版本/DB/权限/渠道/周期任务/下一提醒/条数）；
- * - runTrigger() 按 AcceptanceConfig 的触发器 id 分发，结果记入 Prefs；
+ * - runOneClickAcceptance() 一键跑更新自检 + 安全触发器，结果记入 Prefs；
  * - 导出 = 复制到剪贴板 + SAF 存文件（Markdown 报告由 AcceptanceStateChecker 纯函数生成）。
  * Android 侧采集集中在 [AcceptanceSelfCheck]（启动自检共用同一套）。
  */
@@ -134,14 +134,9 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    // ===== 触发器分发 =====
+    // ===== 触发器执行体（一键验收用；手动触发器区已于 v2.9.19 移除） =====
 
-    fun runTrigger(triggerId: String) {
-        if (_ui.value.busy) return
-        runTriggerJob(triggerId) { triggerBody(triggerId) }
-    }
-
-    /** 一键验收与手动点击共用的触发器正文：纯执行并返回结果文本（分发与 AcceptanceConfig 常量对齐）。 */
+    /** 一键验收的触发器执行体：纯执行并返回结果文本（分发与 AcceptanceConfig 常量对齐）。 */
     private suspend fun triggerBody(triggerId: String): String = when (triggerId) {
         AcceptanceConfig.TRIGGER_TEST_NOTIFICATION -> {
             if (!hasNotificationPermission()) {
@@ -249,26 +244,6 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
         }
 
         else -> "未知触发器：$triggerId"
-    }
-
-    private fun runTriggerJob(triggerId: String, block: suspend () -> String) {
-        viewModelScope.launch {
-            _ui.update { it.copy(busy = true) }
-            val result = runCatching { withContext(Dispatchers.IO) { block() } }
-                .getOrElse { "失败：${it.message ?: "未知错误"}" }
-            finishTrigger(triggerId, result)
-        }
-    }
-
-    private fun finishTrigger(triggerId: String, result: String) {
-        AcceptancePrefs.setTriggerResult(app, triggerId, result)
-        _ui.update { st ->
-            st.copy(
-                busy = false,
-                message = result,
-                triggerResults = st.triggerResults + (triggerId to (AcceptancePrefs.triggerResult(app, triggerId) ?: result)),
-            )
-        }
     }
 
     // ===== 更新自检（手动重跑） =====

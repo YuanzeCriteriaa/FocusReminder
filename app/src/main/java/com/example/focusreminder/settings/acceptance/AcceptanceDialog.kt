@@ -50,7 +50,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 
 /**
  * 验收助手（v2.9.16）：设置页子页，全屏 Dialog（照 notifications/ui/NotificationRulesDialog 样板）。
- * 分区：更新自检横幅（异常标红）→ 状态核查 → 手动触发器 → 版本验收清单（AUTO 亮灯 / MANUAL 打勾）→ 导出。
+ * 分区：一键验收 → 更新自检横幅（异常标红）→ 状态核查 → 版本验收清单（AUTO 亮灯 / MANUAL 打勾）→ 导出。
+ * （手动触发器区已在 v2.9.19 移除——安全触发器由一键验收串行执行，强提醒试弹/TTS 不再提供手动入口。）
  * 不加 BackHandler（项目惯例：返回键自然关 Dialog，不碰 predictive back 修复）。
  */
 @Composable
@@ -180,7 +181,7 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                                 ) { Text(if (ui.busy) "一键验收…" else "一键验收") }
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    "自检 + 6 个安全触发器串行跑完，报告自动进剪贴板；强提醒试弹/TTS 仍需手动。",
+                                    "自检 + 6 个安全触发器串行跑完，报告自动进剪贴板（强提醒试弹/TTS 不在其中）。",
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -255,24 +256,6 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                                     "数据条数：${state.daoCounts.joinToString(" / ") { "${it.first} ${it.second}" }}",
                                     style = MaterialTheme.typography.bodySmall,
                                 )
-                            }
-                        }
-                    }
-
-                    // —— 触发器 ——
-                    item(key = "trigger-title") { SectionTitle("手动触发器") }
-                    items(AcceptanceConfig.current.triggers, key = { "trigger-${it.id}" }) { trigger ->
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Button(
-                                    onClick = { viewModel.runTrigger(trigger.id) },
-                                    enabled = !ui.busy,
-                                ) { Text(trigger.title) }
-                                Spacer(Modifier.width(10.dp))
-                                Text(trigger.description, style = MaterialTheme.typography.bodySmall)
-                            }
-                            ui.triggerResults[trigger.id]?.let { last ->
-                                Text("上次：$last", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
