@@ -38,7 +38,8 @@
 - **验收**：AcceptanceConfig 追加 v47 节（1 AUTO + 10 MANUAL：六 tab/空壳页/三态卡/三页
   静默抽查/豁免照发/小组件文案/渠道名/单测），AcceptanceConfigTest 同步 47；
   **单测 134 全过**（130+4：PageDisplayConfigTest）。
-- **坑与待办**：①监控新图标待用户出图（SVG/PNG→VectorDrawable 替换占位）；②强提醒链
+- **坑与待办**：①监控底栏图标已定稿换 **MonitorHeart**（12-11 渲染图四选一用户拍板，
+  c281a7f，见记忆「v2.9.21 开工确认」节）；②强提醒链
   reconcile 有 2 秒节流，紧邻操作可能跳过一轮（与总开关既有行为一致）；③提醒(30xxx)按
   「随日历页」闸，如要独立成页另说；④B 切片（统计折叠+两挂起项）、C 切片（AI 底座）见
   next-batch-backlog-decisions，C 切片会话开场记得「继续问 PowerCal 保留项」。
