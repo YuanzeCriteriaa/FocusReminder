@@ -57,7 +57,7 @@ object ReminderNotification {
         )
         val lead = when (kind) {
             KIND_ADVANCE -> "还有 ${item.advanceMinutes} 分钟 · $timeText"
-            KIND_REPEAT -> "还没完成 · 第 ${occurrence.repeatCount} 次提醒 · $timeText"
+            KIND_REPEAT -> "第 ${occurrence.repeatCount} 次提醒 · $timeText"
             KIND_FINAL -> "本次提醒未确认 · $timeText"
             else -> "到时间了 · $timeText"
         }
@@ -179,7 +179,7 @@ object ReminderNotification {
         }
         val statusLine = when (kind) {
             KIND_ADVANCE -> "还有 ${item.advanceMinutes} 分钟 · $timeText"
-            KIND_REPEAT -> "还没完成 · 第 ${occurrence.repeatCount} 次提醒"
+            KIND_REPEAT -> "第 ${occurrence.repeatCount} 次提醒"
             KIND_FINAL -> "本次提醒未确认"
             else -> "到时间了"
         }

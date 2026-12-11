@@ -145,7 +145,7 @@ class CalendarReminderReceiver : BroadcastReceiver() {
         private const val SNOOZE_MINUTES = 10
 
         private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
-        private val DATE_FORMAT = DateTimeFormatter.ofPattern("M 月 d 日", Locale.getDefault())
+        private val DATE_FORMAT = DateTimeFormatter.ofPattern("M月d日", Locale.getDefault())
 
         /**
          * 划掉后的重发恢复：提醒行发出后即删（deleteReminder），无法凭 DB 的

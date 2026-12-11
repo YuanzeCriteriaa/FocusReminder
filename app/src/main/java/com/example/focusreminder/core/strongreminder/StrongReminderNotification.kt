@@ -20,7 +20,7 @@ import com.example.focusreminder.core.notification.NotificationIds
 object StrongReminderNotification {
     const val CHANNEL_ID = "strong_reminder"
     const val CHANNEL_NAME = "强提醒"
-    const val CHANNEL_DESC = "强提醒：Wakeup 式大卡到点提醒（课程/日程/待办/提醒通用）"
+    const val CHANNEL_DESC = "强提醒：大卡到点提醒（课程/日程/待办/提醒通用）"
 
     const val ACTION_FOCUS = "com.example.focusreminder.strongreminder.ACTION_FOCUS"
     const val ACTION_TODO_DONE = "com.example.focusreminder.strongreminder.ACTION_TODO_DONE"
