@@ -10,6 +10,39 @@
 > （MANUAL 项 + 该版本所需触发器），装机后用页面状态核查 / 手动触发器 / 打勾导出
 > 替代连电脑逐项手查；logcat/dumpsys 技术抽查只在助手读数存疑时做补充。
 
+## v2.9.21：页面三态 A 切片（2026-12-11，**待装机验收**，code 47）
+
+> 「专注」更名「监控」+ 新「专注」空壳页 + 底栏四页三态。设计于 2026-12-10 grilling
+> 定稿（见记忆 next-batch-backlog-decisions），本会话开场读完知乎三帖确认设计自洽；
+> 会话内新增三决策：**专注空壳页进底栏第 6 tab（放监控旁）**、**监控新图标用户出图**
+> （暂用 Icons.Outlined.Visibility 占位）、**设置页不参与三态**（防藏了进不去）。
+
+- **三态语义**（core/notification/PageDisplayConfig.kt，prefs "page_display"）：
+  显示 / 隐藏（只抽底栏 tab，通知照常）/ 静默（隐藏且暂停该页打扰=通知、提醒、强执行；
+  **数据一律不删、统计采集照跑**）。UI 订阅 StateFlow，后台组件 `load()` 直读 prefs。
+- **闸门接线**（MUTED 才拦）：日历页=TaskDue/Todo/Reminder/Assignment.postDueAlert/
+  CalendarReminderReceiver 两个 show 入口/强提醒链 reconcileLocked（复用总开关分支撤卡停链，
+  恢复由设置卡 persist 触发 reconcile 续链）；记账页=DraftNotifications.post（采集照跑草稿
+  照进库）；监控页=DetectionHelper（**遮罩在场即撤、会话计时照跑只停提醒与强拦截**、
+  postAlert 拦划掉重发）+HealthCheckReceiver 健康告警+TimetableFocusNotification。
+  **豁免照发**：DailySummaryWorker（每日记账汇总）、AssignmentNotification.refreshSummary
+  （200_001 常驻）；补发段走已闸 post 兜底未重复接。TTS 随所属页：TodoReceiver 强分支单独拦。
+- **底栏**（FocusBookShell.kt）：tab 改 6 个，`ShellTab.page()` 映射三态页，隐藏只过滤
+  底栏条目、**NavHost destination 全保留**（外部跳转/去监控/小组件照常直达）；路由字符串
+  全部未动（外部跳转零牵连），新 route=focusPlaceholder。
+- **改名 8 处**：底栏 label、FocusScreen 标题、StatsScreen 模块 chip、SummaryCardLogic
+  小组件行「监控 X小时X分」、TimetableFocusNotification 渠道名+描述（**课表联动监控**，
+  id 不变，装机渠道名不自动刷新属预期——v21 清单已注明）、AcceptanceStateChecker 期望表、
+  strong_reminder_card「开监控」、SummaryCardLogicTest 两断言。**统计副标题 86 行 v2.9.20
+  已改「时间、金钱使用趋势」，笔记里的旧触点失效**；其余页内「专注」文案按 8 处清单范围保持。
+- **验收**：AcceptanceConfig 追加 v47 节（1 AUTO + 10 MANUAL：六 tab/空壳页/三态卡/三页
+  静默抽查/豁免照发/小组件文案/渠道名/单测），AcceptanceConfigTest 同步 47；
+  **单测 134 全过**（130+4：PageDisplayConfigTest）。
+- **坑与待办**：①监控新图标待用户出图（SVG/PNG→VectorDrawable 替换占位）；②强提醒链
+  reconcile 有 2 秒节流，紧邻操作可能跳过一轮（与总开关既有行为一致）；③提醒(30xxx)按
+  「随日历页」闸，如要独立成页另说；④B 切片（统计折叠+两挂起项）、C 切片（AI 底座）见
+  next-batch-backlog-decisions，C 切片会话开场记得「继续问 PowerCal 保留项」。
+
 ## v2.9.20：页面文字简化（2026-12-11，**待装机验收**，code 46）
 
 > 全程派子代理照清单回改、主会话跑测试分簇提交；清单成品在 `docs/text-audit/`（八份、

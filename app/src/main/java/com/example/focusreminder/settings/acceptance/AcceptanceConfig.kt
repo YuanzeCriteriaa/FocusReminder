@@ -449,6 +449,80 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.9.21",
+            versionCode = 47,
+            summary = "页面三态 A 切片——「专注」更名「监控」、新专注空壳页、底栏四页三态开关（数据保留统计照跑）",
+            items = listOf(
+                CheckItem(
+                    id = "v21_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v21_tabs",
+                    title = "底栏六个 tab：监控 / 专注 / 记账 / 日历 / 统计 / 设置",
+                    kind = CheckKind.MANUAL,
+                    hint = "原专注页更名「监控」（图标为本版占位，新图标素材到位后替换）；新「专注」tab 沿用旧时钟图标。原专注功能全在监控页，数据原样。",
+                ),
+                CheckItem(
+                    id = "v21_placeholder",
+                    title = "专注空壳页：说明卡 + 「去监控」可跳转",
+                    kind = CheckKind.MANUAL,
+                    hint = "点底栏「专注」：标题「专注」+ 说明卡（原专注已更名监控）；点「去监控」跳到监控页。",
+                ),
+                CheckItem(
+                    id = "v21_pagedisplay_card",
+                    title = "设置「页面显示」卡：四页三态切换与恢复、徽标计数",
+                    kind = CheckKind.MANUAL,
+                    hint = "监控/记账/日历/统计各行 显示/隐藏/静默 三段；隐藏后底栏该 tab 消失、改回显示即回来；有静默页时卡摘要显示「n 个页面已暂停」。",
+                ),
+                CheckItem(
+                    id = "v21_mute_bookkeeping",
+                    title = "记账静默：支付草稿不弹通知但照常入库",
+                    kind = CheckKind.MANUAL,
+                    hint = "记账设「静默」后收一笔支付通知：通知栏无草稿弹窗；进记账页草稿列表照常有新草稿。",
+                ),
+                CheckItem(
+                    id = "v21_mute_calendar",
+                    title = "日历静默：到点日程/待办/作业/截止一律不弹，强提醒链撤卡",
+                    kind = CheckKind.MANUAL,
+                    hint = "日历设「静默」后到点一条日程（或待办/作业/截止）：无通知无大卡；已挂的强提醒卡被撤下；恢复显示后下一条到点照常弹。",
+                ),
+                CheckItem(
+                    id = "v21_mute_monitor",
+                    title = "监控静默：不弹遮罩/告警，计时统计照跑",
+                    kind = CheckKind.MANUAL,
+                    hint = "监控设「静默」后在目标应用超时停留：无强拦截遮罩、无超时告警、健康告警撤下；统计页时长数据照常累计不缺块。",
+                ),
+                CheckItem(
+                    id = "v21_exempt_summary",
+                    title = "豁免照发：每日记账汇总与作业/截止常驻 200_001 静默时照发",
+                    kind = CheckKind.MANUAL,
+                    hint = "任一页静默期间：记账每日汇总通知照常来；作业/截止常驻汇总仍挂在通知栏。",
+                ),
+                CheckItem(
+                    id = "v21_widget_text",
+                    title = "小组件汇总卡专注行改「监控 X小时X分 · N次」",
+                    kind = CheckKind.MANUAL,
+                    hint = "桌面小组件汇总卡第二行文案以「监控」开头，数据不变。",
+                ),
+                CheckItem(
+                    id = "v21_channel_name",
+                    title = "渠道显示名「课表联动监控」（装机不自动刷新属预期）",
+                    kind = CheckKind.MANUAL,
+                    hint = "系统限制：覆盖安装后旧渠道仍显示「课表联动专注」属预期，重装或清数据后见新名；渠道 id 不变。",
+                ),
+                CheckItem(
+                    id = "v21_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（134 例，含 PageDisplayConfig 4 例与版本清单同步到 47）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */
