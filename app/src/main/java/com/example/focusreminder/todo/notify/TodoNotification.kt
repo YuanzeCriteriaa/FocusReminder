@@ -25,7 +25,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * 代办通知。普通：到点响一次、可划掉；强提醒：常驻不可划掉（划掉重发），
+ * 待办通知。普通：到点响一次、可划掉；强提醒：常驻不可划掉（划掉重发），
  * 进入 APP 统一清理。窗口策略恒为常驻、只响一次。
  * v2.9.14：条目开「强提醒」的到点不再发本通知，改弹 Wakeup 式大卡（见 post 入口拦截）。
  */
@@ -179,13 +179,13 @@ object TodoNotification {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_NORMAL, "代办提醒", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "代办事项到点提醒"
+            NotificationChannel(CHANNEL_NORMAL, "待办提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "待办事项到点提醒"
             }
         )
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_STRONG, "代办强提醒", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "代办强提醒：通知常驻，进入 APP 后结束"
+            NotificationChannel(CHANNEL_STRONG, "待办强提醒", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "待办强提醒：通知常驻，进入 APP 后结束"
             }
         )
     }
