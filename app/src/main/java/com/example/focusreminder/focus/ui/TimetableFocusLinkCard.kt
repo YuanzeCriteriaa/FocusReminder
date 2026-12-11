@@ -141,7 +141,7 @@ fun TimetableFocusLinkCard(
 
                 if (presetName == null) {
                     Text(
-                        "请先选择一个预设作为上课模式",
+                        "请先选择上课模式预设",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )

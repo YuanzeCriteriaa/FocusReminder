@@ -94,7 +94,7 @@ fun PresetSwitchDialog(
                 ) {
                     item {
                         Text(
-                            "预设保存整套规则与应用集合。限时预设到期后固定回到默认预设；切换时保留已累计的停留时间。",
+                            "预设包含整套规则与应用；限时到期后回到默认，切换时保留累计停留。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -315,7 +315,7 @@ fun PresetSwitchDialog(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("删除预设「${preset.name}」？") },
-            text = { Text("只删除预设快照，不影响当前已生效的规则。") },
+            text = { Text("只删除预设，不影响当前已生效的规则。") },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(preset.id)

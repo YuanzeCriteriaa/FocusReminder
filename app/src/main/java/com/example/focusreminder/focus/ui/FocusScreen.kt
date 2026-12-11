@@ -148,10 +148,10 @@ fun FocusScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("专注", style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        "监控目标应用，超时提醒你休息",
+                        "监控目标应用，超时提醒休息",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -216,7 +216,7 @@ fun FocusScreen(
                             )
                             Text(
                                 if (state.activeUntil > 0L) {
-                                    "限时启用中 · ${state.rules.size} 条规则"
+                                    "限时启用 · ${state.rules.size} 条规则"
                                 } else {
                                     "长期启用 · ${state.rules.size} 条规则"
                                 },
@@ -246,14 +246,17 @@ fun FocusScreen(
                             containerColor = MaterialTheme.colorScheme.errorContainer
                         )
                     ) {
-                        Column(Modifier.padding(16.dp)) {
+                        Column(
+                            Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
                                 "旧规则迁移出现问题",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
                             Text(
-                                "原数据已备份，未静默删除；如规则缺失，请在旧备份中找回。",
+                                "原数据已备份；如规则缺失，请从旧备份找回。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -267,13 +270,16 @@ fun FocusScreen(
                             containerColor = MaterialTheme.colorScheme.secondaryContainer
                         )
                     ) {
-                        Column(Modifier.padding(16.dp)) {
+                        Column(
+                            Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
                                 "已合并 ${state.duplicateCount} 条重复规则",
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                "同一应用只保留一条规则，原始数据已备份。",
+                                "同一应用只保留一条规则，原数据已备份。",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -317,10 +323,13 @@ fun FocusScreen(
             if (state.rules.isEmpty()) {
                 item {
                     Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(24.dp)) {
+                        Column(
+                            Modifier.padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text("还没有提醒规则", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "点右下角「添加规则」，选择一个应用并设置停留时长。",
+                                "点右下角「添加规则」，选择应用并设置停留时长。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -507,7 +516,7 @@ private fun MonitorStatusCard(
                 PermissionRow("通知权限", "未授予", onOpenNotification)
             }
             if (!state.batteryOptimized) {
-                PermissionRow("电池不优化", "未允许", onOpenBattery)
+                PermissionRow("忽略电池优化", "未允许", onOpenBattery)
             }
             if (!state.usageAccess) {
                 PermissionRow("使用情况访问", "未授予", onOpenUsage)
@@ -657,7 +666,7 @@ private fun RuleCard(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除规则") },
-            text = { Text("确定删除对「${rule.appLabel}」的提醒规则吗？") },
+            text = { Text("删除「${rule.appLabel}」的提醒规则？") },
             confirmButton = {
                 TextButton(
                     onClick = {

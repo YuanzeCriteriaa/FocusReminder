@@ -61,7 +61,7 @@ object TimetableFocusNotification {
             "课表联动专注",
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "按课表自动开启/结束专注时的告知通知"
+            description = "按课表自动开启/结束专注的通知"
         }
         manager.createNotificationChannel(channel)
     }

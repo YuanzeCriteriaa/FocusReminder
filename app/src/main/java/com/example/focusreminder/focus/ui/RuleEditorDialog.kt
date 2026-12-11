@@ -182,14 +182,14 @@ fun RuleEditorDialog(
 
                     HorizontalDivider()
                     Text(
-                        "通知为强提醒：不可划掉、无快捷按钮，进入 APP 后自动确认并结束通知。",
+                        "通知为强提醒：不可划掉，进入应用后自动确认并结束。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Text("短离开宽限", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "离开不超过该时长再回来，累计继续；0–60 分钟",
+                        "离开不超过该时长再回来，累计继续。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -222,7 +222,7 @@ fun RuleEditorDialog(
                     }
                     if (strongMode) {
                         Text(
-                            "遮罩配色、倒计时和按钮显隐在「设置 → 强拦截」中统一调整；下面留空则使用全局默认。",
+                            "配色、倒计时和按钮显隐在「设置 → 强拦截」中调整；留空则用全局默认。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

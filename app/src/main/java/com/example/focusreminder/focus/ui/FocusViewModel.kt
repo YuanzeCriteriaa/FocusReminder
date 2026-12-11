@@ -208,7 +208,7 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
         HealthCheckScheduler.cancel(context)
         MonitorAccessibilityService.cancelHealthNotification(context)
         refresh()
-        emit(FocusEvent.Message("已暂停监控"))
+        emit(FocusEvent.Message("监控已暂停"))
     }
 
     fun resume() {
@@ -217,7 +217,7 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
             HealthCheckScheduler.schedule(context)
         }
         refresh()
-        emit(FocusEvent.Message("已恢复监控"))
+        emit(FocusEvent.Message("监控已恢复"))
     }
 
     fun setRuleEnabled(rule: Rule, enabled: Boolean) {
@@ -343,7 +343,7 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
                             }
 
                             UpsertRuleResult.NotificationIdExhausted ->
-                                emit(FocusEvent.Message("通知 ID 已用尽，请先删除旧规则"))
+                                emit(FocusEvent.Message("规则数已达上限，请先删除旧规则"))
 
                             UpsertRuleResult.InvalidRule ->
                                 emit(FocusEvent.Message("请检查应用、停留时长和宽限"))
@@ -355,7 +355,7 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 UpsertRuleResult.NotificationIdExhausted -> {
-                    emit(FocusEvent.Message("通知 ID 已用尽，请先删除旧规则"))
+                    emit(FocusEvent.Message("规则数已达上限，请先删除旧规则"))
                 }
 
                 UpsertRuleResult.InvalidRule -> {

@@ -116,7 +116,7 @@ class HealthCheckReceiver : BroadcastReceiver() {
                 .setContentText("点此重新开启无障碍服务")
                 .setStyle(
                     Notification.BigTextStyle()
-                        .bigText("检测心跳已超过 70 秒未更新。请点此进入权限页，重新开启无障碍服务。")
+                        .bigText("检测心跳已超过 70 秒未更新，点此重新开启无障碍服务。")
                 )
                 .setContentIntent(pi)
                 // 强提醒：不可划掉，只能进入 APP 结束
