@@ -5,9 +5,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -39,9 +39,9 @@ private data class ShellTab(
 )
 
 private val tabs = listOf(
-    // v2.9.21：原「专注」更名「监控」（图标占位 Visibility，待新图标素材到位替换）；
-    // 旧时钟图标留给新「专注」空壳页（route focusPlaceholder，不参与三态）。
-    ShellTab("focus", "监控", Icons.Outlined.Visibility),
+    // v2.9.21：原「专注」更名「监控」，图标=MonitorHeart 监护仪（2026-12-11 渲染图四选一，
+    // 用户拍板）；旧时钟图标留给新「专注」空壳页（route focusPlaceholder，不参与三态）。
+    ShellTab("focus", "监控", Icons.Outlined.MonitorHeart),
     ShellTab("focusPlaceholder", "专注", Icons.Outlined.Timer),
     ShellTab("bookkeeping", "记账", Icons.Outlined.AccountBalanceWallet),
     ShellTab("calendar", "日历", Icons.Outlined.CalendarMonth),
