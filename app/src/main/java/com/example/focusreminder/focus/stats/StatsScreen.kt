@@ -83,7 +83,7 @@ fun StatsScreen(
             Column {
                 Text("统计", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "专注时长与使用趋势",
+                    "时间、金钱使用趋势",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -139,7 +139,7 @@ fun StatsScreen(
             state.error != null -> item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp)) {
-                        Text("统计数据加载失败", style = MaterialTheme.typography.titleSmall)
+                        Text("加载失败", style = MaterialTheme.typography.titleSmall)
                         Text(
                             state.error ?: "",
                             style = MaterialTheme.typography.bodySmall,
@@ -166,7 +166,7 @@ fun StatsScreen(
                 if (state.data.hasSystemData) {
                     item {
                         Text(
-                            "部分日期没有本地会话记录，使用系统使用记录回填，仅参与日汇总。",
+                            "部分日期由系统使用记录回填，仅计入日汇总。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -292,11 +292,6 @@ private fun DailyTrendCard(
             if (maxMillis <= 0L) {
                 EmptyText("这个范围内还没有使用记录")
             } else {
-                Text(
-                    "柱高 = 当日总时长；纵轴为累计时长",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

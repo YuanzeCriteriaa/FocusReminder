@@ -104,7 +104,7 @@ class FocusStatsViewModel(application: Application) : AndroidViewModel(applicati
                 _state.update {
                     it.copy(
                         loading = false,
-                        error = e.message ?: "统计数据加载失败"
+                        error = e.message ?: "加载失败"
                     )
                 }
             }
