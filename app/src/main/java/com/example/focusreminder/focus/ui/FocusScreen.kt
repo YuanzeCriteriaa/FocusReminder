@@ -149,7 +149,7 @@ fun FocusScreen(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("专注", style = MaterialTheme.typography.headlineMedium)
+                    Text("监控", style = MaterialTheme.typography.headlineMedium)
                     Text(
                         "监控目标应用，超时提醒休息",
                         style = MaterialTheme.typography.bodyMedium,

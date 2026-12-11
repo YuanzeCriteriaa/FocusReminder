@@ -61,10 +61,10 @@ object TimetableFocusNotification {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "课表联动专注",
+            "课表联动监控",
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "按课表自动开启/结束专注的通知"
+            description = "按课表自动开启/结束监控的通知"
         }
         manager.createNotificationChannel(channel)
     }

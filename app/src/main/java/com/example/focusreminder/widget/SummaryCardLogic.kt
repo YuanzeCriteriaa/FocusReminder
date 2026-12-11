@@ -12,7 +12,7 @@ import java.util.Locale
 
 data class SummaryCardModel(
     val expenseText: String, // "¥42.50 · 6笔"
-    val focusText: String,   // "专注 1小时25分 · 4次"
+    val focusText: String,   // "监控 1小时25分 · 4次"
     val screenText: String,  // "屏幕 3小时10分" / "屏幕 --"
 )
 
@@ -45,7 +45,7 @@ object SummaryCardLogic {
         screenMillis: Long?, // null = 无使用情况访问权限 / 系统无数据
     ): SummaryCardModel = SummaryCardModel(
         expenseText = "¥${formatMoney(expenseCents)} · ${expenseCount}笔",
-        focusText = "专注 ${formatDuration(focusMillis)} · ${focusCount}次",
+        focusText = "监控 ${formatDuration(focusMillis)} · ${focusCount}次",
         screenText = "屏幕 " + (screenMillis?.let(::formatDuration) ?: "--"),
     )
 }

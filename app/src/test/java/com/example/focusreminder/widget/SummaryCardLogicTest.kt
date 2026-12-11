@@ -33,7 +33,7 @@ class SummaryCardLogicTest {
             screenMillis = 190 * 60_000L,
         )
         assertEquals("¥42.50 · 6笔", model.expenseText)
-        assertEquals("专注 1小时25分 · 4次", model.focusText)
+        assertEquals("监控 1小时25分 · 4次", model.focusText)
         assertEquals("屏幕 3小时10分", model.screenText)
     }
 
@@ -45,7 +45,7 @@ class SummaryCardLogicTest {
             screenMillis = null,
         )
         assertEquals("¥0.00 · 0笔", model.expenseText)
-        assertEquals("专注 0分 · 0次", model.focusText)
+        assertEquals("监控 0分 · 0次", model.focusText)
         assertEquals("屏幕 --", model.screenText)
     }
 }

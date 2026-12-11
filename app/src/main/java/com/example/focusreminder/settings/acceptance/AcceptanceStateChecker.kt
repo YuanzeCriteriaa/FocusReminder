@@ -69,7 +69,7 @@ object AcceptanceStateChecker {
         "reminder_alert" to "定时提醒",
         "task_due" to "截止提醒",
         "canvas_auto_import" to "Canvas 导入结果",
-        "timetable_focus" to "课表联动专注",
+        "timetable_focus" to "课表联动监控",
         "strong_reminder" to "强提醒大卡",
         "strong_tts" to "强提醒播报",
         "monitor_health" to "监控健康检查",

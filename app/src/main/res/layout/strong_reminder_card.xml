@@ -3,7 +3,7 @@
     强提醒大卡（v2.9.14，Wakeup 同款版式）：
     标题行大字（课程/日程=时间段+教室，待办/提醒=条目标题）→ 第二行名称/时间
     → 点线分隔 → 强调行（倒计时/正在上课，默认红）→ 右下角小字（免扰状态/时间段）
-    → 文字胶囊按钮（课程「开专注」、待办/提醒「✓ 完成」）。
+    → 文字胶囊按钮（课程「开监控」、待办/提醒「✓ 完成」）。
     底色/文字颜色由代码按逐条选色与亮度对比写入（未选=默认深色磨砂+红倒计时）。
     注意：分隔线用文本「· · ·」而非 View+line shape——ColorOS 会撤掉含
     layerType="software" 的 RemoteViews 通知（OplusNotificationFixHelper 校验失败）。
@@ -85,7 +85,7 @@
             android:paddingEnd="14dp"
             android:paddingTop="6dp"
             android:paddingBottom="6dp"
-            android:text="开专注"
+            android:text="开监控"
             android:textSize="13sp"
             android:textColor="#FFFFFF"
             android:visibility="gone" />

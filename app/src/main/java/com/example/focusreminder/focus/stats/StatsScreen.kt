@@ -99,7 +99,7 @@ fun StatsScreen(
                 FilterChip(
                     selected = module == 0,
                     onClick = { module = 0 },
-                    label = { Text("专注") }
+                    label = { Text("监控") }
                 )
                 FilterChip(
                     selected = module == 1,
