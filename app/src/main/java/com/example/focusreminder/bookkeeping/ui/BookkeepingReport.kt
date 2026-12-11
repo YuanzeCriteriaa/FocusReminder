@@ -77,7 +77,7 @@ fun BookkeepingReportContent(
                 Column(Modifier.padding(20.dp)) {
                     Text("这个月还没有流水", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "去「记账」页记一笔后，这里会显示分类占比、趋势和预算进度。",
+                        "去「记账」页记一笔后，这里会显示报表。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -129,7 +129,7 @@ private fun PendingRefundsCard(state: BookkeepingUiState, viewModel: Bookkeeping
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                "这些退款暂时找不到原支出，报表未做冲减。",
+                "这些退款暂时找不到原支出，尚未从支出中扣除。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

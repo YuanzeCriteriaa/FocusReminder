@@ -73,17 +73,16 @@ fun BookkeepingOnboardingDialog(
                 when (step) {
                     0 -> {
                         Text(
-                            "欢迎使用 FocusBook 记账",
+                            "欢迎使用「时账」记账",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "所有账单只保存在本机，不上传、不需要账号。",
+                            "账单只保存在本机，不上传、无需账号。",
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        OnboardingBullet("已准备好 5 个常用账户和 18 个分类，可随时在右上角管理。")
-                        OnboardingBullet("支持支出、收入、转账，以及月度预算和分类报表。")
-                        OnboardingBullet("之后可以批量选择流水改分类或删除。")
+                        OnboardingBullet("已准备好 5 个账户和 18 个分类，可在右上角管理。")
+                        OnboardingBullet("流水可批量改分类或删除。")
                     }
 
                     1 -> {
@@ -124,7 +123,7 @@ fun BookkeepingOnboardingDialog(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            "现在记下第一笔，或者先浏览右上角的账户与分类管理。",
+                            "现在记下第一笔，或先浏览右上角的账户与分类管理。",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(

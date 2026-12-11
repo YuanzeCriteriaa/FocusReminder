@@ -68,8 +68,8 @@ fun BillImportDialog(
     undoBatchId?.let { batchId ->
         AlertDialog(
             onDismissRequest = { undoBatchId = null },
-            title = { Text("撤销这次导入？") },
-            text = { Text("该批次新增的流水会被删除，已手动修改的流水也会一并删除。") },
+            title = { Text("撤销本次导入？") },
+            text = { Text("该批次新增的流水将全部删除，含手动修改过的。") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.undoBatch(batchId)
@@ -172,7 +172,7 @@ private fun IdleContent(
     ) {
         item {
             Text(
-                "支持微信、支付宝导出的 ZIP、CSV、XLSX 账单。加密 ZIP 会提示输入密码；文件只在本机解析，不会上传。",
+                "支持微信、支付宝导出的 ZIP、CSV、XLSX。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -197,7 +197,7 @@ private fun IdleContent(
         } else {
             item {
                 Text(
-                    "还没有导入记录。首次导入同一文件会自动去重。",
+                    "还没有导入记录；重复导入同一文件会自动去重。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

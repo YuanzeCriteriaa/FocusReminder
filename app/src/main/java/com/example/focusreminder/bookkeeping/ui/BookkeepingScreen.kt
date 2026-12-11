@@ -160,7 +160,7 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                     Column(Modifier.weight(1f)) {
                         Text("记账", style = MaterialTheme.typography.headlineMedium)
                         Text(
-                            "月度收支、预算与流水",
+                            "月度收支与预算",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -191,11 +191,11 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "${pendingDrafts.size} 笔支付草稿待确认",
+                                    "${pendingDrafts.size} 笔草稿待确认",
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    "来自微信 / 支付宝通知，确认后才记账",
+                                    "来源通知，确认后记账",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -248,7 +248,7 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                 OutlinedTextField(
                     value = state.searchQuery,
                     onValueChange = viewModel::setSearchQuery,
-                    label = { Text("搜索商户 / 备注 / 分类 / 账户") },
+                    label = { Text("搜索商户、备注等") },
                     leadingIcon = {
                         Icon(Icons.Outlined.Search, contentDescription = null)
                     },
@@ -342,7 +342,7 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                         Column(Modifier.padding(24.dp)) {
                             Text("这个月还没有流水", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "点右下角「记一笔」，开始记录第一笔收支。",
+                                "点右下角「记一笔」，开始记账。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -355,7 +355,7 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                         Column(Modifier.padding(24.dp)) {
                             Text("没有匹配的流水", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "调整搜索词或清除筛选条件后再试。",
+                                "调整搜索词后再试。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1155,7 +1155,7 @@ private fun TransactionEditorDialog(
                         onSelect = { accountId = it }
                     )
                     if (type == "EXPENSE") {
-                        Text("餐次（可空）", style = MaterialTheme.typography.titleSmall)
+                        Text("餐次", style = MaterialTheme.typography.titleSmall)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val mealOptions = listOf(
                                 null to "不标",
@@ -1190,14 +1190,14 @@ private fun TransactionEditorDialog(
                     OutlinedTextField(
                         value = merchant,
                         onValueChange = { merchant = it },
-                        label = { Text("商户/对方（可空）") },
+                        label = { Text("商户/对方") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
-                        label = { Text("备注（可空）") },
+                        label = { Text("备注") },
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -1691,7 +1691,7 @@ private fun BulkCategoryDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("选中流水类型不一致或包含转账。")
                     Text(
-                        "请只选择同为支出或同为收入的流水，转账不支持分类。",
+                        "转账不支持分类，请只选支出或收入。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

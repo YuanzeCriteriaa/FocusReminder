@@ -142,7 +142,7 @@ fun OcrImportDialog(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                "选择一张校园卡消费截图，使用设备上的离线中文 OCR 识别金额、商户和流水号。图片不会上传。",
+                                "选择校园卡消费截图，离线识别金额、商户。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -240,7 +240,7 @@ fun OcrImportDialog(
                                 OutlinedTextField(
                                     value = categoryName,
                                     onValueChange = { categoryName = it },
-                                    label = { Text("分类建议（可空）") },
+                                    label = { Text("分类建议") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )

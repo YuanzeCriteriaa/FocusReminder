@@ -152,7 +152,7 @@ fun ManageBookkeepingDialog(
                                         )
                                         Text(
                                             (if (category.kind == "EXPENSE") "支出" else "收入") +
-                                                if (category.builtIn) " · 内置" else " · 自定义" +
+                                                (if (category.builtIn) " · 内置" else " · 自定义") +
                                                 if (category.archived) " · 已归档" else "",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant

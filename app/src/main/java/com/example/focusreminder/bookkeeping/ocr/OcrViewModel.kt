@@ -59,7 +59,7 @@ class OcrViewModel(application: Application) : AndroidViewModel(application) {
                             processing = false,
                             result = parsed,
                             error = if (parsed.amountCents <= 0L) {
-                                "没有识别到金额，请检查截图或手动填写"
+                                "未识别到金额，请检查截图或手动填写"
                             } else {
                                 null
                             }
