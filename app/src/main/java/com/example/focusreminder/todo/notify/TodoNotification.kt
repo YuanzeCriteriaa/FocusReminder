@@ -13,6 +13,7 @@ import com.example.focusreminder.ComposeShellActivity
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 import com.example.focusreminder.core.strongreminder.StrongCardSpec
 import com.example.focusreminder.core.strongreminder.StrongNameRules
@@ -35,6 +36,8 @@ object TodoNotification {
     const val CHANNEL_STRONG = "todo_strong"
 
     fun post(context: Context, todo: TodoEntity) {
+        // 待办随日历页：日历页「隐藏·静默」时到点不弹（普通/强卡一并拦），数据不动。
+        if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.CALENDAR)) return
         if (todo.strongReminderEnabled && StrongReminderConfig.load(context).masterEnabled) {
             postStrong(context, todo)
             return

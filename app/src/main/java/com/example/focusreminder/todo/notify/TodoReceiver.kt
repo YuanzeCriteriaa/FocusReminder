@@ -6,6 +6,7 @@ import android.content.Intent
 import android.util.Log
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.core.database.TodoEntity
+import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.QuietHours
 import com.example.focusreminder.core.strongreminder.StrongReminderConfig
 import com.example.focusreminder.core.strongreminder.StrongTtsService
@@ -56,7 +57,13 @@ class TodoReceiver : BroadcastReceiver() {
                             StrongReminderConfig.load(context).masterEnabled
                         ) {
                             TodoNotification.post(context, todo)
-                            StrongTtsService.speakFromAlarm(context, "${todo.title}，到待办时间")
+                            // 日历页「隐藏·静默」：卡已被闸拦下，播报同随停；排下一轮照旧。
+                            if (!PageDisplayConfig.isDisturbancePaused(
+                                    context, PageDisplayConfig.Page.CALENDAR
+                                )
+                            ) {
+                                StrongTtsService.speakFromAlarm(context, "${todo.title}，到待办时间")
+                            }
                             scheduleNext(context, todo)
                             return@launch
                         }

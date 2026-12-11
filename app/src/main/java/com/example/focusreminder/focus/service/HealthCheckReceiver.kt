@@ -20,6 +20,7 @@ import com.example.focusreminder.calendar.data.ReminderRules
 import com.example.focusreminder.calendar.notify.ReminderNotification
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 import com.example.focusreminder.todo.notify.TodoNotification
 import kotlinx.coroutines.CoroutineScope
@@ -70,6 +71,11 @@ class HealthCheckReceiver : BroadcastReceiver() {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
             if (!state.enabled || state.pausedUntil > now) {
+                nm.cancel(NotificationIds.HEALTH)
+                return
+            }
+            // 监控页「隐藏·静默」（v2.9.21）：健康告警属监控页打扰，撤下不再挂。
+            if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.MONITOR)) {
                 nm.cancel(NotificationIds.HEALTH)
                 return
             }

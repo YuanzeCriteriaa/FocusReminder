@@ -17,6 +17,7 @@ import com.example.focusreminder.calendar.data.ReminderRules
 import com.example.focusreminder.core.database.ReminderItemEntity
 import com.example.focusreminder.core.database.ReminderOccurrenceEntity
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 import java.time.Instant
 import java.time.ZoneId
@@ -38,6 +39,8 @@ object ReminderNotification {
         occurrence: ReminderOccurrenceEntity,
         kind: String
     ) {
+        // 提醒随日历页：日历页「隐藏·静默」时到点不弹（普通/强卡一并拦），数据不动。
+        if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.CALENDAR)) return
         // v2.9.14 强提醒：开关开的提醒条目改弹 Wakeup 式大卡（生命周期照搬本条目设置，
         // 划掉重发 deleteIntent 照旧；进 APP 清理/贪睡链路不动）。
         if (item.strongReminderEnabled &&

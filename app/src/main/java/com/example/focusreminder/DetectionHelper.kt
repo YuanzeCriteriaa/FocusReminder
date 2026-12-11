@@ -17,6 +17,7 @@ import com.example.focusreminder.focus.overlay.FocusOverlayController
 import com.example.focusreminder.focus.overlay.FocusOverlayPolicy
 import com.example.focusreminder.focus.overlay.FocusViolationStore
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 
 /**
@@ -227,9 +228,14 @@ class DetectionHelper(
         val state = enforcement.getOrPut(rule.id) { EnforcementState() }
 
         if (state.overlayShowing) {
-            activeRule = rule
-            activeElapsed = session.getTotalElapsed(rule.id, now)
-            return
+            // 监控页「隐藏·静默」（v2.9.21）：遮罩属打扰，撤下后走正常计时路径，统计照跑。
+            if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.MONITOR)) {
+                hideOverlayForScreenOff()
+            } else {
+                activeRule = rule
+                activeElapsed = session.getTotalElapsed(rule.id, now)
+                return
+            }
         }
 
         // 被踢出后 5 分钟内回到同一目标应用：加计违规，加速宽限收紧。
@@ -269,6 +275,10 @@ class DetectionHelper(
             TAG,
             "tick: 在 ${rule.appLabel} 已停留 ${elapsed / 1000} 秒 / 阈值 ${rule.thresholdMillis / 1000} 秒"
         )
+
+        // 监控页「隐藏·静默」（v2.9.21）：会话计时照跑（统计采集不打断），
+        // 只停提醒通知与强拦截遮罩；恢复显示后按既有节流自然补提醒。
+        if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.MONITOR)) return
 
         if (elapsed < rule.thresholdMillis) {
             if (state.graceUntil != 0L) state.graceUntil = 0L
@@ -481,6 +491,8 @@ class DetectionHelper(
 
         /** 构建并发送专注强提醒通知（notifyAlert 与划掉重发共用）。 */
         private fun postAlert(context: Context, rule: Rule, notificationId: Int, content: String) {
+            // 监控页「隐藏·静默」：划掉重发等旁路入口统一在此拦下。
+            if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.MONITOR)) return
             val manager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val pi = PendingIntent.getActivity(

@@ -12,6 +12,7 @@ import com.example.focusreminder.ComposeShellActivity
 import com.example.focusreminder.assignment.data.AssignmentLogic
 import com.example.focusreminder.core.database.CalendarTaskEntity
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.PageDisplayConfig
 
 /**
  * 截止到点的一次性强提醒（v2.9.11）：勾了「进常驻汇总」且没设提前提醒的截止，
@@ -23,6 +24,8 @@ object TaskDueNotification {
     const val CHANNEL_ID = "task_due"
 
     fun post(context: Context, task: CalendarTaskEntity) {
+        // 日历页「隐藏·静默」时只停弹窗：撤常驻等状态行为由调用方照常，数据不动。
+        if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.CALENDAR)) return
         val dueAt = task.dueAt ?: return
         ensureChannel(context)
         val notificationId = NotificationIds.taskDueNotificationId(task.id)

@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.IcsEventEntity
+import com.example.focusreminder.core.notification.PageDisplayConfig
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -117,6 +118,14 @@ object StrongReminderScheduler {
         val now = System.currentTimeMillis()
 
         if (!config.masterEnabled) {
+            cancelAllTracked(context, container, config, now)
+            cancel(context)
+            return
+        }
+
+        // v2.9.21：链托管条目（课程/日程）全部属日历页，日历页「隐藏·静默」
+        // 等同总开关关——撤卡停链；恢复显示后由设置变更触发的 reconcile 续链。
+        if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.CALENDAR)) {
             cancelAllTracked(context, container, config, now)
             cancel(context)
             return

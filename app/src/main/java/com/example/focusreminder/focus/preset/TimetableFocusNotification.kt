@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.focusreminder.ComposeShellActivity
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.PageDisplayConfig
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -26,6 +27,8 @@ object TimetableFocusNotification {
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
 
     fun post(context: Context, classTitle: String, endAtMillis: Long) {
+        // 课表联动属监控页：监控页「隐藏·静默」时自动开启照跑，只停告知通知。
+        if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.MONITOR)) return
         ensureChannel(context)
         val notificationId = NotificationIds.TIMETABLE_FOCUS
         val endTime = timeFmt.format(Instant.ofEpochMilli(endAtMillis).atZone(ZoneId.systemDefault()))

@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.focusreminder.ComposeShellActivity
 import com.example.focusreminder.FocusBookApplication
+import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.notifications.data.NotificationDraftRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,8 @@ object DraftNotifications {
     private const val CHANNEL_ID = "book_draft"
 
     fun post(context: Context, draftId: Long, preview: String) {
+        // 记账页「隐藏·静默」时只停草稿弹窗：采集照跑，草稿照进库，仅不响铃。
+        if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.BOOKKEEPING)) return
         ensureChannel(context)
         val notificationId = NotificationDraftRepository.draftNotificationId(draftId)
 
