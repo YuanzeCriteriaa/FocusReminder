@@ -35,6 +35,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,7 +68,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.focusreminder.bookkeeping.notify.DailySummaryConfig
 import com.example.focusreminder.bookkeeping.notify.DailySummaryScheduler
 import com.example.focusreminder.core.database.BookCategoryEntity
+import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.QuietHours
+import com.example.focusreminder.core.strongreminder.StrongReminderScheduler
 import com.example.focusreminder.core.ui.TimeOfDayField
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.MonitorAccessibilityService
@@ -284,6 +289,15 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("管理通知解析规则") }
             }
+        }
+
+        item {
+            // v2.9.21 页面三态：显示 / 隐藏 / 隐藏·静默（暂停打扰，数据保留）
+            PageDisplayCard(
+                context,
+                expanded = "页面显示" in expandedSections,
+                onToggle = { toggleSection("页面显示") }
+            )
         }
 
         item {
@@ -740,6 +754,98 @@ private fun openNotificationSettings(context: android.content.Context) {
 private fun openNotificationListenerSettings(context: android.content.Context) {
     runCatching {
         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
+}
+
+/**
+ * 页面显示（v2.9.21）：底栏四页各三态——
+ * 显示 / 隐藏（只抽底栏入口，通知照常）/ 静默（隐藏且暂停该页通知、提醒、强执行）。
+ * 数据一律保留，统计采集照跑；设置页不参与三态（防止藏了进不去）。
+ */
+@Composable
+private fun PageDisplayCard(
+    context: Context,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    var config by remember { mutableStateOf(PageDisplayConfig.load(context)) }
+    fun persist(updated: PageDisplayConfig.Config) {
+        val calendarWasPaused = config.isDisturbancePaused(PageDisplayConfig.Page.CALENDAR)
+        config = updated
+        PageDisplayConfig.save(context, updated)
+        // 日历页静默态变化：立即 reconcile 强提醒链（静默撤卡停链，恢复续链），不等下次触发。
+        if (calendarWasPaused != updated.isDisturbancePaused(PageDisplayConfig.Page.CALENDAR)) {
+            val app = context.applicationContext as? FocusBookApplication ?: return
+            app.container.appScope.launch {
+                StrongReminderScheduler.reconcileAndSchedule(context)
+            }
+        }
+    }
+    val mutedCount = PageDisplayConfig.Page.entries.count { config.isDisturbancePaused(it) }
+    SettingsCard(
+        "页面显示",
+        expanded = expanded,
+        onToggle = onToggle,
+        summary = if (mutedCount > 0) "$mutedCount 个页面已暂停" else "显示与打扰控制"
+    ) {
+        Text(
+            "「隐藏」只抽走底栏入口，通知提醒照常；「静默」在隐藏基础上暂停该页的" +
+                "通知、提醒与强执行。数据一律保留，统计照跑，恢复即回。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        PageDisplayConfig.Page.entries.forEachIndexed { index, page ->
+            PageStateRow(
+                page = page,
+                current = config.stateOf(page),
+                onChange = { state ->
+                    persist(config.copy(states = config.states + (page to state)))
+                }
+            )
+            if (index != PageDisplayConfig.Page.entries.lastIndex) HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun PageStateRow(
+    page: PageDisplayConfig.Page,
+    current: PageDisplayConfig.State,
+    onChange: (PageDisplayConfig.State) -> Unit
+) {
+    val label = when (page) {
+        PageDisplayConfig.Page.MONITOR -> "监控"
+        PageDisplayConfig.Page.BOOKKEEPING -> "记账"
+        PageDisplayConfig.Page.CALENDAR -> "日历"
+        PageDisplayConfig.Page.STATS -> "统计"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        SingleChoiceSegmentedButtonRow {
+            PageDisplayConfig.State.entries.forEachIndexed { index, state ->
+                SegmentedButton(
+                    selected = current == state,
+                    onClick = { onChange(state) },
+                    shape = SegmentedButtonDefaults.itemShape(
+                        index = index,
+                        count = PageDisplayConfig.State.entries.size
+                    )
+                ) {
+                    Text(
+                        when (state) {
+                            PageDisplayConfig.State.NORMAL -> "显示"
+                            PageDisplayConfig.State.HIDDEN -> "隐藏"
+                            PageDisplayConfig.State.MUTED -> "静默"
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
