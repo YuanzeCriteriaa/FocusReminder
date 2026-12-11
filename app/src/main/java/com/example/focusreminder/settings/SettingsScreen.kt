@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -787,11 +788,14 @@ private fun PageDisplayCard(
             }
         }
     }
-    // v2.9.22 拖动排序：拖拽行随手偏移，越过邻行中心即交换；松手落库，底栏实时跟随。
+    // v2.9.22 拖动排序：拖拽行自由跟手（其他行不动），松手按落点计算插入位，
+    // 受影响各行带平滑动画滑到新槽位；落库后底栏实时跟随。
     var order by remember(config.order) { mutableStateOf(config.effectiveOrder()) }
     var dragging by remember { mutableStateOf<PageDisplayConfig.Page?>(null) }
     var dragOffset by remember { mutableStateOf(0f) }
     val rowCenters = remember { mutableMapOf<PageDisplayConfig.Page, Float>() }
+    // 松手动画：行号位移 → 该行初始视觉偏移（行距一致，按槽位差×行距计算），Animatable 滑回 0
+    val dropOffsets = remember { mutableStateMapOf<PageDisplayConfig.Page, Float>() }
     val mutedCount = PageDisplayConfig.Page.entries.count { config.isDisturbancePaused(it) }
     SettingsCard(
         "页面显示",
@@ -810,35 +814,40 @@ private fun PageDisplayCard(
                 page = page,
                 current = config.stateOf(page),
                 dragOffset = if (isDragging) dragOffset else 0f,
+                dropOffset = dropOffsets[page],
                 onCenter = { rowCenters[page] = it },
                 onDragStart = {
                     dragging = page
                     dragOffset = 0f
                 },
                 onDrag = { dy ->
+                    // 自由跟手：不交换、不吸附，其他行保持原位
                     dragOffset += dy
-                    val from = order.indexOf(page)
-                    val base = rowCenters[page] ?: return@PageStateRow
-                    val center = base + dragOffset
-                    if (from < order.lastIndex) {
-                        val next = order[from + 1]
-                        val nextCenter = rowCenters[next]
-                        if (nextCenter != null && center > nextCenter) {
-                            order = order.toMutableList().apply { removeAt(from); add(from + 1, page) }
-                            dragOffset -= nextCenter - base
-                            return@PageStateRow
-                        }
-                    }
-                    if (from > 0) {
-                        val prev = order[from - 1]
-                        val prevCenter = rowCenters[prev]
-                        if (prevCenter != null && center < prevCenter) {
-                            order = order.toMutableList().apply { removeAt(from); add(from - 1, page) }
-                            dragOffset -= prevCenter - base
-                        }
-                    }
                 },
                 onDragEnd = {
+                    val dragged = dragging
+                    if (dragged != null) {
+                        val from = order.indexOf(dragged)
+                        val droppedCenter = (rowCenters[dragged] ?: 0f) + dragOffset
+                        val others = order.filter { it != dragged }
+                        val insertAt = others
+                            .count { (rowCenters[it] ?: Float.MAX_VALUE) < droppedCenter }
+                            .coerceIn(0, others.size)
+                        if (insertAt != from) {
+                            val centers = order.mapNotNull { rowCenters[it] }
+                            val pitch = if (centers.size >= 2) {
+                                (centers.max() - centers.min()) / (centers.size - 1)
+                            } else 0f
+                            if (insertAt > from) {
+                                // 拖行下移：中间行上移一槽（视觉偏移 +行距），拖行位移 (insertAt-from) 槽
+                                for (k in from + 1..insertAt) dropOffsets[order[k]] = pitch
+                            } else {
+                                for (k in insertAt until from) dropOffsets[order[k]] = -pitch
+                            }
+                            dropOffsets[dragged] = (from - insertAt) * pitch
+                            order = others.toMutableList().apply { add(insertAt, dragged) }
+                        }
+                    }
                     dragging = null
                     dragOffset = 0f
                     if (order != config.effectiveOrder()) {
@@ -859,12 +868,30 @@ private fun PageStateRow(
     page: PageDisplayConfig.Page,
     current: PageDisplayConfig.State,
     dragOffset: Float,
+    dropOffset: Float?,
     onCenter: (Float) -> Unit,
     onDragStart: () -> Unit,
     onDrag: (Float) -> Unit,
     onDragEnd: () -> Unit,
     onChange: (PageDisplayConfig.State) -> Unit
 ) {
+    // 松手衔接：落槽瞬间的初始偏移平滑滑回 0（设置页小卡同款缓动节奏）
+    val dropAnim = remember(page) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(dropOffset) {
+        val target = dropOffset ?: 0f
+        if (target != 0f) {
+            dropAnim.snapTo(target)
+            dropAnim.animateTo(
+                0f,
+                androidx.compose.animation.core.tween(
+                    durationMillis = 240,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                )
+            )
+        } else {
+            dropAnim.snapTo(0f)
+        }
+    }
     val label = when (page) {
         PageDisplayConfig.Page.MONITOR -> "监控"
         PageDisplayConfig.Page.FOCUS -> "专注"
@@ -876,7 +903,7 @@ private fun PageStateRow(
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { onCenter(it.positionInParent().y + it.size.height / 2f) }
-            .graphicsLayer { translationY = dragOffset }
+            .graphicsLayer { translationY = dragOffset + dropAnim.value }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

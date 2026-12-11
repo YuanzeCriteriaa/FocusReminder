@@ -2,6 +2,7 @@ package com.example.focusreminder.settings.acceptance
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -302,67 +303,74 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                                 HorizontalDivider(modifier = Modifier.padding(top = 6.dp))
                             }
                         }
-                        if (expanded) items(checklist.items, key = { "cl${checklist.versionCode}-${it.id}" }) { item ->
-                            when (item.kind) {
-                                CheckKind.MANUAL -> {
-                                    val isChecked = item.id in (ui.checkedByCode[checklist.versionCode] ?: emptySet())
-                                    val wasInitiallyDone =
-                                        item.id in (ui.initiallyDone[checklist.versionCode] ?: emptySet())
-                                    if (isChecked && wasInitiallyDone) {
-                                        // 已勾项收起：重进后变单行紧凑（打勾当下不收）；点击反勾恢复完整行
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .alpha(0.55f)
-                                                .clickable { viewModel.toggleItem(checklist.versionCode, item.id) },
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Check,
-                                                contentDescription = "已勾选",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                            Spacer(Modifier.width(14.dp))
-                                            Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                                        }
-                                    } else {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { viewModel.toggleItem(checklist.versionCode, item.id) },
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Checkbox(
-                                                checked = isChecked,
-                                                onCheckedChange = { viewModel.toggleItem(checklist.versionCode, item.id) },
-                                            )
-                                            Column {
-                                                Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                                                item.hint?.let {
-                                                    Text(it, style = MaterialTheme.typography.bodySmall)
+                        // v2.9.22：条目区常驻 + animateContentSize——展开/收起改设置页小卡同款平滑高度动画
+                        item(key = "cl-items-${checklist.versionCode}") {
+                            Column(modifier = Modifier.animateContentSize()) {
+                                if (expanded) {
+                                    checklist.items.forEach { item ->
+                                        when (item.kind) {
+                                            CheckKind.MANUAL -> {
+                                                val isChecked = item.id in (ui.checkedByCode[checklist.versionCode] ?: emptySet())
+                                                val wasInitiallyDone =
+                                                    item.id in (ui.initiallyDone[checklist.versionCode] ?: emptySet())
+                                                if (isChecked && wasInitiallyDone) {
+                                                    // 已勾项收起：重进后变单行紧凑（打勾当下不收）；点击反勾恢复完整行
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .alpha(0.55f)
+                                                            .clickable { viewModel.toggleItem(checklist.versionCode, item.id) },
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Filled.Check,
+                                                            contentDescription = "已勾选",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                        Spacer(Modifier.width(14.dp))
+                                                        Text(item.title, style = MaterialTheme.typography.bodyMedium)
+                                                    }
+                                                } else {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable { viewModel.toggleItem(checklist.versionCode, item.id) },
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Checkbox(
+                                                            checked = isChecked,
+                                                            onCheckedChange = { viewModel.toggleItem(checklist.versionCode, item.id) },
+                                                        )
+                                                        Column {
+                                                            Text(item.title, style = MaterialTheme.typography.bodyMedium)
+                                                            item.hint?.let {
+                                                                Text(it, style = MaterialTheme.typography.bodySmall)
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
-                                        }
-                                    }
-                                }
 
-                                CheckKind.AUTO -> {
-                                    val result = ui.state?.let {
-                                        AcceptanceStateChecker.runAutoCheck(item.autoCheckerId, it)
-                                    }
-                                    val (dot, color) = when (result?.result) {
-                                        AcceptanceStateChecker.AutoResult.PASS -> "●" to MaterialTheme.colorScheme.primary
-                                        AcceptanceStateChecker.AutoResult.FAIL -> "●" to MaterialTheme.colorScheme.error
-                                        else -> "○" to MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(dot, color = color, style = MaterialTheme.typography.titleMedium)
-                                        Spacer(Modifier.width(14.dp))
-                                        Column {
-                                            Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                                            result?.let {
-                                                Text(it.detail, style = MaterialTheme.typography.bodySmall)
+                                            CheckKind.AUTO -> {
+                                                val result = ui.state?.let {
+                                                    AcceptanceStateChecker.runAutoCheck(item.autoCheckerId, it)
+                                                }
+                                                val (dot, color) = when (result?.result) {
+                                                    AcceptanceStateChecker.AutoResult.PASS -> "●" to MaterialTheme.colorScheme.primary
+                                                    AcceptanceStateChecker.AutoResult.FAIL -> "●" to MaterialTheme.colorScheme.error
+                                                    else -> "○" to MaterialTheme.colorScheme.onSurfaceVariant
+                                                }
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(dot, color = color, style = MaterialTheme.typography.titleMedium)
+                                                    Spacer(Modifier.width(14.dp))
+                                                    Column {
+                                                        Text(item.title, style = MaterialTheme.typography.bodyMedium)
+                                                        result?.let {
+                                                            Text(it.detail, style = MaterialTheme.typography.bodySmall)
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
