@@ -96,7 +96,7 @@ fun DraftReviewDialog(
                         ) {
                             Text("没有待确认的草稿")
                             Text(
-                                "开启「自动生成记账草稿」后，微信/支付宝支付通知会出现在这里。",
+                                "开启「自动生成记账草稿」后，支付通知会出现在这里。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -135,8 +135,7 @@ fun DraftReviewDialog(
                     }
 
                     Text(
-                        "确认时按通知金额、商户和时间记账；与已有流水相同会自动去重。" +
-                            "编辑过的草稿会标记为「已修改」，全部确认时会跳过。原始通知文本 24 小时后清理。",
+                        "按通知金额、商户、时间记账；与已有流水相同会自动去重；编辑过的会跳过。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)

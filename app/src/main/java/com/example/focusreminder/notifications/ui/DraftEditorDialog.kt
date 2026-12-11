@@ -206,12 +206,6 @@ fun DraftEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Text(
-                        "保存后会标记为「已修改」，批量确认会跳过该草稿。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
                     error?.let {
                         Text(
                             it,

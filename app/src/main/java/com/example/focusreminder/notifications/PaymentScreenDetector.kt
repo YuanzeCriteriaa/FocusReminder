@@ -59,7 +59,7 @@ class PaymentScreenDetector(
                 text = "$successNode ¥$amount",
                 postedAt = System.currentTimeMillis()
             ) ?: return@launch
-            DraftNotifications.post(app, draftId, "微信支付 ¥$amount（读屏捕捉）")
+            DraftNotifications.post(app, draftId, "微信支付 ¥$amount")
         }
     }
 

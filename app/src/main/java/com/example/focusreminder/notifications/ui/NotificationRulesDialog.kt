@@ -89,8 +89,7 @@ fun NotificationRulesDialog(
                 ) {
                     item {
                         Text(
-                            "通知监听开启后，规则按优先级从高到低匹配微信/支付宝通知；" +
-                                "金额正则需包含第 1 个捕获组。未命中规则的通知不会生成草稿。",
+                            "规则按优先级从高到低匹配；未命中的通知不生成草稿。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -378,7 +377,7 @@ private fun NotificationRuleEditorDialog(
                             }
                             val priority = priorityText.toIntOrNull()
                             if (priority == null) {
-                                error = "优先级需要是数字"
+                                error = "优先级需为数字"
                                 return@Button
                             }
                             onSave(
