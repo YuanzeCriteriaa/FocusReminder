@@ -10,6 +10,32 @@
 > （MANUAL 项 + 该版本所需触发器），装机后用页面状态核查 / 手动触发器 / 打勾导出
 > 替代连电脑逐项手查；logcat/dumpsys 技术抽查只在助手读数存疑时做补充。
 
+## v2.9.20：页面文字简化（2026-12-11，**待装机验收**，code 46）
+
+> 全程派子代理照清单回改、主会话跑测试分簇提交；清单成品在 `docs/text-audit/`（八份、
+> 1454 条，含建议稿与用户复核痕迹）。以后改任何用户可见文案，先查清单再动代码。
+
+- **工程本体**：8 簇用户可见文字清单（01 专注 159 / 02 日历 393 / 03 设置 364 / 04 记账 250 /
+  05 统计 62 / 06 通知规则 88 / 07 杂项 29 / 08 通知与小组件 109），用户逐簇复核后回改：
+  **改 99 / 删 7 / 保持 1348**，9 笔提交（f742cd7 错别字、6691011 专注+排版、ad11c85 日历、
+  e93b4cb 设置、76db708 记账、e555958 统计、f12baf1 通知规则、ed549b6 死代码、5d2c463
+  通知小组件），每笔单测 130 全过。
+- **顺手修的 bug**：`ManageBookkeepingDialog.kt` 内置分类行拼接——Kotlin if/else 表达式作
+  `+` 操作数会吞掉后续 `+`，内置分类因此丢「· 已归档」；最小修复=if 表达式加括号。
+- **删除项**（核对点）：ICS 日历页「· 上次导入」行（`lastImport` 变量一并删，
+  `viewModel.icsLastImportLabel()` 函数保留）、记账引导第 4 条、统计页图表说明、规则页
+  重复提示等，全列在 docs/text-audit/ 各清单「~」行。
+- **排版**：专注页 4 处列表间距 `Arrangement.spacedBy(2.dp/4.dp)`（文字变短后防挤压）。
+- **渠道错别字**：代办→待办（TodoNotification.kt 渠道名/描述 4 处 + KDoc）；**装机渠道名
+  不自动刷新**（系统限制），重装/清数据才见新名——v46 清单已写明属预期。
+- **保持不动**（耦合，勿再"简化"）：状态词（代码比较值）、「安排到日历」、种子分类/账户/
+  内置规则名、「失败：{x}」startsWith、微信测试草稿模拟文案、正则示例 placeholder、
+  单测锁定文案 5 文件（DurationFormat/SummaryCard/TimetableCard/TodayPlanCard/
+  StrongReminderCard）、渠道名 16+ 条（`AcceptanceStateChecker.kt` 渠道展示表两处同步）。
+- **严禁动**：BillParser.kt、CampusCardOcrParser.kt、DetectionHelper.kt（解析关键词耦合）。
+- **验收**：AcceptanceConfig 追加 v2.9.20/code 46 节（1 AUTO + 7 MANUAL），已同步
+  AcceptanceConfigTest（current=46、byVersionCode(46)）；发版构建单测 130 全过。
+
 ## v2.9.19：一键验收 + 验收清单折叠（2026-12-08，**待装机验收**，code 45）
 
 > 需求（B 档拍板）：验收助手加「一键验收」——自动跑完机器能做的部分但不控制屏幕；

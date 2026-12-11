@@ -393,6 +393,62 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.9.20",
+            versionCode = 46,
+            summary = "页面文字简化——8 簇清单复核回改（改 99 删 7），顺手修归档标签与渠道错别字",
+            items = listOf(
+                CheckItem(
+                    id = "v20_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v20_text_pages",
+                    title = "各页文字按清单精简，标题完整、注释变短",
+                    kind = CheckKind.MANUAL,
+                    hint = "对照 docs/text-audit/ 八份清单抽查：专注/日历/设置/记账/统计/通知规则；统计页副标题=「时间、金钱使用趋势」。",
+                ),
+                CheckItem(
+                    id = "v20_deletes",
+                    title = "删除项生效：无「· 上次导入」行、引导要点少 1 条、图表说明已消失",
+                    kind = CheckKind.MANUAL,
+                    hint = "ICS 日历页底部无上次导入行；记账引导第 4 条要点已删；统计页图表下方无说明文字。",
+                ),
+                CheckItem(
+                    id = "v20_archived_tag",
+                    title = "记账管理：内置分类归档后行尾有「· 已归档」",
+                    kind = CheckKind.MANUAL,
+                    hint = "归档一个内置分类（如餐饮）再看管理弹窗——字符串拼接优先级 bug 已修，自定义分类行为不变。",
+                ),
+                CheckItem(
+                    id = "v20_spacing",
+                    title = "专注页排版：文字变短后间距正常、无挤压重叠",
+                    kind = CheckKind.MANUAL,
+                    hint = "本版随文字改了 4 处列表间距（2~4dp）；检查专注列表与卡片在长短文案下都不重叠。",
+                ),
+                CheckItem(
+                    id = "v20_channel_typo",
+                    title = "渠道错别字已修：待办渠道名不再有「代办」",
+                    kind = CheckKind.MANUAL,
+                    hint = "已装机的渠道名不自动刷新（系统限制）：覆盖安装后旧渠道仍显示旧名属预期，重装或清数据后显示「待办提醒/待办强提醒」。",
+                ),
+                CheckItem(
+                    id = "v20_date_format",
+                    title = "通知与小组件日期统一为「M月d日」（无空格）",
+                    kind = CheckKind.MANUAL,
+                    hint = "日历提醒通知、小组件卡片里的日期不再出现「12 月 9 日」带空格写法。",
+                ),
+                CheckItem(
+                    id = "v20_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（130 例，含版本清单结构用例同步到 46）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */
