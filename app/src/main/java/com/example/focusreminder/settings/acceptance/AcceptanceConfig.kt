@@ -523,6 +523,44 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.9.22",
+            versionCode = 48,
+            summary = "v2.9.21 复核回改 + 页面显示卡增强——专注页入卡、页名拖动排序",
+            items = listOf(
+                CheckItem(
+                    id = "v22_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v22_text",
+                    title = "复核回改生效：三态卡说明行精简、课表联动通知随改名",
+                    kind = CheckKind.MANUAL,
+                    hint = "设置页展开「页面显示」：说明行=「隐藏仅不显示入口…静默暂停该页通知提醒」；开一下课表联动（或看通知历史）：正文=「已自动开启上课监控 · 课名」。",
+                ),
+                CheckItem(
+                    id = "v22_focus_row",
+                    title = "页面显示卡五行（含专注），每行三态齐全",
+                    kind = CheckKind.MANUAL,
+                    hint = "卡内行序默认 监控/专注/记账/日历/统计；专注行三态可切，隐藏后底栏「专注」tab 消失、改回显示即回来。",
+                ),
+                CheckItem(
+                    id = "v22_reorder",
+                    title = "页名前拖动手柄可排序，底栏实时跟随且重启保持",
+                    kind = CheckKind.MANUAL,
+                    hint = "按住页名左侧 ☰ 手柄上下拖：越过邻行中心即交换；底栏顺序同步变化；杀进程重开顺序仍在；设置永远在最后。",
+                ),
+                CheckItem(
+                    id = "v22_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（136 例，含 order 默认/归一化 2 例、清单同步到 48）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */
