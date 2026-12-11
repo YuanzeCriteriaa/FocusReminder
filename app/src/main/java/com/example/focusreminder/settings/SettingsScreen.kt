@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -54,6 +56,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -758,9 +764,9 @@ private fun openNotificationListenerSettings(context: android.content.Context) {
 }
 
 /**
- * 页面显示（v2.9.21）：底栏四页各三态——
- * 显示 / 隐藏（只抽底栏入口，通知照常）/ 静默（隐藏且暂停该页通知、提醒、强执行）。
- * 数据一律保留，统计采集照跑；设置页不参与三态（防止藏了进不去）。
+ * 页面显示（v2.9.21/22）：底栏五页各三态——
+ * 显示 / 隐藏（只不显示入口，通知照常）/ 静默（暂停该页通知提醒）。
+ * 页名前拖动手柄可调整底栏顺序；设置页不参与（固定最后，防藏了进不去）。
  */
 @Composable
 private fun PageDisplayCard(
@@ -781,6 +787,11 @@ private fun PageDisplayCard(
             }
         }
     }
+    // v2.9.22 拖动排序：拖拽行随手偏移，越过邻行中心即交换；松手落库，底栏实时跟随。
+    var order by remember(config.order) { mutableStateOf(config.effectiveOrder()) }
+    var dragging by remember { mutableStateOf<PageDisplayConfig.Page?>(null) }
+    var dragOffset by remember { mutableStateOf(0f) }
+    val rowCenters = remember { mutableMapOf<PageDisplayConfig.Page, Float>() }
     val mutedCount = PageDisplayConfig.Page.entries.count { config.isDisturbancePaused(it) }
     SettingsCard(
         "页面显示",
@@ -789,20 +800,56 @@ private fun PageDisplayCard(
         summary = if (mutedCount > 0) "$mutedCount 个页面已暂停" else "显示与打扰控制"
     ) {
         Text(
-            "「隐藏」只抽走底栏入口，通知提醒照常；「静默」在隐藏基础上暂停该页的" +
-                "通知、提醒与强执行。数据一律保留，统计照跑，恢复即回。",
+            "「隐藏」仅不显示入口，保留通知提醒；「静默」暂停该页通知提醒",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        PageDisplayConfig.Page.entries.forEachIndexed { index, page ->
+        order.forEachIndexed { index, page ->
+            val isDragging = dragging == page
             PageStateRow(
                 page = page,
                 current = config.stateOf(page),
+                dragOffset = if (isDragging) dragOffset else 0f,
+                onCenter = { rowCenters[page] = it },
+                onDragStart = {
+                    dragging = page
+                    dragOffset = 0f
+                },
+                onDrag = { dy ->
+                    dragOffset += dy
+                    val from = order.indexOf(page)
+                    val base = rowCenters[page] ?: return@PageStateRow
+                    val center = base + dragOffset
+                    if (from < order.lastIndex) {
+                        val next = order[from + 1]
+                        val nextCenter = rowCenters[next]
+                        if (nextCenter != null && center > nextCenter) {
+                            order = order.toMutableList().apply { removeAt(from); add(from + 1, page) }
+                            dragOffset -= nextCenter - base
+                            return@PageStateRow
+                        }
+                    }
+                    if (from > 0) {
+                        val prev = order[from - 1]
+                        val prevCenter = rowCenters[prev]
+                        if (prevCenter != null && center < prevCenter) {
+                            order = order.toMutableList().apply { removeAt(from); add(from - 1, page) }
+                            dragOffset -= prevCenter - base
+                        }
+                    }
+                },
+                onDragEnd = {
+                    dragging = null
+                    dragOffset = 0f
+                    if (order != config.effectiveOrder()) {
+                        persist(config.copy(order = order))
+                    }
+                },
                 onChange = { state ->
                     persist(config.copy(states = config.states + (page to state)))
                 }
             )
-            if (index != PageDisplayConfig.Page.entries.lastIndex) HorizontalDivider()
+            if (index != order.lastIndex) HorizontalDivider()
         }
     }
 }
@@ -811,10 +858,16 @@ private fun PageDisplayCard(
 private fun PageStateRow(
     page: PageDisplayConfig.Page,
     current: PageDisplayConfig.State,
+    dragOffset: Float,
+    onCenter: (Float) -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
     onChange: (PageDisplayConfig.State) -> Unit
 ) {
     val label = when (page) {
         PageDisplayConfig.Page.MONITOR -> "监控"
+        PageDisplayConfig.Page.FOCUS -> "专注"
         PageDisplayConfig.Page.BOOKKEEPING -> "记账"
         PageDisplayConfig.Page.CALENDAR -> "日历"
         PageDisplayConfig.Page.STATS -> "统计"
@@ -822,9 +875,29 @@ private fun PageStateRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .onGloballyPositioned { onCenter(it.positionInParent().y + it.size.height / 2f) }
+            .graphicsLayer { translationY = dragOffset }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        Icon(
+            Icons.Outlined.DragHandle,
+            contentDescription = "拖动调整${label}在底栏的位置",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(end = 4.dp)
+                .pointerInput(page) {
+                    detectDragGestures(
+                        onDragStart = { onDragStart() },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            onDrag(dragAmount.y)
+                        },
+                        onDragEnd = { onDragEnd() },
+                        onDragCancel = { onDragEnd() }
+                    )
+                }
+        )
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         SingleChoiceSegmentedButtonRow {
             PageDisplayConfig.State.entries.forEachIndexed { index, state ->

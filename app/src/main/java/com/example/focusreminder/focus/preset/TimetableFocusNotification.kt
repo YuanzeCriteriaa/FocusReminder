@@ -44,7 +44,7 @@ object TimetableFocusNotification {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("已自动开启上课专注 · $classTitle")
+            .setContentTitle("已自动开启上课监控 · $classTitle")
             .setContentText("下课 $endTime 自动结束")
             .setContentIntent(openPi)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

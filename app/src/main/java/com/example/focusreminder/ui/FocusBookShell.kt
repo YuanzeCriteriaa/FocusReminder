@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -35,37 +36,35 @@ import com.example.focusreminder.settings.SettingsScreen
 private data class ShellTab(
     val route: String,
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    /** 参与三态与排序的页面；设置页为 null（不参与，恒排底栏最后）。 */
+    val page: PageDisplayConfig.Page? = null
 )
 
 private val tabs = listOf(
     // v2.9.21：原「专注」更名「监控」，图标=MonitorHeart 监护仪（2026-12-11 渲染图四选一，
-    // 用户拍板）；旧时钟图标留给新「专注」空壳页（route focusPlaceholder，不参与三态）。
-    ShellTab("focus", "监控", Icons.Outlined.MonitorHeart),
-    ShellTab("focusPlaceholder", "专注", Icons.Outlined.Timer),
-    ShellTab("bookkeeping", "记账", Icons.Outlined.AccountBalanceWallet),
-    ShellTab("calendar", "日历", Icons.Outlined.CalendarMonth),
-    ShellTab("stats", "统计", Icons.Outlined.BarChart),
+    // 用户拍板）；旧时钟图标留给新「专注」空壳页（v2.9.22 起参与三态与排序）。
+    ShellTab("focus", "监控", Icons.Outlined.MonitorHeart, PageDisplayConfig.Page.MONITOR),
+    ShellTab("focusPlaceholder", "专注", Icons.Outlined.Timer, PageDisplayConfig.Page.FOCUS),
+    ShellTab("bookkeeping", "记账", Icons.Outlined.AccountBalanceWallet, PageDisplayConfig.Page.BOOKKEEPING),
+    ShellTab("calendar", "日历", Icons.Outlined.CalendarMonth, PageDisplayConfig.Page.CALENDAR),
+    ShellTab("stats", "统计", Icons.Outlined.BarChart, PageDisplayConfig.Page.STATS),
     ShellTab("settings", "设置", Icons.Outlined.Settings)
 )
-
-/** tab ↔ 三态页映射；专注空壳与设置不参与三态（设置藏了会进不去）。 */
-private fun ShellTab.page(): PageDisplayConfig.Page? = when (route) {
-    "focus" -> PageDisplayConfig.Page.MONITOR
-    "bookkeeping" -> PageDisplayConfig.Page.BOOKKEEPING
-    "calendar" -> PageDisplayConfig.Page.CALENDAR
-    "stats" -> PageDisplayConfig.Page.STATS
-    else -> null
-}
 
 @Composable
 fun FocusBookShell(startRoute: String = "focus") {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    // v2.9.21：三态页隐藏时只抽底栏 tab；NavHost destination 全保留，
-    // 外部跳转（通知/小组件）与空壳页「去监控」照常直达（残留入口全不藏）。
+    // v2.9.21/22：三态隐藏只抽底栏 tab、order 决定五页顺序（设置恒最后）；
+    // NavHost destination 全保留，外部跳转（通知/小组件）与空壳页「去监控」照常直达。
     val pageStates by PageDisplayConfig.states.collectAsState()
+    val visibleTabs = remember(pageStates) {
+        val sorted = tabs.filter { it.page != null }
+            .sortedBy { pageStates.effectiveOrder().indexOf(it.page) }
+        sorted + tabs.filter { it.page == null }
+    }
 
     LaunchedEffect(Unit) {
         ShellNavigation.requestedRoute.collect { route ->
@@ -85,8 +84,8 @@ fun FocusBookShell(startRoute: String = "focus") {
     Scaffold(
         bottomBar = {
             NavigationBar {
-                tabs.forEach { tab ->
-                    val page = tab.page()
+                visibleTabs.forEach { tab ->
+                    val page = tab.page
                     if (page != null && pageStates.isHidden(page)) return@forEach
                     val selected = currentDestination
                         ?.hierarchy
