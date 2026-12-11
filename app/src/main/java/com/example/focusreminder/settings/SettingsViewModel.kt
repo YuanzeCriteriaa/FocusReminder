@@ -371,8 +371,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         )
         val notification = NotificationCompat.Builder(app, DIAGNOSTIC_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("FocusBook 测试通知")
-            .setContentText("如果你看到这条通知，通知权限和渠道工作正常。")
+            .setContentTitle("FocusReminder 测试通知")
+            .setContentText("如果你看到这条通知，则表示通知权限和渠道正常。")
             .setContentIntent(pending)
             .setAutoCancel(true)
             .build()
@@ -392,7 +392,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         container.notificationDraftRepository.setCaptureEnabled(enabled)
         _state.update { it.copy(draftCaptureEnabled = enabled) }
         if (enabled && !isNotificationListenerEnabled()) {
-            _state.update { it.copy(message = "请先在系统设置中开启 FocusBook 的通知监听权限") }
+            _state.update { it.copy(message = "请先在系统设置中开启 FocusReminder 的通知监听权限") }
         }
     }
 

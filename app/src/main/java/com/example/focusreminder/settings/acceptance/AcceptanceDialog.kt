@@ -159,7 +159,7 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                                 }
                                 if (smoke == null) {
                                     Text(
-                                        "覆盖安装新版本后首次启动会自动运行一次（延迟 8 秒，只读检查）",
+                                        "覆盖安装新版本后首次启动自动运行一次（只读检查）",
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 } else {
@@ -178,10 +178,10 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                                 Button(
                                     onClick = viewModel::runOneClickAcceptance,
                                     enabled = !ui.busy,
-                                ) { Text(if (ui.busy) "一键验收…" else "一键验收") }
+                                ) { Text(if (ui.busy) "一键验收中…" else "一键验收") }
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    "自检 + 6 个安全触发器串行跑完，报告自动进剪贴板（强提醒试弹/TTS 不在其中）。",
+                                    "自检 + 6 个安全触发器依次执行，报告自动进剪贴板。",
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -386,7 +386,7 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                                 ) { Text("存为文件") }
                             }
                             Text(
-                                "报告含自检结果、状态核查与全部版本清单进度，Markdown 格式。",
+                                "报告含自检、状态核查与全部版本进度，Markdown 格式。",
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }

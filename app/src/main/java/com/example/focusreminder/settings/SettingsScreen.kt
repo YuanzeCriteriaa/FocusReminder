@@ -146,8 +146,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             title = { Text("恢复备份？") },
             text = {
                 Text(
-                    "将用备份文件替换当前全部专注规则、统计、记账流水、预算、导入批次、" +
-                        "日历日程、截止和提醒。此操作不可撤销。"
+                    "将用备份文件替换当前全部监控规则、记账流水、日历内容、统计数据。" +
+                        "此操作不可撤销。"
                 )
             },
             confirmButton = {
@@ -216,7 +216,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             ) {
                 StatusRow(
                     title = "无障碍服务",
-                    description = "用于检测目标应用前台停留并提醒",
+                    description = "检测目标应用前台停留并提醒",
                     enabled = state.accessibilityEnabled,
                     onOpen = {
                         runCatching { context.startActivity(MonitorAccessibilityService.settingsIntent()) }
@@ -225,7 +225,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 HorizontalDivider()
                 StatusRow(
                     title = "电池优化",
-                    description = "加入白名单可减少后台检测被冻结",
+                    description = "加入白名单，减少后台被冻结",
                     enabled = state.batteryOptimizationIgnored,
                     onOpen = { openBatterySettings(context) }
                 )
@@ -245,14 +245,14 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 HorizontalDivider()
                 StatusRow(
                     title = "精确闹钟",
-                    description = "日历提醒准点触发；关闭时会自动降级",
+                    description = "日历提醒准点触发",
                     enabled = state.exactAlarmAllowed,
                     onOpen = { openExactAlarmSettings(context) }
                 )
                 HorizontalDivider()
                 StatusRow(
                     title = "通知监听",
-                    description = "从微信/支付宝支付通知生成记账草稿",
+                    description = "从支付通知生成记账草稿",
                     enabled = state.notificationListenerEnabled,
                     onOpen = { openNotificationListenerSettings(context) }
                 )
@@ -268,7 +268,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                             if (state.pendingDraftCount > 0) {
                                 "待确认 ${state.pendingDraftCount} 笔；确认后才写入流水"
                             } else {
-                                "识别到金额才创建草稿，确认后才记账"
+                                "识别到金额后创建草稿，确认后记账"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -293,15 +293,15 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 onToggle = { toggleSection("强拦截") }
             ) {
                 Text(
-                    "达到阈值先通知，宽限结束后仍停留在目标应用则显示全屏遮罩；" +
-                        "遮罩不能滑动关闭，倒计时后自动回桌面。现有规则默认启用，可在规则编辑中改回仅通知。",
+                    "达到阈值先通知；宽限后仍停留则显示全屏遮罩，不能滑动关闭，" +
+                        "倒计时后自动回桌面。可在规则编辑中改回仅通知。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 OutlinedButton(
                     onClick = { showOverlaySettings = true },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("遮罩外观与触发参数") }
+                ) { Text("遮罩设置") }
             }
         }
 
@@ -338,8 +338,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 summary = if (config.masterEnabled) "已开启" else "已关闭"
             ) {
                 Text(
-                    "到点弹 Wakeup 式大卡并语音播报（课程/日程/待办/提醒逐条开启，入口在各编辑器与课程详情）。" +
-                        "豁免免扰照弹；走闹钟音量。",
+                    "到点弹大卡并语音播报；条目入口在各编辑器与课程详情。" +
+                        "免扰时段照常弹出。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -350,7 +350,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     Column(Modifier.weight(1f)) {
                         Text("强提醒总开关", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "一键全停（通知+播报）；条目上的开关与颜色保留",
+                            "一键全停通知和播报，条目开关与颜色保留",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -411,7 +411,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     Column(Modifier.weight(1f)) {
                         Text("语音播报", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "闹钟音量播报当次卡片文案",
+                            "按闹钟音量播报",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -428,7 +428,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     Column(Modifier.weight(1f)) {
                         Text("免打扰时播报", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "默认关：免扰时段只弹不播，想听再开",
+                            "免扰时段只弹不播",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -459,7 +459,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                         )
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("恢复默认文案与播报模板") }
+                ) { Text("恢复默认文案") }
             }
         }
 
@@ -478,8 +478,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 onToggle = { toggleSection("数据与备份") }
             ) {
                 Text(
-                    "备份包含专注规则与统计、记账账户/分类/流水/预算/导入批次、" +
-                        "日历日程/截止/提醒/待办、记账附件（仅 ZIP）。文件只写入你选择的位置。",
+                    "备份包含全部监控规则、记账流水、日历内容、统计数据；" +
+                        "附件仅含在 ZIP 中；文件只写入你选择的位置。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -512,10 +512,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     },
                     enabled = !state.busy,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("恢复备份（JSON / ZIP，覆盖当前数据）") }
+                ) { Text("恢复备份（覆盖当前数据）") }
                 Text(
-                    "CSV 使用 UTF-8 BOM，可直接用 Excel 打开；金额单位为元。" +
-                        "附件文件仅包含在 ZIP 备份中，仅 JSON 恢复会丢弃缺文件的附件。",
+                    "CSV 可直接用 Excel 打开，金额单位为元；附件仅 ZIP 备份包含，" +
+                        "仅 JSON 恢复会丢弃缺文件的附件。",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -577,9 +577,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 Button(
                     onClick = { showAcceptance.value = true },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("打开验收助手") }
+                ) { Text("打开") }
                 Text(
-                    "状态核查 · 手动触发器 · 验收清单 · 更新自检",
+                    "状态核查 · 验收清单 · 更新自检",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -596,14 +596,14 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 onToggle = { toggleSection("隐私与关于") }
             ) {
                 Text(
-                    "FocusBook 本地优先：所有规则、流水和日程只保存在本机，不上传数据、不需要账号。" +
-                        "唯一的联网功能是「课程作业导入」：手动导入或开启自动同步（昼间每小时）时访问课程平台 API。" +
-                        "卸载应用会删除本地数据，请先导出备份。",
+                    "FocusReminder本地优先：所有数据只存本机，不上传、无需账号。" +
+                        "唯一联网功能是「课程作业导入」（访问课程平台 API）。" +
+                        "卸载会删除本地数据，请先导出备份。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    "FocusBook ${state.appVersion} · 本地优先",
+                    "FocusReminder ${state.appVersion}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -776,8 +776,7 @@ private fun QuietHoursCard(
         summary = quietSummary
     ) {
         Text(
-            "时段内到点的提醒类通知（日程、待办、提醒）会顺延到时段结束再发；" +
-                "截止到点原点触发，不受免扰影响；专注遮罩等已在进行的强拦截不受影响。",
+            "时段内提醒类通知顺延到时段结束再发；截止与进行中的强拦截不受影响。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -860,9 +859,8 @@ private fun CanvasImportCard(
         summary = if (canvas.config.token.isNotBlank()) "已配置" else "未配置"
     ) {
         Text(
-            "从 Canvas 课程平台（canvas.westlake.edu.cn）把未截止的作业导入为「作业」：" +
-                "截止前通知栏常驻汇总提醒、到点弹强提醒、可在日历页勾选完成。" +
-                "重复导入按作业对账，已勾选的完成状态不丢。手动导入之外可开启昼间每小时自动同步。",
+            "从 Canvas 平台导入未截止作业：截止前常驻提醒、到点弹强提醒、" +
+                "日历页可勾选完成。也可开启昼间每小时自动同步。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -924,7 +922,7 @@ private fun CanvasImportCard(
                     testTick++
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("立即测试一轮（走自动导入完整路径，夜间会跳过）") }
+            ) { Text("立即测试一轮") }
         }
         if (canvas.importing) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -975,7 +973,7 @@ private fun DailySummaryCard(
         summary = if (config.enabled) "已开启 ${formatMinuteOfDay(config.minuteOfDay)}" else "已关闭"
     ) {
         Text(
-            "每天在设定时间推送当日记账汇总（支出/收入/预算），点击通知可去记账。",
+            "每天定时推送当日记账汇总，点通知可去记账。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1035,8 +1033,7 @@ private fun WidgetQuickCard(
         summary = if (selectedIds.isNotEmpty()) "已选 ${selectedIds.size} 分类" else null
     ) {
         Text(
-            "桌面添加「快捷打卡」卡（2×2）：点分类按钮直达记账页预填弹窗。" +
-                "长按桌面空白处 → 小组件 → 时账。",
+            "桌面添加「快捷打卡」卡（2×2）：点分类按钮直达记账页预填弹窗。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -108,8 +108,8 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
                 ) {
                     Text("触发节奏", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "达到阈值先发通知；宽限固定 10 秒（当日每违规 1 次减半：10→5→0 秒），" +
-                            "宽限结束仍在目标应用才显示遮罩。遮罩上没有立即离开和休息按钮，" +
+                        "达到阈值先发通知；宽限 10 秒（当日每违规 1 次减半），" +
+                            "宽限后仍在目标应用才弹遮罩。遮罩无离开/休息按钮，" +
                             "只能等倒计时、延后（若开启）或长按 5 秒紧急使用（计违规）。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -137,7 +137,7 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("预览遮罩（使用已保存的外观）") }
+                    ) { Text("预览遮罩") }
 
                     HorizontalDivider()
                     Text("外观", style = MaterialTheme.typography.titleMedium)
@@ -218,7 +218,7 @@ fun FocusOverlaySettingsDialog(onDismiss: () -> Unit) {
                         Switch(checked = sound, onCheckedChange = { sound = it })
                     }
                     Text(
-                        "遮罩不依赖通知权限；通知被关闭时仍会按时显示。",
+                        "遮罩不依赖通知权限，关闭通知仍会显示。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

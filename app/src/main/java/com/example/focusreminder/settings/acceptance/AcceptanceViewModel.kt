@@ -161,14 +161,14 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
                 )
                 val notification = NotificationCompat.Builder(app, CHANNEL_DIAGNOSTIC)
                     .setSmallIcon(android.R.drawable.ic_dialog_info)
-                    .setContentTitle("FocusBook 测试通知")
-                    .setContentText("如果你看到这条通知，通知权限和渠道工作正常。")
+                    .setContentTitle("FocusReminder 测试通知")
+                    .setContentText("如果你看到这条通知，则表示通知权限和渠道正常。")
                     .setContentIntent(pending)
                     .setAutoCancel(true)
                     .build()
                 NotificationManagerCompat.from(app)
                     .notify(NotificationIds.DAILY_SUMMARY + 10, notification)
-                "测试通知已发送（diagnostics 渠道）"
+                "测试通知已发送"
             }
         }
 
@@ -184,7 +184,7 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
             )
             if (draftId != null) {
                 DraftNotifications.post(app, draftId, text)
-                "测试草稿已生成（book_draft 渠道），请到记账页查看"
+                "测试草稿已生成，请到记账页查看"
             } else {
                 "测试草稿未生成，请检查内置规则"
             }
@@ -192,7 +192,7 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
 
         AcceptanceConfig.TRIGGER_CANVAS_RUN_ONCE -> {
             CanvasAutoImportScheduler.runOnceNow(app)
-            "已提交单轮测试任务（结果走通知；23 点后夜间窗口只跳过不拉取）"
+            "已提交单轮测试任务（23 点后夜间窗口只跳过不拉取）"
         }
 
         AcceptanceConfig.TRIGGER_CANVAS_FULL_IMPORT -> {
@@ -209,7 +209,7 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
                 occurrenceKey = -1L,
                 headline = "强提醒试弹",
                 subtitle = "验收助手",
-                statusLine = "这是一张验收试弹大卡，确认样式后划掉即可",
+                statusLine = "这是一张用于确认样式的验收试弹大卡",
                 cornerText = AcceptanceStateChecker.clock(now),
                 colorHex = null,
                 route = "",
@@ -219,7 +219,7 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
                 silent = false
             )
             StrongReminderNotification.post(app, spec, ongoing = false)
-            "强提醒试弹已发（strong_reminder 渠道，不影响真实提醒）"
+            "强提醒试弹已发"
         }
 
         AcceptanceConfig.TRIGGER_STRONG_TTS -> {
@@ -227,20 +227,20 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
                 "TTS 总开关未开（设置 → 强提醒 → 语音播报）"
             } else {
                 StrongTtsService.speakFromAlarm(app, "强提醒试播：这是一条验收测试语音。")
-                "已请求播报（走闹钟流；免扰时段默认静音）"
+                "已请求播报"
             }
         }
 
         AcceptanceConfig.TRIGGER_HEALTH_CHECK -> {
             HealthCheckReceiver.runCheck(app)
-            "健康检查已执行（结果走 monitor_health 通知；App 在前台时跳过补发）"
+            "健康检查已执行"
         }
 
         AcceptanceConfig.TRIGGER_WIDGET_REFRESH -> {
             QuickCheckInWidget().updateAll(app)
             TodayTimetableWidget().updateAll(app)
             TodaySummaryWidget().updateAll(app)
-            "桌面三卡已刷新"
+            "桌面卡片已刷新"
         }
 
         else -> "未知触发器：$triggerId"
@@ -616,7 +616,7 @@ object AcceptanceSelfCheck {
             if (v != AcceptanceStateChecker.EXPECTED_DB_VERSION) {
                 "user_version=$v，期望 ${AcceptanceStateChecker.EXPECTED_DB_VERSION}"
             } else null
-        }.getOrElse { "打不开：${it.message ?: "未知错误"}" }
+        }.getOrElse { "无法打开：${it.message ?: "未知错误"}" }
 
         checks += "核心 DAO 读取" to runCatching {
             container.database.focusRuleDao().count()
