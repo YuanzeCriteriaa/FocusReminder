@@ -168,7 +168,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                     Column(Modifier.weight(1f)) {
                         Text("日历", style = MaterialTheme.typography.headlineMedium)
                         Text(
-                            "本地日程、截止与待办 · 左右滑动查看 Outlook 日历",
+                            "左右滑动查看 Outlook 日历",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -268,23 +268,23 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                     TextButton(
                         onClick = { activeDialog = CalendarDialog.EventEditor(null) },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("日程（有开始和结束时间）") }
+                    ) { Text("日程（一段时间）") }
                     TextButton(
                         onClick = { activeDialog = CalendarDialog.TaskEditor(null) },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("截止（有截止时间）") }
+                    ) { Text("截止（结束时间）") }
                     TextButton(
                         onClick = { activeDialog = CalendarDialog.TodoEditor(null) },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("待办（做完即止的一次性待办）") }
+                    ) { Text("待办（做完即止）") }
                     TextButton(
                         onClick = { activeDialog = CalendarDialog.ReminderEditor(null) },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("提醒（到点持续通知）") }
+                    ) { Text("提醒（持续通知）") }
                     TextButton(
                         onClick = { activeDialog = CalendarDialog.AssignmentEditor(null) },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("作业（有截止时间，截止前常驻提醒）") }
+                    ) { Text("作业（常驻提醒）") }
                 }
             },
             confirmButton = {
@@ -497,7 +497,7 @@ private fun CalendarMainPage(
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                "点右下角「新建」添加日程、截止、待办或提醒。",
+                                "点右下角「新建」添加。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1159,7 +1159,7 @@ private fun OverviewCard(
                     activeTodos.isEmpty() && completedTodos.isEmpty() && assignments.isEmpty()
                 ) {
                     Text(
-                        "新建日程、截止、提醒或待办后会显示在这里。",
+                        "新建后会显示在这里。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1282,7 +1282,7 @@ private fun HistoryDialog(
                     Column(Modifier.weight(1f)) {
                         Text("历史记录", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "日程/截止为 $monthLabel，提醒与待办按状态展示",
+                            "日程/截止为 $monthLabel，其余按状态展示",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -111,7 +111,7 @@ fun StrongRuleManagerDialog(
         text = {
             Column {
                 Text(
-                    "同名条目一起生效：开关/底色批量写入全部同名条目；提醒文案、播报文案与提前量按名称记住（优先于设置页的全局默认）。点名称进入编辑。",
+                    "同名条目一起生效：开关、底色批量写入；文案与提前量按名称记住。点名称编辑。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -211,7 +211,7 @@ private fun StrongRuleEditDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 StrongColorPaletteRow(
-                    label = "卡片底色（默认色见色板首块说明）",
+                    label = "卡片底色",
                     selectedHex = colorHex,
                     onSelect = { colorHex = it }
                 )

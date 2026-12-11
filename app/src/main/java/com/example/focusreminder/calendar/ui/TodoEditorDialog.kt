@@ -165,7 +165,7 @@ fun TodoEditorDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "做完点「完成」即止，不再提醒；完成前按所选策略提醒。",
+                        "完成前按所选策略提醒，完成后停止。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -248,7 +248,7 @@ fun TodoEditorDialog(
                         }
                         else -> {
                             Text(
-                                "窗口开始响一次，之后通知常驻不可划掉，出窗自动停。",
+                                "窗口开始响一次，之后常驻，出窗自动停。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -281,12 +281,6 @@ fun TodoEditorDialog(
                                 modifier = Modifier.padding(start = 8.dp)
                             )
                         }
-                    } else {
-                        Text(
-                            "时间段策略通知恒为常驻不可划掉，出窗自动停。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
 
                     // v2.9.14 强提醒：到点弹 Wakeup 式大卡替代原待办通知（豁免免扰照弹）

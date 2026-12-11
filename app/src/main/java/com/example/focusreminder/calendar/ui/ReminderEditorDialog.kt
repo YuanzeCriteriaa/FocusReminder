@@ -128,7 +128,7 @@ fun ReminderEditorDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "到点会发持续通知；不确认就按延后规则继续。",
+                        "到点持续通知，不确认会按延后规则重复。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -145,7 +145,7 @@ fun ReminderEditorDialog(
                         value = input.notes,
                         onValueChange = { input = input.copy(notes = it) },
                         label = { Text("备注（可空）") },
-                        placeholder = { Text("可以写药名、剂量等") },
+                        placeholder = { Text("提醒内容、时间等") },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -158,7 +158,7 @@ fun ReminderEditorDialog(
                         Column(Modifier.weight(1f)) {
                             Text("强提醒大卡", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "到点弹大卡并语音播报，替代原提醒通知",
+                                "到点弹大卡并语音播报，替代原提醒",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -377,7 +377,7 @@ fun ReminderEditorDialog(
                     when (input.timeMode) {
                         ReminderRules.TIME_TIMES -> {
                             Text(
-                                "最多 5 个时间；点时间可编辑，点「添加时间」新增。",
+                                "最多 5 个时间，点「添加时间」新增。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -452,7 +452,7 @@ fun ReminderEditorDialog(
 
                         else -> {
                             Text(
-                                "只显示在日历中，不发送通知，也不产生待确认状态。",
+                                "只在日历显示，不发通知、不产生待确认状态。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -493,12 +493,6 @@ fun ReminderEditorDialog(
                                     }
                                 )
                             }
-                        } else {
-                            Text(
-                                "间隔模式不额外叠加提前量，避免每段间隔提前响。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
 
                         DurationPickerField(
@@ -540,7 +534,7 @@ fun ReminderEditorDialog(
                         }
 
                         Text(
-                            "通知为强提醒：不可划掉，进入 APP 后才会结束",
+                            "强提醒不可划掉，进入 APP 才结束。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

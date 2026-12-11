@@ -66,7 +66,7 @@ fun IcsConflictConfirmDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "可以照常保存，保存后在日历第二页会以红色标出重叠。",
+                    "仍可保存，重叠会在日历第二页标红。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

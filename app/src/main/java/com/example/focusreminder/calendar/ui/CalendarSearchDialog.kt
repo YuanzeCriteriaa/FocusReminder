@@ -150,7 +150,7 @@ fun CalendarSearchDialog(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        label = { Text("搜索日程、截止、待办、提醒") },
+                        label = { Text("搜索……") },
                         leadingIcon = {
                             Icon(Icons.Outlined.Search, contentDescription = null)
                         },

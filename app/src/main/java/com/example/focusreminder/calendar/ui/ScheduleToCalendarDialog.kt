@@ -56,7 +56,7 @@ fun ScheduleToCalendarDialog(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "将创建日程「$eventTitle」，不含提醒，可随时在日历中修改。",
+                    "将创建日程「$eventTitle」，不含提醒，可随时修改。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

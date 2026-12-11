@@ -254,7 +254,7 @@ fun CalendarEventEditorDialog(
                         Column(Modifier.weight(1f)) {
                             Text("强提醒", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "到点弹大卡并语音播报，替代本日程原提醒通知",
+                                "到点弹大卡并语音播报，替代原提醒",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -527,7 +527,7 @@ fun CalendarTaskEditorDialog(
 
                     if (!allDay) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("截止前进常驻汇总", style = MaterialTheme.typography.bodyLarge)
+                            Text("截止前进入常驻汇总", style = MaterialTheme.typography.bodyLarge)
                             Spacer(Modifier.weight(1f))
                             Switch(
                                 checked = summaryEnabled,

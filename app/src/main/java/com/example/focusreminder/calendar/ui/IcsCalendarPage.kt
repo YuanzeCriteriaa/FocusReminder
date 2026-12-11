@@ -121,8 +121,6 @@ fun IcsCalendarPage(
     val message by viewModel.icsMessage.collectAsStateWithLifecycle()
     var expanded by rememberSaveable { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
-    val lastImport = remember { viewModel.icsLastImportLabel() }
-
     val pickIcs = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(viewModel::importIcs) }
@@ -136,9 +134,8 @@ fun IcsCalendarPage(
                         Text(
                             when {
                                 importing -> "正在导入…"
-                                icsEvents.isEmpty() -> "尚未导入 · 支持 Outlook 导出的 .ics 文件"
-                                else -> "${icsEvents.size} 个事件" +
-                                    (lastImport?.let { " · 上次导入：$it" } ?: "")
+                                icsEvents.isEmpty() -> "尚未导入 · 支持 .ics 文件"
+                                else -> "${icsEvents.size} 个事件"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -178,9 +175,7 @@ fun IcsCalendarPage(
                 Column(Modifier.padding(24.dp)) {
                     Text("还没有导入 Outlook 日历", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "在 Outlook 网页版选择「日历 → 导出」下载 .ics 文件，" +
-                            "然后点上方「导入 .ics」。导入后这里按周显示忙/闲时间表，" +
-                            "新建日程/提醒/待办时也会提示与 Outlook 事件的冲突。",
+                        "在 Outlook 网页版「日历 → 导出」下载 .ics 文件，再点上方「导入 .ics」。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp)
