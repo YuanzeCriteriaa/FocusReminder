@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -876,16 +877,19 @@ private fun PageDisplayCard(
             }
         }
         order.forEachIndexed { index, page ->
-            val isDragging = dragging == page
-            PageStateRow(
-                page = page,
-                current = config.stateOf(page),
-                dragOffset = if (isDragging) dragOffset else 0f,
-                settle = settles[page],
-                springTarget = if (isDragging && yieldMode == DragYieldMode.SPRING) {
-                    springTargets[page]
-                } else null,
-                onCenter = { rowCenters[page] = it },
+            // key(page)：换位模式拖拽中 order 实时变化，按 key 复用实例才能保住进行中的手势——
+            // 按位置复用会在换位瞬间重建拖拽行的 pointerInput，手势被取消（=松手卡位/滚动穿透）。
+            key(page) {
+                val isDragging = dragging == page
+                PageStateRow(
+                    page = page,
+                    current = config.stateOf(page),
+                    dragOffset = if (isDragging) dragOffset else 0f,
+                    settle = settles[page],
+                    springTarget = if (dragging != null && yieldMode == DragYieldMode.SPRING) {
+                        springTargets[page]
+                    } else null,
+                    onCenter = { rowCenters[page] = it },
                 onDragStart = {
                     dragging = page
                     slotCenters = rowCenters.values.sorted()
@@ -963,6 +967,7 @@ private fun PageDisplayCard(
                     persist(config.copy(states = config.states + (page to state)))
                 }
             )
+            }
             if (index != order.lastIndex) HorizontalDivider()
         }
     }

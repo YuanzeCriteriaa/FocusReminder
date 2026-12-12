@@ -611,6 +611,44 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.9.25",
+            versionCode = 51,
+            summary = "拖动实时让位修复——换位模式手势中断/弹簧模式无反应两 bug",
+            items = listOf(
+                CheckItem(
+                    id = "v51_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v51_swap_fix",
+                    title = "换位模式回归：换位平滑、拖拽全程跟手、页面不跟着滚",
+                    kind = CheckKind.MANUAL,
+                    hint = "开关选「换位」拖动：越过相邻行中线时该行平滑滑入空槽（非瞬跳）；继续拖手势不断（设置页不跟着滚动）；松手停在拖到的位置；v2.9.24 的三问题全消。",
+                ),
+                CheckItem(
+                    id = "v51_spring_fix",
+                    title = "弹簧模式回归：拖动中其他行带回弹让开",
+                    kind = CheckKind.MANUAL,
+                    hint = "开关选「弹簧」拖动：被越过的行带 spring 回弹让开（v2.9.24 中其他行无反应）；松手落位。",
+                ),
+                CheckItem(
+                    id = "v51_ab_retest",
+                    title = "两种手感重新对比并定稿",
+                    kind = CheckKind.MANUAL,
+                    hint = "v2.9.24 两模式均不符合预期，本轮为修复版——重新对比换位/弹簧，告知定稿哪种（定稿后删另一方+开关）。",
+                ),
+                CheckItem(
+                    id = "v51_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（136 例，清单同步到 51）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */
