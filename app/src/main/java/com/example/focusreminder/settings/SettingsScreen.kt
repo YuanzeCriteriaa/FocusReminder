@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
@@ -764,10 +766,28 @@ private fun openNotificationListenerSettings(context: android.content.Context) {
     }
 }
 
+/** v2.9.24 临时：拖动实时让位手感 A/B（装机对比后删一，连同设置卡里的切换开关）。 */
+private enum class DragYieldMode { SWAP, SPRING }
+
+private fun dragYieldPrefs(context: Context) =
+    context.applicationContext.getSharedPreferences("page_display", Context.MODE_PRIVATE)
+
+private fun loadDragYieldMode(context: Context): DragYieldMode =
+    if (dragYieldPrefs(context).getString("drag_yield_mode", null) == DragYieldMode.SPRING.name) {
+        DragYieldMode.SPRING
+    } else {
+        DragYieldMode.SWAP
+    }
+
+private fun saveDragYieldMode(context: Context, mode: DragYieldMode) {
+    dragYieldPrefs(context).edit().putString("drag_yield_mode", mode.name).apply()
+}
+
 /**
  * 页面显示（v2.9.21/22）：底栏五页各三态——
  * 显示 / 隐藏（只不显示入口，通知照常）/ 静默（暂停该页通知提醒）。
  * 页名前拖动手柄可调整底栏顺序；设置页不参与（固定最后，防藏了进不去）。
+ * v2.9.24：拖动中其他行实时让位，两种手感临时可切（换位=跨槽中点换位；弹簧=偏移随手指 spring 追赶）。
  */
 @Composable
 private fun PageDisplayCard(
@@ -788,14 +808,34 @@ private fun PageDisplayCard(
             }
         }
     }
-    // v2.9.22 拖动排序：拖拽行自由跟手（其他行不动），松手按落点计算插入位，
-    // 受影响各行带平滑动画滑到新槽位；落库后底栏实时跟随。
+    // v2.9.22 拖动排序；v2.9.24 重做为拖动中实时让位，两种手感（临时 A/B 对比，定稿删一）：
+    // 换位=跨相邻槽中点即换位、被让开行 240ms 滑入空槽；弹簧=让开行目标偏移随手指重算、spring 追赶。
     var order by remember(config.order) { mutableStateOf(config.effectiveOrder()) }
+    var yieldMode by remember { mutableStateOf(loadDragYieldMode(context)) }
     var dragging by remember { mutableStateOf<PageDisplayConfig.Page?>(null) }
     var dragOffset by remember { mutableStateOf(0f) }
     val rowCenters = remember { mutableMapOf<PageDisplayConfig.Page, Float>() }
-    // 松手动画：行号位移 → 该行初始视觉偏移（行距一致，按槽位差×行距计算），Animatable 滑回 0
-    val dropOffsets = remember { mutableStateMapOf<PageDisplayConfig.Page, Float>() }
+    // 槽位中心快照：拖拽期间布局槽位不动（translationY 不影响布局），换位判定全用快照，避免测量滞后抖动
+    var slotCenters by remember { mutableStateOf(emptyList<Float>()) }
+    // 手指绝对位置（行中心坐标系），两种模式共用；dragOffset = 手指位置 − 当前槽中心
+    var pointerY by remember { mutableStateOf(0f) }
+    // 让开/落位动画：gen 递增强制重触发，second = 初始视觉偏移（旧位置−新槽位），snap 后滑回 0
+    val settles = remember { mutableStateMapOf<PageDisplayConfig.Page, Pair<Int, Float>>() }
+    // 弹簧模式：各让开行目标偏移（拖拽期间逐帧重算，松手清空）
+    val springTargets = remember { mutableStateMapOf<PageDisplayConfig.Page, Float>() }
+    var settleGen by remember { mutableStateOf(0) }
+    val pitch = if (slotCenters.size >= 2) slotCenters[1] - slotCenters[0] else 0f
+    fun swapRows(fromSlot: Int, toSlot: Int) {
+        val dragged = dragging ?: return
+        val displaced = order[toSlot]
+        order = order.toMutableList().apply {
+            set(fromSlot, displaced)
+            set(toSlot, dragged)
+        }
+        // 被让开行：从旧槽位视觉位置平滑滑到新槽位（初始偏移 = 旧位置−新槽位）
+        settleGen += 1
+        settles[displaced] = settleGen to (slotCenters[toSlot] - slotCenters[fromSlot])
+    }
     val mutedCount = PageDisplayConfig.Page.entries.count { config.isDisturbancePaused(it) }
     SettingsCard(
         "页面显示",
@@ -808,46 +848,111 @@ private fun PageDisplayCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        // v2.9.24 临时对比开关：拖住任一行移动，对比两种让位手感，定稿后连同开关删除
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "拖动让位",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.width(12.dp))
+            SingleChoiceSegmentedButtonRow {
+                SegmentedButton(
+                    selected = yieldMode == DragYieldMode.SWAP,
+                    onClick = {
+                        yieldMode = DragYieldMode.SWAP
+                        saveDragYieldMode(context, DragYieldMode.SWAP)
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                ) { Text("换位") }
+                SegmentedButton(
+                    selected = yieldMode == DragYieldMode.SPRING,
+                    onClick = {
+                        yieldMode = DragYieldMode.SPRING
+                        saveDragYieldMode(context, DragYieldMode.SPRING)
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                ) { Text("弹簧") }
+            }
+        }
         order.forEachIndexed { index, page ->
             val isDragging = dragging == page
             PageStateRow(
                 page = page,
                 current = config.stateOf(page),
                 dragOffset = if (isDragging) dragOffset else 0f,
-                dropOffset = dropOffsets[page],
+                settle = settles[page],
+                springTarget = if (isDragging && yieldMode == DragYieldMode.SPRING) {
+                    springTargets[page]
+                } else null,
                 onCenter = { rowCenters[page] = it },
                 onDragStart = {
                     dragging = page
+                    slotCenters = rowCenters.values.sorted()
+                    rowCenters[page]?.let { pointerY = it }
                     dragOffset = 0f
+                    settles.clear()
+                    springTargets.clear()
                 },
                 onDrag = { dy ->
-                    // 自由跟手：不交换、不吸附，其他行保持原位
-                    dragOffset += dy
+                    val dragged = dragging ?: return@PageStateRow
+                    if (slotCenters.isEmpty()) return@PageStateRow
+                    pointerY += dy
+                    if (yieldMode == DragYieldMode.SWAP) {
+                        // 换位模式：跨相邻槽中点即换位（迟滞≈行距12%防抖），一次可连跨多行
+                        val hys = pitch * 0.12f
+                        var moved = true
+                        while (moved) {
+                            moved = false
+                            val cur = order.indexOf(dragged)
+                            if (cur > 0 &&
+                                pointerY < (slotCenters[cur - 1] + slotCenters[cur]) / 2f - hys
+                            ) {
+                                swapRows(cur, cur - 1)
+                                moved = true
+                            } else if (cur < order.lastIndex &&
+                                pointerY > (slotCenters[cur] + slotCenters[cur + 1]) / 2f + hys
+                            ) {
+                                swapRows(cur, cur + 1)
+                                moved = true
+                            }
+                        }
+                        dragOffset = pointerY - slotCenters[order.indexOf(dragged)]
+                    } else {
+                        // 弹簧模式：布局顺序不动，让开行目标偏移 = ±行距，spring 追赶（连续挤压感）
+                        val cur = order.indexOf(dragged)
+                        val insertAt = order.indices
+                            .count { j -> j != cur && slotCenters[j] < pointerY }
+                        for ((j, p) in order.withIndex()) {
+                            if (p == dragged) continue
+                            springTargets[p] = when {
+                                insertAt < cur && j >= insertAt && j < cur -> pitch
+                                insertAt > cur && j > cur && j <= insertAt -> -pitch
+                                else -> 0f
+                            }
+                        }
+                        dragOffset = pointerY - slotCenters[cur]
+                    }
                 },
                 onDragEnd = {
                     val dragged = dragging
-                    if (dragged != null) {
-                        val from = order.indexOf(dragged)
-                        val droppedCenter = (rowCenters[dragged] ?: 0f) + dragOffset
-                        val others = order.filter { it != dragged }
-                        val insertAt = others
-                            .count { (rowCenters[it] ?: Float.MAX_VALUE) < droppedCenter }
-                            .coerceIn(0, others.size)
-                        if (insertAt != from) {
-                            val centers = order.mapNotNull { rowCenters[it] }
-                            val pitch = if (centers.size >= 2) {
-                                (centers.max() - centers.min()) / (centers.size - 1)
-                            } else 0f
-                            if (insertAt > from) {
-                                // 拖行下移：中间行上移一槽（视觉偏移 +行距），拖行位移 (insertAt-from) 槽
-                                for (k in from + 1..insertAt) dropOffsets[order[k]] = pitch
-                            } else {
-                                for (k in insertAt until from) dropOffsets[order[k]] = -pitch
+                    if (dragged != null && slotCenters.isNotEmpty()) {
+                        if (yieldMode == DragYieldMode.SPRING) {
+                            val cur = order.indexOf(dragged)
+                            val insertAt = order.indices
+                                .count { j -> j != cur && slotCenters[j] < pointerY }
+                            if (insertAt != cur) {
+                                // 让开行弹簧已在其视觉目标（=新槽位），此刻重排零偏移无缝衔接
+                                order = order.filter { it != dragged }.toMutableList()
+                                    .apply { add(insertAt, dragged) }
                             }
-                            dropOffsets[dragged] = (from - insertAt) * pitch
-                            order = others.toMutableList().apply { add(insertAt, dragged) }
                         }
+                        // 换位模式顺序已实时更新；两种模式都补被拖行残余距离的落位滑动
+                        settleGen += 1
+                        settles[dragged] =
+                            settleGen to (pointerY - slotCenters[order.indexOf(dragged)])
                     }
+                    springTargets.clear()
                     dragging = null
                     dragOffset = 0f
                     if (order != config.effectiveOrder()) {
@@ -868,28 +973,44 @@ private fun PageStateRow(
     page: PageDisplayConfig.Page,
     current: PageDisplayConfig.State,
     dragOffset: Float,
-    dropOffset: Float?,
+    settle: Pair<Int, Float>?,
+    springTarget: Float?,
     onCenter: (Float) -> Unit,
     onDragStart: () -> Unit,
     onDrag: (Float) -> Unit,
     onDragEnd: () -> Unit,
     onChange: (PageDisplayConfig.State) -> Unit
 ) {
-    // 松手衔接：落槽瞬间的初始偏移平滑滑回 0（设置页小卡同款缓动节奏）
-    val dropAnim = remember(page) { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(dropOffset) {
-        val target = dropOffset ?: 0f
-        if (target != 0f) {
-            dropAnim.snapTo(target)
-            dropAnim.animateTo(
+    // 让开/落位共用一个 Animatable：settle.gen 变化强制重触发（snap 到初始偏移→240ms 滑回 0），
+    // 弹簧模式走 springTarget（目标随手指连续重算，spring 追赶）；同一时刻只用其一。
+    val anim = remember(page) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(settle?.first) {
+        val s = settle
+        if (s == null) {
+            anim.animateTo(0f)
+        } else {
+            anim.snapTo(s.second)
+            anim.animateTo(
                 0f,
                 androidx.compose.animation.core.tween(
                     durationMillis = 240,
                     easing = androidx.compose.animation.core.FastOutSlowInEasing
                 )
             )
+        }
+    }
+    LaunchedEffect(springTarget) {
+        val t = springTarget
+        if (t == null) {
+            anim.animateTo(0f)
         } else {
-            dropAnim.snapTo(0f)
+            anim.animateTo(
+                t,
+                androidx.compose.animation.core.spring(
+                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                )
+            )
         }
     }
     val label = when (page) {
@@ -903,7 +1024,7 @@ private fun PageStateRow(
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { onCenter(it.positionInParent().y + it.size.height / 2f) }
-            .graphicsLayer { translationY = dragOffset + dropAnim.value }
+            .graphicsLayer { translationY = dragOffset + anim.value }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

@@ -567,6 +567,50 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.9.24",
+            versionCode = 50,
+            summary = "页面显示卡拖动实时让位——两种手感 A/B 对比（换位/弹簧），装机对比后定稿删一",
+            items = listOf(
+                CheckItem(
+                    id = "v50_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v50_toggle",
+                    title = "「拖动让位」开关出现且可切换、重启保持",
+                    kind = CheckKind.MANUAL,
+                    hint = "设置页「页面显示」卡说明行下方有「拖动让位 换位|弹簧」分段开关；切换后杀进程重开仍保持所选。",
+                ),
+                CheckItem(
+                    id = "v50_swap",
+                    title = "换位模式：拖动中其他行实时平滑让开，松手即定格",
+                    kind = CheckKind.MANUAL,
+                    hint = "开关选「换位」：拖住 ☰ 手柄移动，被拖行自由跟手；越过相邻行中线时该行当场平滑滑入空槽（快甩可连跨多行）；松手已排好，无单独落槽动画；设置恒最后。",
+                ),
+                CheckItem(
+                    id = "v50_spring",
+                    title = "弹簧模式：让开行带弹性回弹地连续挤压让位",
+                    kind = CheckKind.MANUAL,
+                    hint = "开关选「弹簧」：拖动中被越过的行带轻微回弹滑开（spring 手感）；松手即落位；对比后告知定稿哪种。",
+                ),
+                CheckItem(
+                    id = "v50_order_persist",
+                    title = "两种模式下改序均落库：底栏跟随、重启保持",
+                    kind = CheckKind.MANUAL,
+                    hint = "每种模式各拖一次并松手：底栏 tab 顺序同步变化，杀进程重开保持；三态开关数据不受影响。",
+                ),
+                CheckItem(
+                    id = "v50_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（136 例，清单同步到 50）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */
