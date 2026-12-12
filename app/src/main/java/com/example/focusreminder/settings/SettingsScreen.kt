@@ -843,6 +843,26 @@ private fun PageDisplayCard(
         settleGen += 1
         settles[displaced] = settleGen to (slotCenters[toSlot] - slotCenters[fromSlot])
     }
+    // 目标插入位：按「相邻槽中点±迟滞」从当前槽向手指位置推进——换位/弹簧共用同一触发点，
+    // 弹簧若按「越过下一行中心」判定会比换位晚半行才让位，观感就是拖了没反应。
+    fun targetSlot(cur: Int): Int {
+        val hys = pitch * 0.12f
+        var t = cur
+        var moved = true
+        while (moved) {
+            moved = false
+            if (t > 0 && pointerY < (slotCenters[t - 1] + slotCenters[t]) / 2f - hys) {
+                t--
+                moved = true
+            } else if (t < order.lastIndex &&
+                pointerY > (slotCenters[t] + slotCenters[t + 1]) / 2f + hys
+            ) {
+                t++
+                moved = true
+            }
+        }
+        return t
+    }
     val mutedCount = PageDisplayConfig.Page.entries.count { config.isDisturbancePaused(it) }
     SettingsCard(
         "页面显示",
@@ -936,10 +956,10 @@ private fun PageDisplayCard(
                         }
                         dragOffset = pointerY - slotCenters[order.indexOf(dragged)]
                     } else {
-                        // 弹簧模式：布局顺序不动，让开行目标偏移 = ±行距，spring 追赶（连续挤压感）
+                        // 弹簧模式：布局顺序不动，让开行目标偏移 = ±行距，spring 追赶（连续挤压感）；
+                        // 插入位用与换位一致的中点±迟滞判定，触发点两模式统一
                         val cur = order.indexOf(dragged)
-                        val insertAt = order.indices
-                            .count { j -> j != cur && slotCenters[j] < pointerY }
+                        val insertAt = targetSlot(cur)
                         for ((j, p) in order.withIndex()) {
                             if (p == dragged) continue
                             springTargets[p] = when {
@@ -956,8 +976,7 @@ private fun PageDisplayCard(
                     if (dragged != null && slotCenters.isNotEmpty()) {
                         if (yieldMode == DragYieldMode.SPRING) {
                             val cur = order.indexOf(dragged)
-                            val insertAt = order.indices
-                                .count { j -> j != cur && slotCenters[j] < pointerY }
+                            val insertAt = targetSlot(cur)
                             if (insertAt != cur) {
                                 // 让开行弹簧已在其视觉目标（=新槽位），此刻重排零偏移无缝衔接
                                 order = order.filter { it != dragged }.toMutableList()

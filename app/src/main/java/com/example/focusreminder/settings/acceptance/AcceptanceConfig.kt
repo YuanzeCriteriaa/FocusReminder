@@ -687,6 +687,50 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.9.27",
+            versionCode = 53,
+            summary = "弹簧触发点与换位统一（中点±迟滞）——拖半行即让位，不再迟半行",
+            items = listOf(
+                CheckItem(
+                    id = "v53_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v53_spring_mid",
+                    title = "弹簧模式：越过相邻行中线即让位（与换位同触发点）",
+                    kind = CheckKind.MANUAL,
+                    hint = "开关选「弹簧」拖任一行（含第一行下拖）：越过相邻行中线其他行就带回弹让开，不再要拖过对方中心才动；两模式触发时机一致。",
+                ),
+                CheckItem(
+                    id = "v53_first_row_up",
+                    title = "第一行上拖无反应属预期（上方无可让位行）",
+                    kind = CheckKind.MANUAL,
+                    hint = "监控在最上时向上拖：换位/弹簧都无反应（上面没有行），这是设计行为不是 bug；验证其下拖/回拖正常即可。",
+                ),
+                CheckItem(
+                    id = "v53_regress",
+                    title = "回归：抓取跟手、换位平滑、页面不滚均保持",
+                    kind = CheckKind.MANUAL,
+                    hint = "v2.9.25/26 修复面不回退：滑回中再抓不脱手；换位平滑换位、手势不断；拖动中设置页不跟随滚动。",
+                ),
+                CheckItem(
+                    id = "v53_ab",
+                    title = "两种手感对比定稿",
+                    kind = CheckKind.MANUAL,
+                    hint = "触发点已统一，纯比动画手感（一次换一位 vs 弹簧回弹）；定稿后下版删输方+开关。",
+                ),
+                CheckItem(
+                    id = "v53_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（136 例，清单同步到 53）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */
