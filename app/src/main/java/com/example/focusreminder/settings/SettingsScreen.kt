@@ -820,7 +820,13 @@ private fun PageDisplayCard(
     var slotCenters by remember { mutableStateOf(emptyList<Float>()) }
     // 手指绝对位置（行中心坐标系），两种模式共用；dragOffset = 手指位置 − 当前槽中心
     var pointerY by remember { mutableStateOf(0f) }
-    // 让开/落位动画：gen 递增强制重触发，second = 初始视觉偏移（旧位置−新槽位），snap 后滑回 0
+    // 让开/落位动画：gen 递增强制重触发，second = 初始视觉偏移（旧位置−新槽位），snap 后滑回 0。
+    // Animatable 由父级持有：抓起瞬间要同步读「动画中偏移」并折算进手指锚点，防抓取漂移。
+    val rowAnims = remember {
+        PageDisplayConfig.Page.entries.associateWith {
+            androidx.compose.animation.core.Animatable(0f)
+        }
+    }
     val settles = remember { mutableStateMapOf<PageDisplayConfig.Page, Pair<Int, Float>>() }
     // 弹簧模式：各让开行目标偏移（拖拽期间逐帧重算，松手清空）
     val springTargets = remember { mutableStateMapOf<PageDisplayConfig.Page, Float>() }
@@ -884,6 +890,8 @@ private fun PageDisplayCard(
                 PageStateRow(
                     page = page,
                     current = config.stateOf(page),
+                    isDragging = isDragging,
+                    anim = rowAnims[page]!!,
                     dragOffset = if (isDragging) dragOffset else 0f,
                     settle = settles[page],
                     springTarget = if (dragging != null && yieldMode == DragYieldMode.SPRING) {
@@ -891,10 +899,15 @@ private fun PageDisplayCard(
                     } else null,
                     onCenter = { rowCenters[page] = it },
                 onDragStart = {
-                    dragging = page
+                    // 手指锚点=行当前视觉中心（含动画中偏移）；被拖行动画冻结、偏移由 dragOffset
+                    // 承接（dragOffset=pointerY−槽中心=旧动画值），视觉零跳变、跟手零漂移。
+                    val anim = rowAnims[page]!!
                     slotCenters = rowCenters.values.sorted()
-                    rowCenters[page]?.let { pointerY = it }
-                    dragOffset = 0f
+                    val startCenter = rowCenters[page] ?: 0f
+                    pointerY = startCenter + anim.value
+                    dragOffset = pointerY -
+                        slotCenters.getOrElse(order.indexOf(page)) { startCenter }
+                    dragging = page
                     settles.clear()
                     springTargets.clear()
                 },
@@ -977,6 +990,8 @@ private fun PageDisplayCard(
 private fun PageStateRow(
     page: PageDisplayConfig.Page,
     current: PageDisplayConfig.State,
+    isDragging: Boolean,
+    anim: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
     dragOffset: Float,
     settle: Pair<Int, Float>?,
     springTarget: Float?,
@@ -986,9 +1001,9 @@ private fun PageStateRow(
     onDragEnd: () -> Unit,
     onChange: (PageDisplayConfig.State) -> Unit
 ) {
-    // 让开/落位共用一个 Animatable：settle.gen 变化强制重触发（snap 到初始偏移→240ms 滑回 0），
+    // 让开/落位共用父级持有的 Animatable：settle.gen 变化强制重触发（snap 到初始偏移→240ms 滑回 0），
     // 弹簧模式走 springTarget（目标随手指连续重算，spring 追赶）；同一时刻只用其一。
-    val anim = remember(page) { androidx.compose.animation.core.Animatable(0f) }
+    // 被拖行不叠加 anim（其偏移全部由 dragOffset 承接）——否则抓起时残留动画会让行脱离手指。
     LaunchedEffect(settle?.first) {
         val s = settle
         if (s == null) {
@@ -1029,7 +1044,7 @@ private fun PageStateRow(
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { onCenter(it.positionInParent().y + it.size.height / 2f) }
-            .graphicsLayer { translationY = dragOffset + anim.value }
+            .graphicsLayer { translationY = dragOffset + if (isDragging) 0f else anim.value }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

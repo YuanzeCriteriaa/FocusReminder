@@ -649,6 +649,44 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.9.26",
+            versionCode = 52,
+            summary = "换位模式抓取漂移修复——动画中再抓不再脱手",
+            items = listOf(
+                CheckItem(
+                    id = "v52_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v52_grab_sync",
+                    title = "换位模式：抓手柄即跟手，手指与拖行不脱节",
+                    kind = CheckKind.MANUAL,
+                    hint = "拖动松手后立刻再抓同一行（动画滑回中抓）：行不应脱离手指；正常速度连拖数次，手柄始终在指下。",
+                ),
+                CheckItem(
+                    id = "v52_regress",
+                    title = "回归：换位平滑让位、弹簧回弹、页面不滚均保持",
+                    kind = CheckKind.MANUAL,
+                    hint = "v2.9.25 修复面不回退：换位平滑换位+手势不断；弹簧其他行回弹让开；拖动中设置页不跟随滚动。",
+                ),
+                CheckItem(
+                    id = "v52_ab",
+                    title = "两种手感对比定稿",
+                    kind = CheckKind.MANUAL,
+                    hint = "定稿换位或弹簧，告知后下版删输方+开关。",
+                ),
+                CheckItem(
+                    id = "v52_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（136 例，清单同步到 52）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

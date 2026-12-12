@@ -58,7 +58,7 @@ class AcceptanceConfigTest {
     @Test
     fun `当前版本为清单最后一节`() {
         assertEquals(AcceptanceConfig.checklists.last(), AcceptanceConfig.current)
-        assertEquals(51L, AcceptanceConfig.current.versionCode)
+        assertEquals(52L, AcceptanceConfig.current.versionCode)
     }
 
     @Test
@@ -73,6 +73,7 @@ class AcceptanceConfigTest {
         assertEquals(49L, AcceptanceConfig.byVersionCode(49)?.versionCode)
         assertEquals(50L, AcceptanceConfig.byVersionCode(50)?.versionCode)
         assertEquals(51L, AcceptanceConfig.byVersionCode(51)?.versionCode)
+        assertEquals(52L, AcceptanceConfig.byVersionCode(52)?.versionCode)
         assertNull(AcceptanceConfig.byVersionCode(999))
     }
 
