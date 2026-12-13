@@ -38,6 +38,16 @@ object AcceptancePrefs {
             ?.toSet()
             ?: emptySet()
 
+    // —— 已验收节显隐开关（v2.10.0） ——
+
+    /** 「显示已验收版本」开关，默认关（进度满的节隐藏）。 */
+    fun showAccepted(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SHOW_ACCEPTED, false)
+
+    fun setShowAccepted(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SHOW_ACCEPTED, value).apply()
+    }
+
     // —— 版本指纹（启动自检判定用） ——
 
     fun lastSeenVersionCode(context: Context): Long =
@@ -113,6 +123,7 @@ object AcceptancePrefs {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private const val PREFS = "acceptance"
+    private const val KEY_SHOW_ACCEPTED = "show_accepted"
     private const val KEY_LAST_SEEN_VERSION = "last_seen_version_code"
     private const val KEY_SMOKE_AT = "smoke_at"
     private const val KEY_SMOKE_PASS = "smoke_pass_count"

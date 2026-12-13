@@ -112,7 +112,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.15",
             versionCode = 41,
-            summary = "Canvas 作业自动导入——装机代验收 ①②⑧⑨⑩ 已过，剩 5 项日常验证",
+            summary = "Canvas 作业自动导入",
             items = listOf(
                 CheckItem(
                     id = "v41_note_tap",
@@ -150,7 +150,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.16",
             versionCode = 42,
-            summary = "验收助手自身——首版装机验证",
+            summary = "验收助手首版",
             items = listOf(
                 CheckItem(
                     id = "v16_db_ok",
@@ -212,7 +212,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.17",
             versionCode = 43,
-            summary = "记账附件——备注可挂图片/视频（拍照+相册，ZIP 备份含附件）",
+            summary = "记账附件",
             items = listOf(
                 CheckItem(
                     id = "v17_db_ok",
@@ -297,7 +297,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.18",
             versionCode = 44,
-            summary = "设置页分区折叠——默认全收起、点标题行展开、收起带状态摘要",
+            summary = "设置页分区折叠",
             items = listOf(
                 CheckItem(
                     id = "v18_db_ok",
@@ -346,7 +346,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.19",
             versionCode = 45,
-            summary = "一键验收 + 验收清单折叠——一键跑安全触发器自动出报告，分区/已勾项可收起",
+            summary = "一键验收+清单折叠",
             items = listOf(
                 CheckItem(
                     id = "v19_db_ok",
@@ -396,7 +396,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.20",
             versionCode = 46,
-            summary = "页面文字简化——8 簇清单复核回改（改 99 删 7），顺手修归档标签与渠道错别字",
+            summary = "页面文字简化",
             items = listOf(
                 CheckItem(
                     id = "v20_db_ok",
@@ -452,7 +452,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.21",
             versionCode = 47,
-            summary = "页面三态 A 切片——「专注」更名「监控」、新专注空壳页、底栏四页三态开关（数据保留统计照跑）",
+            summary = "页面三态 A 切片",
             items = listOf(
                 CheckItem(
                     id = "v21_db_ok",
@@ -526,7 +526,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.23",
             versionCode = 49,
-            summary = "v2.9.21 复核回改 + 页面显示卡增强——专注页入卡、拖动排序（自由拖动+平滑落槽）、验收动画",
+            summary = "复核回改+页面显示卡增强",
             items = listOf(
                 CheckItem(
                     id = "v23_db_ok",
@@ -570,7 +570,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.24",
             versionCode = 50,
-            summary = "页面显示卡拖动实时让位——两种手感 A/B 对比（换位/弹簧），装机对比后定稿删一",
+            summary = "拖动实时让位",
             items = listOf(
                 CheckItem(
                     id = "v50_db_ok",
@@ -614,7 +614,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.25",
             versionCode = 51,
-            summary = "拖动实时让位修复——换位模式手势中断/弹簧模式无反应两 bug",
+            summary = "拖动让位 bug 修复",
             items = listOf(
                 CheckItem(
                     id = "v51_db_ok",
@@ -652,7 +652,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.26",
             versionCode = 52,
-            summary = "换位模式抓取漂移修复——动画中再抓不再脱手",
+            summary = "换位抓取漂移修复",
             items = listOf(
                 CheckItem(
                     id = "v52_db_ok",
@@ -690,7 +690,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.27",
             versionCode = 53,
-            summary = "弹簧触发点与换位统一（中点±迟滞）——拖半行即让位，不再迟半行",
+            summary = "弹簧触发点与换位统一",
             items = listOf(
                 CheckItem(
                     id = "v53_db_ok",
@@ -734,7 +734,7 @@ object AcceptanceConfig {
         VersionChecklist(
             versionName = "2.9.28",
             versionCode = 54,
-            summary = "首展拖动竞态修复——冷启动第一次展开小卡即拖不再乱跳/滚页",
+            summary = "首展拖动竞态修复",
             items = listOf(
                 CheckItem(
                     id = "v54_db_ok",
@@ -765,6 +765,74 @@ object AcceptanceConfig {
                     title = "单测 testDebugUnitTest 全过",
                     kind = CheckKind.MANUAL,
                     hint = "gradlew :app:testDebugUnitTest 全绿（136 例，清单同步到 54）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
+        VersionChecklist(
+            versionName = "2.10.0",
+            versionCode = 55,
+            summary = "验收助手改版",
+            items = listOf(
+                CheckItem(
+                    id = "v55_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v55_channels",
+                    title = "通知渠道块默认收起，点开列全 16 条",
+                    kind = CheckKind.MANUAL,
+                    hint = "打开助手：渠道块默认收起，摘要行「通知渠道 · 已创建 16/16」；点开展开逐条 已创建/未创建，可再收起。",
+                ),
+                CheckItem(
+                    id = "v55_state_block_removed",
+                    title = "状态核查块已整体移除",
+                    kind = CheckKind.MANUAL,
+                    hint = "页面不再显示权限 5 行、版本行、周期任务、下一提醒、数据条数；版本信息见更新自检行。",
+                ),
+                CheckItem(
+                    id = "v55_smoke_line",
+                    title = "更新自检行带版本号且可重跑",
+                    kind = CheckKind.MANUAL,
+                    hint = "该行显示「2.10.0 (55) · 自检已通过（n 项）」；点「自检」按钮重跑，格式不变。",
+                ),
+                CheckItem(
+                    id = "v55_hide_accepted",
+                    title = "「显示已验收版本」开关默认关，已验收节隐藏",
+                    kind = CheckKind.MANUAL,
+                    hint = "进度满的节（勾选+AUTO 全过）默认不出现；打开开关全部显示；重开助手记住开关状态；全部隐藏时显示占位行。",
+                ),
+                CheckItem(
+                    id = "v55_newest_first",
+                    title = "列表最新在前：2.10.0 在最上",
+                    kind = CheckKind.MANUAL,
+                    hint = "各版本节按 versionCode 从大到小排；勾选进度、折叠状态不受影响。",
+                ),
+                CheckItem(
+                    id = "v55_summaries",
+                    title = "各节版本介绍压成一行短语",
+                    kind = CheckKind.MANUAL,
+                    hint = "41-54 各节标题下 summary 为一行短语，对照文字清单 v2.10.0 逐条复核。",
+                ),
+                CheckItem(
+                    id = "v55_text_audit",
+                    title = "文字清单 v2.10.0 复核通过",
+                    kind = CheckKind.MANUAL,
+                    hint = "docs/text-audit/v2.10.0-新增与更改文字.md 原文|新文|位置 全部过目。",
+                ),
+                CheckItem(
+                    id = "v55_regress",
+                    title = "回归：勾选进度/一键验收/导出报告不受影响",
+                    kind = CheckKind.MANUAL,
+                    hint = "旧版本勾选仍记住；一键验收照常出报告并进剪贴板；导出报告含各节与勾选。",
+                ),
+                CheckItem(
+                    id = "v55_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（136 例，清单同步到 55）。",
                 ),
             ),
             triggers = allTriggers,
