@@ -731,6 +731,44 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.9.28",
+            versionCode = 54,
+            summary = "首展拖动竞态修复——冷启动第一次展开小卡即拖不再乱跳/滚页",
+            items = listOf(
+                CheckItem(
+                    id = "v54_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v54_first_expand",
+                    title = "冷启动首次展开小卡立刻拖：不再异常（最多第一次抓取无反应，重抓即正常）",
+                    kind = CheckKind.MANUAL,
+                    hint = "杀掉 App 重开→进设置→展开「页面显示」→立刻拖任一行：行不再瞬飞/让位错乱/带动页面滚动；若第一次抓取没反应，松手重抓一次即正常（测量未齐时安全拒绝）。",
+                ),
+                CheckItem(
+                    id = "v54_regress",
+                    title = "回归：换位/弹簧两模式全修复面不回退",
+                    kind = CheckKind.MANUAL,
+                    hint = "换位平滑让位+手势不断+抓取贴指；弹簧中线即让位带回弹；拖动中页面不滚；设置恒最后。",
+                ),
+                CheckItem(
+                    id = "v54_ab",
+                    title = "两种手感对比定稿",
+                    kind = CheckKind.MANUAL,
+                    hint = "定稿换位或弹簧，告知后下版删输方+开关。",
+                ),
+                CheckItem(
+                    id = "v54_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（136 例，清单同步到 54）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

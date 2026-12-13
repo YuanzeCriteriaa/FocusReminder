@@ -919,17 +919,28 @@ private fun PageDisplayCard(
                     } else null,
                     onCenter = { rowCenters[page] = it },
                 onDragStart = {
-                    // 手指锚点=行当前视觉中心（含动画中偏移）；被拖行动画冻结、偏移由 dragOffset
-                    // 承接（dragOffset=pointerY−槽中心=旧动画值），视觉零跳变、跟手零漂移。
-                    val anim = rowAnims[page]!!
-                    slotCenters = rowCenters.values.sorted()
-                    val startCenter = rowCenters[page] ?: 0f
-                    pointerY = startCenter + anim.value
-                    dragOffset = pointerY -
-                        slotCenters.getOrElse(order.indexOf(page)) { startCenter }
-                    dragging = page
-                    settles.clear()
-                    springTargets.clear()
+                    // 首展竞态防御（v2.9.28）：rowCenters 靠 onGloballyPositioned 逐行回填，
+                    // 冷启动第一次展开后立刻拖，可能只有部分行测到——用半成品快照会算出
+                    // 错误 pitch/插入位/位移（行瞬飞、让位乱、手势死掉变滚页）。测量未齐
+                    // 就不启动拖动；下一帧回调齐了重抓即正常（rowCenters 收起重开有缓存故无此题）。
+                    val startCenter = rowCenters[page]
+                    if (startCenter != null && rowCenters.size == order.size) {
+                        slotCenters = rowCenters.values.sorted()
+                        val pitchNow = if (slotCenters.size >= 2) {
+                            slotCenters[1] - slotCenters[0]
+                        } else 0f
+                        if (pitchNow > 0f) {
+                            // 手指锚点=行当前视觉中心（含动画中偏移）；被拖行动画冻结、偏移由
+                            // dragOffset 承接，视觉零跳变、跟手零漂移。
+                            val anim = rowAnims[page]!!
+                            pointerY = startCenter + anim.value
+                            dragOffset = pointerY -
+                                slotCenters[order.indexOf(page)]
+                            dragging = page
+                            settles.clear()
+                            springTargets.clear()
+                        }
+                    }
                 },
                 onDrag = { dy ->
                     val dragged = dragging ?: return@PageStateRow
