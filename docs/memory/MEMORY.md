@@ -1,0 +1,54 @@
+# Memory Index
+
+- [v2.10.0 验收助手改版](v2-10-0-acceptance-redesign.md) — 2026-12-13 实现 code 55/2.10.0，**2026-12-14 装机验收通过并已提交 7164850**（单测 136 过；用户自验 v55 节 10/10+代跑复核）：状态块整块删/版本并入自检行/开关落 prefs/进度满判定同源/仅 UI 倒序；文字清单 4 处回改已落实。
+- [版本号 XYZ 进位规则](versioning-scheme-xyz.md) — 2026-12-13 讨论：Y 位已定稿（模块级新特性→Y+1 归零 Z；修复/文字→Z+1）；X（重塑级）Z（修复/打磨）方案已给历史重演对照待确认；versionCode 一包一号独立；定稿后要写进 HANDOFF。
+- [v2.9.21 页面三态 A 切片](v2-9-21-page-three-state.md) — 2026-12-11 A 切片 code 47 + v2.9.23 code 49 + 拖动实时让位 v2.9.24 code 50 + 修复轮 v2.9.25/51（key(page) 保手势+springTarget 门）+ v2.9.26/52（父级持动画+抓取锚点含 anim 偏移）+ v2.9.27/53（targetSlot 中点±迟滞两模式共用；第一行上拖无反应属预期）+ v2.9.28/54（首展拖动竞态：rowCenters 半成品快照，拖起前校验测量齐全）均待验收；**12-13 验收代跑：44/45/46 用户已全勾，47/49 大半实测过，残留=手感主观项+mute_calendar/monitor+v41 5 项**；**v2.10.0 改版已实现待验收（见 [v2.10.0 验收助手改版](v2-10-0-acceptance-redesign.md)）**；**定稿：code 变则版本名变（一包一号）**；闸门矩阵在 HANDOFF v2.9.21/23 节；图标 MonitorHeart；清单新约定「**=换行」。
+- [更新收尾文字清单](wrap-up-text-checklist.md) — 2026-12-10 定：每次文字清单更新就提醒复核「原文|新文|位置」，空=保持/~/=删/填=换；该页清单改完重新排版；按 v2.9.20 原则。
+- [PowerCal 分析](powercal-analysis.md) — 2026-12-10 dev.powerfulcalendar v0.9.5 静态分析：自研事件溯源日历+系统日历只读快照+意图表对账调度（MISSED/BLOCKED 诚实状态）；AI=自配 OpenAI 兼容+三提示词+JSON 提案协议+反注入；OCR 管道已采纳记 backlog，AI 线/提醒调度/日历导入三项用户保留待再问。
+- [下一批需求池决策](next-batch-backlog-decisions.md) — 12-10 grilling 定稿 A→B→C；A 已完成（v2.9.21）；**B=v2.11.0/code 56 已实现提交 946f78e（12-14，单测 138 过）待装机验收：管理弹窗「通知管理」5 类通知总开关（Tune 图标）+统计五卡折叠（CollapsibleCard 共享组件）**；统计新增这版不加；PowerCal ②③ 不掺；C=AI 底座（①AI 线留 C 切片会话再问）。
+- [文字简化工程](text-simplify-effort.md) — 2026-12-11 八簇 1454 条复核回改（9 笔 f742cd7…5d2c463）+ 发版 v2.9.20/code 46（63d2f50：v46 验收节+测试同步+HANDOFF，单测 130 过）全部完成；待装机验收；清单在 docs/text-audit/。
+- [v2.9.19 one-click acceptance](v2-9-19-one-click-acceptance.md) — 2026-12-08 一键验收 B 档+清单折叠已提交已装机（124cdb3+5b83357，code 45，单测 130 过）待验收；手动触发器区已整区移除；分区热区仅箭头与设置页整卡是有意差异。
+- [一键验收可行性](one-click-acceptance-feasibility.md) — 2026-12-08 可行性三档结论：B 档已落地 v2.9.19（见上），C 档事件埋点表未做；缺口=无行为观测表。
+- [v2.9.18 settings collapse](v2-9-18-settings-collapse.md) — 2026-12-08 设置页分区折叠已提交（823f30c，code 44）待装机验收；默认全收起/带摘要/独立展开；坑：AcceptanceConfigTest 硬编码 versionCode 要随版本同步。
+- [v2.9.17 bookkeeping attachments](v2-9-17-bookkeeping-attachments.md) — 2026-12-07 记账附件（备注挂图/视频）已装机验收通过并提交（8aac9eb，code 43，DB v18）；ZIP 备份补恢复路径；单测 129 全过；坑：迁移要单独 import、测试默认 dbVersion 要跟 EXPECTED 同步。
+- [v2.9.16 acceptance assistant](v2-9-16-acceptance-assistant.md) — 2026-12-07 验收助手已提交（134bb19，code 42），真机自检 PASS；**定稿：之后每版验收都走验收助手（发版在 AcceptanceConfig 追加清单节）**；含 WorkManager 2.12 await() 等 4 个编译坑。
+- [v2.9.15 canvas auto import](v2-9-15-canvas-auto-import.md) — 2026-12-06 装机代验收主体通过（①②⑧⑨⑩过）；同批含返回键 predictive back 修复（manifest）；剩 5 项用户日常验证，瑕疵/清单在 HANDOFF。
+- [v2.9.14 strong reminder](v2-9-14-strong-reminder.md) — 2026-11-30 强提醒（Wakeup 大窗格+TTS 四类通用）已实现装机（414910b+e1a874b，code 40，DB v17 验证过零崩溃）；待 17 项装机验收；**存量 ICS 需重新导入才默认开**。
+- [系统免打扰定时开关 backlog](system-dnd-scheduler-backlog.md) — 2026-11-30 记 backlog：可行性结论齐（勿扰使用权权限/setInterruptionFilter/链式闹钟）；后续按简单定时或课表联动 grilling。
+- [Wakeup 上课提醒大窗格可行性](wakeup-class-reminder-feasibility.md) — 2026-11-30 设计定稿写入 HANDOFF v2.9.14：强提醒四类通用（替换原通知/免扰照弹 TTS 默认不播走闹钟流/逐条选色做卡底/外观 Wakeup 同款/文案+TTS 可编辑/总开关/代办→待办顺手改）；待新会话实现。
+- [微信账单对账 2026-11](wechat-bill-reconcile-2026-11.md) — 2026-11-30 对账报告已交付；zcode-python 工具链+账单 xlsx 格式；用户习惯：AA 半价/净额、收入不记、食堂疑似校园卡误挂微信（待改）、高驰 616.65 待核对。
+- [v2.9.13 assignment-schedule](v2-9-13-assignment-schedule.md) — 作业编辑器也加「安排到日历」（复用 v2.9.12，备注带课程），code 39 装机验收 7/7 全过（0614096）；作业编辑器编辑态无取消、删除无确认。
+- [v2.9.12 schedule-to-calendar](v2-9-12-schedule-to-calendar.md) — 代办/截止编辑弹窗「安排到日历」一键建独立快照日程（智能默认），code 38 装机验收 8/8 全过（0c85263）；入口在编辑弹窗非详情页。
+- [v2.9.11 task summary](v2-9-11-task-summary.md) — 截止进常驻汇总装机验收 9.5/10（三修 d520e7d 已装机）；渠道名固化新建 task_due、dumpsys 活跃/历史区区分是关键坑。
+- [v2.9.10 today plan card](v2-9-10-today-plan-card.md) — C 卡改版「今日安排」（五类混排+动态行数）已装机验收通过（4f25935+4ae977e，code 36）；ColorOS 不回报组件尺寸、LocalSize 恒=XML 最小值是关键坑。
+- [v2.9.9 assignment module](v2-9-9-assignment-module.md) — 独立作业模块（与提醒并列/汇总常驻 200_001/到点弹一次）已提交 336c76c（code 35），待装机验收；含 canvas 代办自动迁移。
+- [v2.9.8 canvas import](v2-9-8-canvas-import.md) — 课程作业导入（Canvas API）真机验收 4/8 过后被 2.9.9 取代（66dc3f3）；App 首次联网决策+Canvas 调研结论仍有效。
+- [v2.9.7 timetable focus link](v2-9-7-timetable-focus-link.md) — 课表联动专注已实现+单测过（5402715，code 33 未装机未验收）；预设会话架构结论；验收清单在 HANDOFF。
+- [Web port handoff decision](web-port-handoff-decision.md) — 2026-11-14 移植目标改网页端（账密登录+记账），专注永久不做；交付 Web_Handoff.zip，扩展三条是验收项。
+- [v2.9.6 widget overview card](v2-9-6-widget-overview-card.md) — 今日总览卡（=2.9.6(A)）已整体删除（71a7d9c，用户不要此卡）；ColorOS 桌面懒应用「慢一拍」教训保留，B/C/D 卡设计约束在 HANDOFF；Glance goAsync internal。
+- [Widget cards plan](widget-cards-plan.md) — 桌面小组件批次规划（2026-11-14）：4 张卡并入 2.9.6(A/B/C/D) 系列（原 v2.9.6/7/8/9），首张 A 今日总览卡，技术路线 Glance。
+- [v2.9.2 bookkeeping batch](v2-9-2-bookkeeping-batch.md) — 记账 5 件套（查重/生活费预算卡/餐次/缺餐提示/微信读屏）已实现+验收主体通过（27d8fda）；剩 3 项日常验证。
+- [v2.9.1 icon + rename](v2-9-1-icon-rename.md) — 图标重设计（玻璃层叠卡+进度环时钟）+ 改名「时账」装机验收通过（846bdfe）；渠道名覆盖安装不刷新。
+- [Backlog 2026-11-13](backlog-2026-11-13.md) — 用户 7 项需求池已全部实现并真机验收通过（v2.9.0/tag v2.9.0-backlog-batch），需求池清空。
+- [P0 reminder fix verified](p0-reminder-fix-verified.md) — v2.8.4 P0 修复验收通过：划掉 ~20ms 弹回✅按钮✅；剩专注族划掉恢复、进 APP 退出 60s 补发两项待测。
+- [v2.8.3 optimizations](v2-8-3-optimizations.md) — 体检优化 5 commits 已装真机：数据完整✅双代办通知不互顶✅；ZIP导出/遮罩速度未测；剩弹窗收敛/备选清单。
+- [Backup drill plan](backup-drill-plan.md) — 备份真机演练 A-D 方案+代码结论已备好（2026-11-11），下次先确认无专注会话再开跑。
+
+- [v1 installed from local Android Studio](v1-installed-from-local-android-studio.md) — same debug keystore, v2 can overlay-install and keep rules.
+- [Phase 1 checkpoint](phase-1-checkpoint.md) — focus module done at 2aaee67/tag phase-1-checkpoint; real-device acceptance pending.
+- [Phase 2 checkpoint](phase-2-checkpoint.md) — focus stats done at 6d92214/tag phase-2-checkpoint; Room v2 + backfill + stats UI.
+- [Real-device verification](real-device-verification.md) — OPPO Android 16; v2 overlay installed, 3 rules migrated, legacy alarm cleared; unlock/UI test pending.
+- [Phase 3 checkpoint](phase-3-checkpoint.md) — bookkeeping management/bulk/onboarding + calendar UI/reminders at 016e871/tag phase-3-calendar-checkpoint.
+- [Phase 4 checkpoint](phase-4-checkpoint.md) — bill import CSV/XLSX/encrypted ZIP, dedup, refunds, batch undo at e0cc971/tag phase-4-import-checkpoint; next OCR/notifications/backup.
+- [Phase 5 checkpoint](phase-5-checkpoint.md) — v2.1.1 at d6a644b: backup/settings, drafts, OCR, editable drafts/transactions, compact calendar; phone DB v7 verified and real WeChat/Alipay notification drafts proven.
+- [Phase 6 strong enforcement](phase-6-strong-enforcement.md) — v2.2.0 strong overlay at 757d3fa/tag v2.2.0-strong-overlay; emulator flow/rest/emergency verified, phone DB v8 installed with data intact.
+- [Phase 7 presets and stats](phase-7-presets-stats.md) — v2.3.5 at 84c8bee/tag v2.3.5-preset-cross-app: same app can differ per preset; presets/stats/inline details; phone running 2.3.5.
+- [Phase 8 unified time pickers](phase-8-unified-time-pickers.md) — v2.4.2 at 2334619/tag v2.4.2-calendar-weekdays: unified pickers, collapsible sessions, Chinese weekday fix; phone upgraded with data intact.
+- [Phase 9 reminders and search](phase-9-reminders-search.md) — v2.5.0 at 0e7b0b8/tag v2.5.0-reminders-search: persistent reminders, overview/search, focus sticky notifications; phone DB v9 data intact.
+- [FocusReminder_Revived 入口](focusreminder-revived.md) — 版本线入口（更新至 2026-11-14：桌面卡系列 2.9.6(A/B/C/D)，原专注状态条取消改摘要卡；D 卡真机验收通过，B/C 卡待验收）；新会话先读这里
+- [Todo overview decisions](todo-overview-decisions.md) — v2.8.2 合并式「总览」卡片（日程/截止/提醒/代办四段）已提交（3508ee1/tag v2.8.2-todo-overview），真机验收全过；下一步备份演练/阶段 6。
+- [Phase 10 todos and quiet hours](phase-10-todos-quiet-hours.md) — v2.8.1 committed a14411e/tag v2.8.1-todo-quiet-fixes: quiet-hours local timezone, todo robustness, wheel interval picker; all device-verified; next = todo-overview acceptance then Phase 6.
+- [Calendar module decisions](calendar-module-decisions.md) — third module scope/semantics agreed 2026-10-31; not yet in DESIGN/PLAN.
+- [Design grilling workflow](design-grilling-workflow.md) — clarify via multi-round clickable questions before code.
+- [Android build environment](android-build-environment.md) — JDK 25 path, SDK, Gradle 9.8.2, KSP flag; javap 在 JBR 内（AAR API 反编译查证用）；真机验库：exec-out 拉库（shell 管道会损坏二进制）+WAL 同拉+node --experimental-sqlite（PC 无 python）；OPPO serial 3B163300JX500000, logcat-events notification check, no blind taps.
+- [ICS calendar v2.9.4 design](ics-calendar-v2-9-4-design.md) — v2.9.4 .ics 日历接入已收尾（tag v2.9.4-ics-calendar，真机验收通过；含课表 UI 四连改）。
