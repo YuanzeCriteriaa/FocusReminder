@@ -45,8 +45,9 @@
   不持久化（与设置页一致）。摘要行在卡外读 state.data：总时长·会话次数／日均·峰值／
   最多应用／高峰时段／n 天·m 条（无数据该行不显示）；SessionListCard 内部的
   展开/收起（长清单）保留，标题位换 Spacer 保右对齐。
-- 文字清单：docs/text-audit/**v2.11.0-新增与更改文字.md**（**待用户复核**：弹窗改名/
-  5 开关行/2 说明行/5 摘要行均为新增，其余保持）。
+- 文字清单：docs/text-audit/**v2.11.0-新增与更改文字.md**（**已复核（2026-12-14）：全部保持
+  无回改**；清单本身已按 v2.9.24/v2.10.0 精简格式重写——表只列新文字，未动项入「范围外
+  备注」）。
 - 同步点：build.gradle.kts 56/2.11.0；AcceptanceConfig 追加 v56 节（1 AUTO+9 MANUAL，
   summary「统计折叠＋通知规则收编」）；AcceptanceConfigTest current=56 + byVersionCode
   链追加 56；新增 NotificationRulesTest 2 例（默认全开/互不牵连）；安全触发器数不变。
