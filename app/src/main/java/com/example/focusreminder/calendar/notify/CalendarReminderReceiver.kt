@@ -14,6 +14,7 @@ import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.calendar.data.CalendarRepository
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
+import com.example.focusreminder.core.notification.NotificationRules
 import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 import java.time.Instant
@@ -197,6 +198,8 @@ class CalendarReminderReceiver : BroadcastReceiver() {
                 postStrongEventCard(context, event)
                 return
             }
+            // v2.11.0 通知规则：日程提醒（含课程）总开关关=普通通知停弹；强卡已在上分支放行。
+            if (!NotificationRules.load(context).calendarReminder) return
             val zone = ZoneId.systemDefault()
             val start = Instant.ofEpochMilli(event.startAt).atZone(zone)
             val end = Instant.ofEpochMilli(event.endAt).atZone(zone)
@@ -289,6 +292,8 @@ class CalendarReminderReceiver : BroadcastReceiver() {
         ) {
             // 日历页「隐藏·静默」：截止提前提醒停弹；到点分支由 TaskDueNotification 闸兜底。
             if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.CALENDAR)) return
+            // v2.11.0 通知规则：截止总开关关=提前提醒行停弹（到点补弹闸在 TaskDueNotification）。
+            if (!NotificationRules.load(context).taskDue) return
             val zone = ZoneId.systemDefault()
             val due = task.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone) }
             val timeText = when {

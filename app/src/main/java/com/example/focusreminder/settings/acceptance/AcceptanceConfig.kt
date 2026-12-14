@@ -837,6 +837,74 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.11.0",
+            versionCode = 56,
+            summary = "统计折叠＋通知规则收编",
+            items = listOf(
+                CheckItem(
+                    id = "v56_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v56_button_icon",
+                    title = "「管理」按钮为 Tune 图标＋文字，弹窗改名「通知管理」",
+                    kind = CheckKind.MANUAL,
+                    hint = "日历页标题行右侧：调节滑杆图标＋「管理」二字；点击打开的弹窗标题为「通知管理」（原「强提醒 · 按名称管理」）。",
+                ),
+                CheckItem(
+                    id = "v56_rules_section",
+                    title = "弹窗新增「通知规则 · 到点弹总开关」区，五开关默认全开",
+                    kind = CheckKind.MANUAL,
+                    hint = "强提醒列表下方新分区：日程提醒（含课程）/提醒/截止提醒/待办通知/作业到点提醒 五个开关默认全开，下方两行说明（常驻汇总照发、逐条提前量在编辑里）。",
+                ),
+                CheckItem(
+                    id = "v56_rules_gate",
+                    title = "关掉的类别到点不再弹普通通知，状态跨重开保持",
+                    kind = CheckKind.MANUAL,
+                    hint = "任选一两类关掉：重开弹窗开关仍为关；到点（可改一条 1-2 分钟后的条目验证）该类普通通知不弹；开回后恢复。",
+                ),
+                CheckItem(
+                    id = "v56_rules_untouched",
+                    title = "开关只停弹窗：常驻汇总/强提醒/数据不动",
+                    kind = CheckKind.MANUAL,
+                    hint = "关「待办通知」「作业到点提醒」后：作业与截止的常驻汇总照发；开强提醒的条目照弹大卡；逐条配置与数据不丢（与页面三态同原则）。",
+                ),
+                CheckItem(
+                    id = "v56_stats_fold",
+                    title = "统计页五卡默认全收起，摘要行可见",
+                    kind = CheckKind.MANUAL,
+                    hint = "总览/每日时长/应用排行/时段分布/停留会话 默认收起、各带一行摘要；点开收起动画正常；冷启动恢复全收起（与设置页折叠一致）。",
+                ),
+                CheckItem(
+                    id = "v56_stats_summaries",
+                    title = "摘要行与展开后数据一致",
+                    kind = CheckKind.MANUAL,
+                    hint = "总时长·会话次数／日均·峰值／最多应用／高峰时段／n 天·m 条，逐卡与展开后数据对得上。",
+                ),
+                CheckItem(
+                    id = "v56_settings_regress",
+                    title = "回归：设置页分区折叠照常",
+                    kind = CheckKind.MANUAL,
+                    hint = "折叠卡抽成共享组件 CollapsibleCard，设置页各分区展开/收起/摘要行为不变。",
+                ),
+                CheckItem(
+                    id = "v56_text_audit",
+                    title = "文字清单 v2.11.0 复核通过",
+                    kind = CheckKind.MANUAL,
+                    hint = "docs/text-audit/v2.11.0-新增与更改文字.md 原文|新文|位置 全部过目。",
+                ),
+                CheckItem(
+                    id = "v56_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（138 例，清单同步到 56）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

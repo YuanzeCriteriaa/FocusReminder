@@ -13,6 +13,7 @@ import com.example.focusreminder.ComposeShellActivity
 import com.example.focusreminder.assignment.data.AssignmentLogic
 import com.example.focusreminder.core.database.AssignmentEntity
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.NotificationRules
 import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 
@@ -65,6 +66,8 @@ object AssignmentNotification {
     fun postDueAlert(context: Context, assignment: AssignmentEntity) {
         // 作业随日历页：日历页「隐藏·静默」时到点不弹；常驻汇总（refreshSummary）豁免照发。
         if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.CALENDAR)) return
+        // v2.11.0 通知规则：作业到点弹总开关关=停发（常驻汇总 refreshSummary 不拦）。
+        if (!NotificationRules.load(context).assignmentDue) return
         ensureChannels(context)
         val notificationId = NotificationIds.assignmentDueNotificationId(assignment.id)
         val coursePrefix = assignment.course?.takeIf { it.isNotBlank() }?.let { "[$it] " } ?: ""

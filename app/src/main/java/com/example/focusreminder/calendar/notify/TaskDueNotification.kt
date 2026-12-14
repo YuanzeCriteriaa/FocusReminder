@@ -12,6 +12,7 @@ import com.example.focusreminder.ComposeShellActivity
 import com.example.focusreminder.assignment.data.AssignmentLogic
 import com.example.focusreminder.core.database.CalendarTaskEntity
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.NotificationRules
 import com.example.focusreminder.core.notification.PageDisplayConfig
 
 /**
@@ -26,6 +27,8 @@ object TaskDueNotification {
     fun post(context: Context, task: CalendarTaskEntity) {
         // 日历页「隐藏·静默」时只停弹窗：撤常驻等状态行为由调用方照常，数据不动。
         if (PageDisplayConfig.isDisturbancePaused(context, PageDisplayConfig.Page.CALENDAR)) return
+        // v2.11.0 通知规则：截止总开关关=到点补弹停发（提前提醒行闸在 CalendarReminderReceiver）。
+        if (!NotificationRules.load(context).taskDue) return
         val dueAt = task.dueAt ?: return
         ensureChannel(context)
         val notificationId = NotificationIds.taskDueNotificationId(task.id)

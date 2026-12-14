@@ -81,6 +81,7 @@ import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.QuietHours
 import com.example.focusreminder.core.strongreminder.StrongReminderScheduler
+import com.example.focusreminder.core.ui.CollapsibleCard
 import com.example.focusreminder.core.ui.TimeOfDayField
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.MonitorAccessibilityService
@@ -223,7 +224,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 state.exactAlarmAllowed,
                 state.notificationListenerEnabled
             ).count { it }
-            SettingsCard(
+            CollapsibleCard(
                 "权限与监控",
                 expanded = "权限与监控" in expandedSections,
                 onToggle = { toggleSection("权限与监控") },
@@ -311,7 +312,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
-            SettingsCard(
+            CollapsibleCard(
                 "强拦截",
                 expanded = "强拦截" in expandedSections,
                 onToggle = { toggleSection("强拦截") }
@@ -355,7 +356,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                 config = new
                 com.example.focusreminder.core.strongreminder.StrongReminderConfig.save(context, new)
             }
-            SettingsCard(
+            CollapsibleCard(
                 "强提醒",
                 expanded = "强提醒" in expandedSections,
                 onToggle = { toggleSection("强提醒") },
@@ -496,7 +497,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
-            SettingsCard(
+            CollapsibleCard(
                 "数据与备份",
                 expanded = "数据与备份" in expandedSections,
                 onToggle = { toggleSection("数据与备份") }
@@ -555,7 +556,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
-            SettingsCard(
+            CollapsibleCard(
                 "诊断",
                 expanded = "诊断" in expandedSections,
                 onToggle = { toggleSection("诊断") }
@@ -593,7 +594,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
             // 验收助手入口（v2.9.16）：全屏 Dialog 子页；open 状态记在 item 内即可——
             // Dialog 打开期间本 item 必然在屏（Dialog 遮挡背后内容，无法滚动回收）。
             val showAcceptance = remember { mutableStateOf(false) }
-            SettingsCard(
+            CollapsibleCard(
                 "验收助手",
                 expanded = "验收助手" in expandedSections,
                 onToggle = { toggleSection("验收助手") }
@@ -614,7 +615,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
 
         item {
-            SettingsCard(
+            CollapsibleCard(
                 "隐私与关于",
                 expanded = "隐私与关于" in expandedSections,
                 onToggle = { toggleSection("隐私与关于") }
@@ -631,70 +632,6 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsCard(
-    title: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    summary: String? = null,
-    content: @Composable () -> Unit
-) {
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        label = "settingsChevron"
-    )
-    Card(Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.animateContentSize()) {
-            // 热区 = 整张收起卡（含边距）：clickable 必须在 padding 之前，贴边可点、波纹到边。
-            // 限半径波纹试过被用户否掉（v2.9.18），保持 M3 默认整卡波纹，勿再改小。
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onToggle)
-                    .padding(
-                        start = 20.dp,
-                        top = 20.dp,
-                        end = 20.dp,
-                        bottom = if (expanded) 10.dp else 20.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (!expanded && summary != null) {
-                        Text(
-                            summary,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-                Icon(
-                    Icons.Filled.ExpandMore,
-                    contentDescription = if (expanded) "收起" else "展开",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.rotate(chevronRotation)
-                )
-            }
-            if (expanded) {
-                Column(
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    content()
-                }
             }
         }
     }
@@ -864,7 +801,7 @@ private fun PageDisplayCard(
         return t
     }
     val mutedCount = PageDisplayConfig.Page.entries.count { config.isDisturbancePaused(it) }
-    SettingsCard(
+    CollapsibleCard(
         "页面显示",
         expanded = expanded,
         onToggle = onToggle,
@@ -1146,7 +1083,7 @@ private fun QuietHoursCard(
         config.startMinutes == config.endMinutes -> "未配置时段"
         else -> "已开启 ${formatMinuteOfDay(config.startMinutes)}–${formatMinuteOfDay(config.endMinutes)}"
     }
-    SettingsCard(
+    CollapsibleCard(
         "免扰时段",
         expanded = expanded,
         onToggle = onToggle,
@@ -1229,7 +1166,7 @@ private fun CanvasImportCard(
         viewModel.saveCanvasConfig(canvas.config.copy(baseUrl = url, token = key))
     }
 
-    SettingsCard(
+    CollapsibleCard(
         "课程作业导入",
         expanded = expanded,
         onToggle = onToggle,
@@ -1343,7 +1280,7 @@ private fun DailySummaryCard(
         DailySummaryConfig.save(context, updated)
         DailySummaryScheduler.schedule(context, updated)
     }
-    SettingsCard(
+    CollapsibleCard(
         "记账每日提醒",
         expanded = expanded,
         onToggle = onToggle,
@@ -1403,7 +1340,7 @@ private fun WidgetQuickCard(
         scope.launch { runCatching { QuickCheckInWidget().updateAll(context) } }
     }
 
-    SettingsCard(
+    CollapsibleCard(
         "桌面小组件",
         expanded = expanded,
         onToggle = onToggle,

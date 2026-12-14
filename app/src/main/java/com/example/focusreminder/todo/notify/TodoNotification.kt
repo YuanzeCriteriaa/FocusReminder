@@ -13,6 +13,7 @@ import com.example.focusreminder.ComposeShellActivity
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.NotificationRules
 import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 import com.example.focusreminder.core.strongreminder.StrongCardSpec
@@ -42,6 +43,8 @@ object TodoNotification {
             postStrong(context, todo)
             return
         }
+        // v2.11.0 通知规则：待办总开关关=普通/常驻强通知停弹（Wakeup 大卡已在上分支放行）。
+        if (!NotificationRules.load(context).todo) return
         ensureChannels(context)
         val window = todo.strategy == TodoEntity.STRATEGY_WINDOW
         val strong = window || todo.notifyMode == TodoEntity.NOTIFY_STRONG

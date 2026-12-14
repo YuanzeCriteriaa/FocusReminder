@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -173,8 +174,10 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    // v2.9.14：强提醒按名管理入口
+                    // v2.9.14：强提醒按名管理入口；v2.11.0 加 Tune 图标（通知规则收编后弹窗兼管通知规则）
                     TextButton(onClick = { showStrongManager = true }) {
+                        Icon(Icons.Outlined.Tune, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
                         Text("管理")
                     }
                 }

@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.focusreminder.core.notification.NotificationRules
 import com.example.focusreminder.core.strongreminder.StrongColorPaletteRow
 import com.example.focusreminder.core.strongreminder.StrongNameRules
 import com.example.focusreminder.core.strongreminder.StrongReminderCard
@@ -64,6 +65,15 @@ fun StrongRuleManagerDialog(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val activeTodos by viewModel.activeTodos.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<StrongRuleRow?>(null) }
+
+    // v2.11.0 通知规则收编：五类到点弹普通通知的总开关（常驻汇总/强提醒链不拦）
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var rules by remember { mutableStateOf(NotificationRules.load(context)) }
+    fun toggleRule(transform: (NotificationRules.State) -> NotificationRules.State) {
+        val next = transform(rules)
+        NotificationRules.save(context, next)
+        rules = next
+    }
 
     // 仅列当前生效的：已结束日程/停用或已过期提醒/已结束的非重复课程不显示
     val now = remember { System.currentTimeMillis() }
@@ -107,9 +117,11 @@ fun StrongRuleManagerDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("完成") }
         },
-        title = { Text("强提醒 · 按名称管理") },
+        title = { Text("通知管理") },
         text = {
             Column {
+                Text("强提醒 · 按名称", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
                 Text(
                     "同名条目一起生效：开关、底色批量写入；文案与提前量按名称记住。点名称编辑。",
                     style = MaterialTheme.typography.bodySmall,
@@ -119,7 +131,7 @@ fun StrongRuleManagerDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(420.dp),
+                        .height(320.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     items(rows, key = { it.type + it.name }) { row ->
@@ -171,6 +183,36 @@ fun StrongRuleManagerDialog(
                         }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(12.dp))
+                Text("通知规则 · 到点弹总开关", style = MaterialTheme.typography.titleSmall)
+                NotificationRuleRow("日程提醒（含课程）", rules.calendarReminder) {
+                    toggleRule { it.copy(calendarReminder = !it.calendarReminder) }
+                }
+                NotificationRuleRow("提醒", rules.reminderAlert) {
+                    toggleRule { it.copy(reminderAlert = !it.reminderAlert) }
+                }
+                NotificationRuleRow("截止提醒", rules.taskDue) {
+                    toggleRule { it.copy(taskDue = !it.taskDue) }
+                }
+                NotificationRuleRow("待办通知", rules.todo) {
+                    toggleRule { it.copy(todo = !it.todo) }
+                }
+                NotificationRuleRow("作业到点提醒", rules.assignmentDue) {
+                    toggleRule { it.copy(assignmentDue = !it.assignmentDue) }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "只停到点弹的普通通知：常驻汇总照发，强提醒按各条目开关。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    "逐条提前量与文案在各条目的编辑里。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     )
@@ -288,3 +330,25 @@ private fun typeLabel(type: String): String = when (type) {
 private fun StrongRuleDotColor(type: String): Color = Color(
     if (type == StrongReminderCard.TYPE_COURSE) 0xFF4FC3F7.toInt() else 0xFF202124.toInt()
 )
+
+/** v2.11.0 通知规则区的一行：类别名 + 总开关。 */
+@Composable
+private fun NotificationRuleRow(
+    label: String,
+    checked: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(checked = checked, onCheckedChange = { onToggle() })
+    }
+}

@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.focusreminder.bookkeeping.ui.BookkeepingReportContent
 import com.example.focusreminder.bookkeeping.ui.BookkeepingViewModel
+import com.example.focusreminder.core.ui.CollapsibleCard
 import com.example.focusreminder.core.ui.ChartBarPopup
 import com.example.focusreminder.focus.data.AppTotal
 import com.example.focusreminder.focus.data.DailyTotal
@@ -63,6 +64,39 @@ fun StatsScreen(
     val bookkeepingState by bookkeepingViewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     var module by remember { mutableStateOf(0) }
+
+    // v2.11.0 卡片折叠：默认全收起、摘要行可见；展开集合不持久化（与设置页分区折叠一致）
+    var expandedSections by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    fun toggleSection(title: String) {
+        expandedSections = if (title in expandedSections) expandedSections - title
+        else expandedSections + title
+    }
+
+    // 摘要行（收起时显示）：在卡外读数据，收起时内容不参与组合
+    val overviewSummary =
+        "总时长 ${viewModel.formatDuration(state.data.totalMillis)} · 会话 ${state.data.sessionCount} 次"
+    val trendPeak = state.data.dailyTotals.maxOfOrNull { it.millis } ?: 0L
+    val trendAvg = if (state.dayCount > 0) state.data.totalMillis / state.dayCount else 0L
+    val trendSummary = if (trendPeak <= 0L) {
+        null
+    } else {
+        "日均 ${viewModel.formatDuration(trendAvg)} · 峰值 ${viewModel.formatDuration(trendPeak)}"
+    }
+    val rankingSummary = state.data.appTotals.firstOrNull()?.let {
+        "最多：${it.label} ${viewModel.formatDuration(it.millis)}"
+    }
+    val heatPeak = state.data.heatmap.maxByOrNull { it.millis }?.takeIf { it.millis > 0L }
+    val heatSummary = heatPeak?.let {
+        "高峰：周${listOf("一", "二", "三", "四", "五", "六", "日")[it.dayOfWeek - 1]}" +
+            " ${it.hour}–${it.hour + 1} 时"
+    }
+    val visibleSessionDays = state.data.sessionDays.filter { it.sessions.isNotEmpty() }
+    val sessionRowCount = visibleSessionDays.sumOf { it.sessions.size }
+    val sessionSummary = when {
+        state.data.sessionDays.isEmpty() -> null
+        sessionRowCount == 0 -> "还没有 ≥3 分钟的停留会话"
+        else -> "${visibleSessionDays.size} 天 · $sessionRowCount 条"
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -151,18 +185,61 @@ fun StatsScreen(
 
             else -> {
                 item {
-                    SummaryCard(
-                        data = state.data,
-                        yesterdayTotalMillis = state.yesterdayTotalMillis,
-                        todayTotalMillis = state.todayTotalMillis,
-                        dayCount = state.dayCount,
-                        viewModel = viewModel
-                    )
+                    CollapsibleCard(
+                        title = "总览",
+                        expanded = "总览" in expandedSections,
+                        onToggle = { toggleSection("总览") },
+                        summary = overviewSummary
+                    ) {
+                        SummaryCard(
+                            data = state.data,
+                            yesterdayTotalMillis = state.yesterdayTotalMillis,
+                            todayTotalMillis = state.todayTotalMillis,
+                            dayCount = state.dayCount,
+                            viewModel = viewModel
+                        )
+                    }
                 }
-                item { DailyTrendCard(state.data, viewModel) }
-                item { AppRankingCard(state.data.appTotals, viewModel) }
-                item { HeatmapCard(state.data.heatmap, viewModel) }
-                item { SessionListCard(state.data.sessionDays, viewModel) }
+                item {
+                    CollapsibleCard(
+                        title = "每日时长",
+                        expanded = "每日时长" in expandedSections,
+                        onToggle = { toggleSection("每日时长") },
+                        summary = trendSummary
+                    ) {
+                        DailyTrendCard(state.data, viewModel)
+                    }
+                }
+                item {
+                    CollapsibleCard(
+                        title = "应用排行",
+                        expanded = "应用排行" in expandedSections,
+                        onToggle = { toggleSection("应用排行") },
+                        summary = rankingSummary
+                    ) {
+                        AppRankingCard(state.data.appTotals, viewModel)
+                    }
+                }
+                item {
+                    CollapsibleCard(
+                        title = "时段分布",
+                        expanded = "时段分布" in expandedSections,
+                        onToggle = { toggleSection("时段分布") },
+                        summary = heatSummary
+                    ) {
+                        HeatmapCard(state.data.heatmap, viewModel)
+                    }
+                }
+                item {
+                    CollapsibleCard(
+                        title = "停留会话",
+                        expanded = "停留会话" in expandedSections,
+                        onToggle = { toggleSection("停留会话") },
+                        summary = sessionSummary
+                    ) {
+                        SessionListCard(state.data.sessionDays, viewModel)
+                    }
+                }
                 if (state.data.hasSystemData) {
                     item {
                         Text(
@@ -199,9 +276,7 @@ private fun SummaryCard(
     dayCount: Int,
     viewModel: FocusStatsViewModel
 ) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("总览", style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -260,7 +335,6 @@ private fun SummaryCard(
                 )
             }
         }
-    }
 }
 
 @Composable
@@ -286,9 +360,7 @@ private fun DailyTrendCard(
 ) {
     var selectedDay by remember(data.dailyTotals) { mutableStateOf<DailyTotal?>(null) }
     val maxMillis = data.dailyTotals.maxOfOrNull { it.millis } ?: 0L
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("每日时长", style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (maxMillis <= 0L) {
                 EmptyText("这个范围内还没有使用记录")
             } else {
@@ -430,15 +502,12 @@ private fun DailyTrendCard(
                 }
             }
         }
-    }
 }
 
 @Composable
 private fun AppRankingCard(appTotals: List<AppTotal>, viewModel: FocusStatsViewModel) {
     val maxMillis = appTotals.maxOfOrNull { it.millis } ?: 0L
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("应用排行", style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (appTotals.isEmpty()) {
                 EmptyText("还没有可统计的应用")
             } else {
@@ -479,7 +548,6 @@ private fun AppRankingCard(appTotals: List<AppTotal>, viewModel: FocusStatsViewM
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -493,9 +561,7 @@ private fun HeatmapCard(
     val dayNames = listOf("一", "二", "三", "四", "五", "六", "日")
     val peak = heatmap.maxByOrNull { it.millis }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("时段分布", style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (maxMillis <= 0L) {
                 EmptyText("还没有本地会话记录")
             } else {
@@ -619,7 +685,6 @@ private fun HeatmapCard(
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -640,17 +705,12 @@ private fun SessionListCard(sessionDays: List<SessionDay>, viewModel: FocusStats
         }
     }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    "停留会话",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
+                Spacer(Modifier.weight(1f))
                 if (sessionDays.isNotEmpty()) {
                     TextButton(onClick = { expanded = !expanded }) {
                         Text(if (expanded) "收起" else "展开")
@@ -731,7 +791,6 @@ private fun SessionListCard(sessionDays: List<SessionDay>, viewModel: FocusStats
                 }
             }
         }
-    }
 }
 
 @Composable

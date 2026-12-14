@@ -17,6 +17,7 @@ import com.example.focusreminder.calendar.data.ReminderRules
 import com.example.focusreminder.core.database.ReminderItemEntity
 import com.example.focusreminder.core.database.ReminderOccurrenceEntity
 import com.example.focusreminder.core.notification.NotificationIds
+import com.example.focusreminder.core.notification.NotificationRules
 import com.example.focusreminder.core.notification.PageDisplayConfig
 import com.example.focusreminder.core.notification.StickyRepostReceiver
 import java.time.Instant
@@ -49,6 +50,8 @@ object ReminderNotification {
             postStrong(context, item, occurrence, kind)
             return
         }
+        // v2.11.0 通知规则：提醒总开关关=普通通知停弹（Wakeup 大卡已在上分支放行）。
+        if (!NotificationRules.load(context).reminderAlert) return
         ensureChannel(context)
         val notificationId = notificationId(item.id)
         val final = kind == KIND_FINAL

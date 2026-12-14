@@ -20,6 +20,40 @@
 > 详见 AGENTS.md「版本号规则」。据此已定稿的验收助手改版由 v2.9.28 更名
 > **v2.10.0**（code 顺延至 55，见下节）。
 
+## v2.11.0：统计折叠＋通知规则收编（2026-12-14 实现，**待装机验收**，code 56）
+
+> B 切片（2026-12-14 会话拍板）：统计新增内容这版不加、PowerCal ②③ 不掺；
+> 收编形态=A 类别总开关（用户在渲染图/示意图确认下拍板），图标=Tune。
+> 单测 138 全过（136+2），APK 已出包。
+
+- **①管理弹窗「通知规则收编」**：日历「管理」按钮加 **Tune 图标**（Icon+「管理」二字）；
+  弹窗改名「**通知管理**」，强提醒列表（320dp，原 420）下方新增「**通知规则 · 到点弹总
+  开关**」区：**5 个开关**（日程提醒（含课程）/提醒/截止提醒/待办通知/作业到点提醒），
+  默认全开，落 prefs `notification_rules`/`config`（`core/notification/NotificationRules.kt`，
+  Gson 全量存 State）。下方两行说明（常驻汇总照发、逐条提前量在编辑里）。
+- **闸点原则**：只停「到点弹的普通通知」，在触发点直接 return；常驻汇总照发、强提醒链
+  （条目开关+总开关）不拦、数据与逐条配置不动——与页面三态同原则。六处闸：
+  CalendarReminderReceiver.showEventNotification（强卡分支后，日程开关）/
+  showTaskNotification（截止开关，提前提醒行）/ TaskDueNotification.post（截止开关，到点
+  补弹）/ TodoNotification.post（强卡分支后，待办开关，拦普通+常驻强通知）/ 
+  ReminderNotification.post（强卡分支后，提醒开关）/ AssignmentNotification.postDueAlert
+  （作业开关；refreshSummary 不拦）。
+- **②统计页卡片折叠**：`SettingsCard` 从 SettingsScreen 抽出为共享
+  `core/ui/CollapsibleCard.kt`（设置页 11 处调用改引用，行为/文案零变化）；统计页五卡
+  （总览/每日时长/应用排行/时段分布/停留会话）改为**内容-only**（去 Card+内嵌标题），
+  挂进 CollapsibleCard；**默认全收起、摘要行可见**，展开集合 rememberSaveable
+  不持久化（与设置页一致）。摘要行在卡外读 state.data：总时长·会话次数／日均·峰值／
+  最多应用／高峰时段／n 天·m 条（无数据该行不显示）；SessionListCard 内部的
+  展开/收起（长清单）保留，标题位换 Spacer 保右对齐。
+- 文字清单：docs/text-audit/**v2.11.0-新增与更改文字.md**（**待用户复核**：弹窗改名/
+  5 开关行/2 说明行/5 摘要行均为新增，其余保持）。
+- 同步点：build.gradle.kts 56/2.11.0；AcceptanceConfig 追加 v56 节（1 AUTO+9 MANUAL，
+  summary「统计折叠＋通知规则收编」）；AcceptanceConfigTest current=56 + byVersionCode
+  链追加 56；新增 NotificationRulesTest 2 例（默认全开/互不牵连）；安全触发器数不变。
+- 踩坑记录：FocusStatsData 无 dayCount 字段（在 UI state 上），摘要计算要用 `state.dayCount`；
+  提醒条目（ReminderItemEntity）走独立的 ReminderNotification/ReminderReceiver，不经过
+  CalendarReminderReceiver——总开关因此是 5 类不是 4 类。
+
 ## v2.9.25：拖动让位修复（2026-12-13，code 51，装机待复测）
 
 > v2.9.24 装机后用户两模式均不符合预期，定位出两个真 bug，修复轮升号（一包一号）。
