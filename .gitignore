@@ -40,3 +40,7 @@ keystore.properties
 # Local test samples (may contain personal data)
 samples/*
 !samples/README.md
+
+# Agent session / temp artifacts
+.tmp-*/
+.zcode/
