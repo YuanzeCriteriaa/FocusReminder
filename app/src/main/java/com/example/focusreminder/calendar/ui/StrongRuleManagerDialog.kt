@@ -119,7 +119,9 @@ fun StrongRuleManagerDialog(
         },
         title = { Text("通知管理") },
         text = {
-            Column {
+            // v2.11.0：通知规则区加入后内容超弹窗高，整列加滚动（列表触摸归 LazyColumn，
+            // 其余区域滚外层；不加则底部开关被裁掉且不可达）
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text("强提醒 · 按名称", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(4.dp))
                 Text(
