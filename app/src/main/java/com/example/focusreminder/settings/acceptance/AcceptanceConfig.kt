@@ -905,6 +905,76 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.12.0",
+            versionCode = 57,
+            summary = "AI 能力底座与贴身生活参谋",
+            items = listOf(
+                CheckItem(
+                    id = "v57_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v57_ai_config_habit",
+                    title = "设置页可配 OpenAI 兼容接口与 200 字个人习惯备注",
+                    kind = CheckKind.MANUAL,
+                    hint = "填写 Base URL / API Key / Model 与 200 字内习惯备注后保存，重启或重进设置页保持不变。",
+                ),
+                CheckItem(
+                    id = "v57_sparkle_entry_dialog",
+                    title = "记账页截图识别图标替换为 ✨，独立居中弹窗支持文本剪贴板与防误关",
+                    kind = CheckKind.MANUAL,
+                    hint = "记账顶栏显示 ✨；打开弹窗时若有剪贴板文本可一键填入；出现确认卡片后点外部遮罩不误关。",
+                ),
+                CheckItem(
+                    id = "v57_proposal_confirm",
+                    title = "支持新建/修改最近 15 条记录草案及建议/追问/白名单跳转，均需显式确认",
+                    kind = CheckKind.MANUAL,
+                    hint = "返回 create/update/建议/追问 chips/跳转时先出卡片，点确认后才实际落库或跳转。",
+                ),
+                CheckItem(
+                    id = "v57_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 AiBaseTest 与 AcceptanceConfigTest 同步 57）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
+        VersionChecklist(
+            versionName = "2.12.1",
+            versionCode = 58,
+            summary = "记账页 AI 助手弹窗挂载修复",
+            items = listOf(
+                CheckItem(
+                    id = "v58_db_ok",
+                    title = "数据库可打开且 user_version = 18",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v58_bookkeeping_ai_open",
+                    title = "记账页点击 ✨ 正常弹出「生活参谋 · 记账」弹窗",
+                    kind = CheckKind.MANUAL,
+                    hint = "进入「记账」Tab 点击顶栏 ✨ 图标：独立居中圆角弹窗正常打开，标题为「生活参谋 · 记账」；无确认卡片时点外部遮罩或右上角 × 可正常关闭。",
+                ),
+                CheckItem(
+                    id = "v58_bookkeeping_ai_regress",
+                    title = "回归：记账页其他顶栏入口与全 Tab ✨ 入口正常",
+                    kind = CheckKind.MANUAL,
+                    hint = "记账页「导入账单」「账户与分类管理」按钮照常可用；监控/专注/日历/统计各 Tab 顶栏 ✨ 弹窗均不受影响。",
+                ),
+                CheckItem(
+                    id = "v58_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 AcceptanceConfigTest 同步 58）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

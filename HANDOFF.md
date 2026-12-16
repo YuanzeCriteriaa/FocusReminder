@@ -20,6 +20,23 @@
 > 详见 AGENTS.md「版本号规则」。据此已定稿的验收助手改版由 v2.9.28 更名
 > **v2.10.0**（code 顺延至 55，见下节）。
 
+## v2.12.1：记账页 AI 助手弹窗挂载修复（2026-12-16，code 58，待真机复测）
+
+> v2.12.0 装机后用户反馈：记账页点击顶栏 `✨` 图标打不开 AI 助手弹窗。按「一包一号」
+> 规则升号至 **v2.12.1（versionCode 58）**。
+
+- **根因**：`BookkeepingScreen.kt` 声明了 `showAiDialog` 状态且顶栏 `✨` 按钮 `onClick`
+  已置 `showAiDialog = true`，但页面底部遗漏了 `if (showAiDialog) { AiAssistantDialog(...) }`
+  条件渲染分支。
+- **修复**：在 `BookkeepingScreen.kt` 底部补齐 `if (showAiDialog)` 挂载分支，传入
+  `activeTab = AiContextTab.BOOKKEEPING`、`onDismiss = { showAiDialog = false }` 及
+  `onNavigateRoute = { route -> ShellNavigation.request(route) }`。
+- **同步点**：`app/build.gradle.kts` 升至 `58 / 2.12.1`；`AcceptanceConfig.kt` 追加 v58 节
+  （1 AUTO + 3 MANUAL，summary「记账页 AI 助手弹窗挂载修复」）；`AcceptanceConfigTest.kt`
+  `current=58` + `byVersionCode` 链追加 `58`。纯修复无业务文案改动，不单建文字清单。
+- **构建与单测**：`:app:testDebugUnitTest` 与 `:app:assembleDebug` 均 `BUILD SUCCESSFUL`
+  （退出码 `0`）。
+
 ## v2.12.0：AI 能力底座与贴身生活参谋（2026-12-15 规划待实现，code 57）
 
 > C 切片（2026-12-15 会话拍板，紧接 v2.11.0 / code 56）：全 App 通用 AI 能力底座 +
@@ -39,11 +56,9 @@
   （关闭弹窗即销毁，不往 DB 存聊天历史）；已生成确认卡片时点外部遮罩不误关。
 - **三段式 Prompt + 本地统计快照**：通用底座（自然清晰、靠谱聪明朋友人设，输出口语
   旁白 `assistant_note`）+ 当前 Tab 动态上下文 + 毫秒级本地聚合统计快照
-  （`ContextSnapshotBuilder` 仅取近 7 天聚合简报与最近 3 条刚创建记录，防隐私外泄）
+  （`ContextSnapshotBuilder` 仅取近 7 天聚合简报与最近 15 条刚创建记录，防隐私外泄）
   + `<user_data>` 防注入隔离包裹。
-- **扩展 JSON Proposal 协议**：支持跨模块批量 `create`、`update`（支持修改最近
-  3 条刚创建的账单/日程，展示变更前后对比）、可选关联建议卡片（`is_suggestion: true`）、
-  原因归因快捷选项（`follow_up_chips`）及白名单跨页跳转（`navigation`）。
+- **扩展 JSON Proposal 协议**：支持跨模块批量 `create`、`update`（支持修改最近 15 条刚创建的账单/日程，展示变更前后对比）、可选关联建议卡片（`is_suggestion: true`）、原因归因快捷选项（`follow_up_chips`）及白名单跨页跳转（`navigation`）。
 - **全页面生活服务参谋**：
   - 记账页：文字/截图批量识别（AA 折半、食堂消费提示）、近 7 天支出异常提醒与
     量身定制省钱建议。
@@ -59,6 +74,11 @@
   code 56 已通过真机验收）；所有写库与路由跳转必须经客户端强类型白名单校验与用户
   显式确认，禁止静默改数据或改系统/API 配置；单元测试 100% 通过并同步更新
   `AcceptanceConfig` v57 节与 `AcceptanceConfigTest`。
+- **本轮代码落地与构建单测结果（2026-12-15）**：
+  - AI 底座已写入 `app/src/main/java/com/example/focusreminder/ai/`（`AiModels.kt`、`AiConfigStore.kt`、`ContextSnapshotBuilder.kt`、`AiPromptBuilder.kt`、`OpenAiCompatibleClient.kt`、`AiProposalExecutor.kt`、`AiAssistantDialog.kt`、`AiSettingsSection.kt`），快照默认取近 7 天聚合统计与最近 15 条记录，弹窗打开单次检测文本剪贴板、关窗销毁会话、有确认卡片时防外部遮罩误关，落库与白名单路由均需确认。
+  - 入口与配置接线：`SettingsScreen` 新增可折叠「AI 助手」区接入 `AiSettingsSectionContent()`；`BookkeepingScreen` 顶栏用 `✨` 替换原「截图识别」图标并挂接弹窗；`FocusScreen`、`CalendarScreen`、`FocusPlaceholderScreen` 与 `StatsScreen` 顶栏均已补齐 `✨` 入口与对应上下文 `AiAssistantDialog`。
+  - 实体与构建排障：`ContextSnapshotBuilder`、`AiProposalExecutor` 与 `AiBaseTest` 已对齐 `BookTransactionEntity.amountCents` / `note` / 审计字段及 `CalendarEventInput` 必填参数；使用 `D:\Android Studio\jbr`（`JAVA_HOME`）再次执行 `:app:testDebugUnitTest` 与 `:app:assembleDebug`（含 `StatsScreen` 补挂后全量复核）均已 `BUILD SUCCESSFUL`（退出码 `0`），临时脚本 `.tmp-run-tests.cmd` 已清理。
+  - 装机与文字清单复核流程：已装机 `app-debug.apk`（`2.12.0` / `code 57`），并已生成 `docs/text-audit/v2.12.0-新增与更改文字.md`；用户已于 2026-12-15 确认“已核查”，清单标头已回填且本轮文案保持现状。
 
 ## v2.11.0：统计折叠＋通知规则收编（2026-12-14 实现，**装机代跑与用户验收均已通过（12-14）**，code 56）
 

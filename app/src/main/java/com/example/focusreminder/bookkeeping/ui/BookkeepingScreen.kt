@@ -35,6 +35,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileDownload
@@ -88,6 +89,9 @@ import com.example.focusreminder.bookkeeping.attachments.AttachmentViewerDialog
 import com.example.focusreminder.bookkeeping.attachments.BookkeepingAttachmentStore
 import com.example.focusreminder.bookkeeping.attachments.openVideoWithSystemPlayer
 import com.example.focusreminder.core.ui.DateTimePickerField
+import com.example.focusreminder.ai.AiAssistantDialog
+import com.example.focusreminder.ai.AiContextTab
+import com.example.focusreminder.ui.ShellNavigation
 import com.example.focusreminder.bookkeeping.importing.BillImportDialog
 import com.example.focusreminder.bookkeeping.importing.BillImportViewModel
 import com.example.focusreminder.notifications.ui.DraftReviewDialog
@@ -124,6 +128,7 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     var showImportDialog by remember { mutableStateOf(false) }
     var showDraftDialog by remember { mutableStateOf(false) }
     var showOcrDialog by remember { mutableStateOf(false) }
+    var showAiDialog by remember { mutableStateOf(false) }
     var showTransactionEditor by remember { mutableStateOf(false) }
     var prefillMealTag by remember { mutableStateOf<String?>(null) }
     var prefillCategoryId by remember { mutableStateOf<Long?>(null) }
@@ -168,8 +173,8 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                     IconButton(onClick = { showImportDialog = true }) {
                         Icon(Icons.Outlined.FileDownload, contentDescription = "导入账单")
                     }
-                    IconButton(onClick = { showOcrDialog = true }) {
-                        Icon(Icons.Outlined.Image, contentDescription = "截图识别")
+                    IconButton(onClick = { showAiDialog = true }) {
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = "生活参谋")
                     }
                     IconButton(onClick = { showManageDialog = true }) {
                         Icon(Icons.Outlined.Settings, contentDescription = "账户与分类管理")
@@ -553,6 +558,14 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
         DraftReviewDialog(
             viewModel = draftViewModel,
             onDismiss = { showDraftDialog = false }
+        )
+    }
+
+    if (showAiDialog) {
+        AiAssistantDialog(
+            activeTab = AiContextTab.BOOKKEEPING,
+            onDismiss = { showAiDialog = false },
+            onNavigateRoute = { route -> ShellNavigation.request(route) }
         )
     }
 

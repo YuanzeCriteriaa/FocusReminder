@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Event
@@ -74,7 +75,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.app.NotificationManagerCompat
+import com.example.focusreminder.ai.AiAssistantDialog
+import com.example.focusreminder.ai.AiContextTab
 import com.example.focusreminder.calendar.data.CalendarReminderScheduler
+import com.example.focusreminder.ui.ShellNavigation
 import com.example.focusreminder.calendar.data.ReminderInput
 import com.example.focusreminder.calendar.data.ReminderOverviewItem
 import com.example.focusreminder.calendar.data.ReminderRules
@@ -131,6 +135,7 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
     var calendarExpanded by rememberSaveable { mutableStateOf(false) }
     // v2.9.14：强提醒按名管理（日历右上角入口）
     var showStrongManager by rememberSaveable { mutableStateOf(false) }
+    var showAiDialog by remember { mutableStateOf(false) }
 
     // 派生数据全部 remember：过滤/分类查询只在相关 state 变化时重算，避免每次重组全量扫描。
     val overviewReminders = remember(
@@ -158,6 +163,14 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
         }
     }
 
+    if (showAiDialog) {
+        AiAssistantDialog(
+            activeTab = AiContextTab.CALENDAR,
+            onDismiss = { showAiDialog = false },
+            onNavigateRoute = { route -> ShellNavigation.request(route) }
+        )
+    }
+
     Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -175,6 +188,9 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
                         )
                     }
                     // v2.9.14：强提醒按名管理入口；v2.11.0 加 Tune 图标（通知规则收编后弹窗兼管通知规则）
+                    IconButton(onClick = { showAiDialog = true }) {
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = "生活参谋")
+                    }
                     TextButton(onClick = { showStrongManager = true }) {
                         Icon(Icons.Outlined.Tune, contentDescription = null)
                         Spacer(Modifier.width(4.dp))

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Pause
@@ -64,9 +65,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.focusreminder.MonitorAccessibilityService
 import com.example.focusreminder.Rule
+import com.example.focusreminder.ai.AiAssistantDialog
+import com.example.focusreminder.ai.AiContextTab
 import com.example.focusreminder.core.ui.DurationPickerDialog
 import com.example.focusreminder.core.ui.DurationSpecial
 import com.example.focusreminder.focus.preset.TimetableFocusLink
+import com.example.focusreminder.ui.ShellNavigation
 
 @Composable
 fun FocusScreen(
@@ -78,6 +82,7 @@ fun FocusScreen(
 
     var showEditor by remember { mutableStateOf(false) }
     var showPresetDialog by remember { mutableStateOf(false) }
+    var showAiDialog by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<Rule?>(null) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -148,13 +153,24 @@ fun FocusScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("监控", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        "监控目标应用，超时提醒休息",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("监控", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            "监控目标应用，超时提醒休息",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    androidx.compose.material3.IconButton(onClick = { showAiDialog = true }) {
+                        Icon(Icons.Outlined.AutoAwesome, contentDescription = "生活参谋")
+                    }
                 }
             }
 
@@ -395,6 +411,14 @@ fun FocusScreen(
                 viewModel.saveRule(rule)
                 showEditor = false
             }
+        )
+    }
+
+    if (showAiDialog) {
+        AiAssistantDialog(
+            activeTab = AiContextTab.MONITOR,
+            onDismiss = { showAiDialog = false },
+            onNavigateRoute = { route -> ShellNavigation.request(route) }
         )
     }
 }

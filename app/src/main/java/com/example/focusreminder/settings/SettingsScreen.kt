@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import com.example.focusreminder.ai.AiSettingsSectionContent
 import com.example.focusreminder.settings.acceptance.AcceptanceDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -213,6 +214,17 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         if (state.busy) {
             item {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+
+        item {
+            CollapsibleCard(
+                "AI 助手",
+                expanded = "AI 助手" in expandedSections,
+                onToggle = { toggleSection("AI 助手") },
+                summary = "自定义接口与 200 字习惯备注"
+            ) {
+                AiSettingsSectionContent()
             }
         }
 
