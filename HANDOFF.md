@@ -20,10 +20,11 @@
 > 详见 AGENTS.md「版本号规则」。据此已定稿的验收助手改版由 v2.9.28 更名
 > **v2.10.0**（code 顺延至 55，见下节）。
 
-## v2.12.1：记账页 AI 助手弹窗挂载修复（2026-12-16，code 58，待真机复测）
+## v2.12.1：记账页 AI 助手弹窗挂载修复（2026-12-16，**真机复测通过**，`b62ec91`，code 58）
 
 > v2.12.0 装机后用户反馈：记账页点击顶栏 `✨` 图标打不开 AI 助手弹窗。按「一包一号」
-> 规则升号至 **v2.12.1（versionCode 58）**。
+> 规则升号至 **v2.12.1（versionCode 58）**，已覆盖安装至 OPPO 真机（`3B163300JX500000`），
+> 用户实测记账页 AI 助手已可正常打开。
 
 - **根因**：`BookkeepingScreen.kt` 声明了 `showAiDialog` 状态且顶栏 `✨` 按钮 `onClick`
   已置 `showAiDialog = true`，但页面底部遗漏了 `if (showAiDialog) { AiAssistantDialog(...) }`
@@ -34,8 +35,9 @@
 - **同步点**：`app/build.gradle.kts` 升至 `58 / 2.12.1`；`AcceptanceConfig.kt` 追加 v58 节
   （1 AUTO + 3 MANUAL，summary「记账页 AI 助手弹窗挂载修复」）；`AcceptanceConfigTest.kt`
   `current=58` + `byVersionCode` 链追加 `58`。纯修复无业务文案改动，不单建文字清单。
-- **构建与单测**：`:app:testDebugUnitTest` 与 `:app:assembleDebug` 均 `BUILD SUCCESSFUL`
-  （退出码 `0`）。
+- **构建、装机与验收**：`:app:testDebugUnitTest` 与 `:app:assembleDebug` 均 `BUILD SUCCESSFUL`
+  （退出码 `0`）；覆盖安装 `app-debug.apk` 成功；用户已实测确认记账页 AI 助手正常打开
+  （可在设置 → 验收助手 v58 节补勾收尾）。
 
 ## v2.12.0：AI 能力底座与贴身生活参谋（2026-12-15 规划待实现，code 57）
 
