@@ -1081,6 +1081,50 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.14.0",
+            versionCode = 61,
+            summary = "AI 对话多图识别与本地离线 OCR 双模接入",
+            items = listOf(
+                CheckItem(
+                    id = "v61_db_ok",
+                    title = "数据库可打开且 user_version = 20",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v61_picker_and_preview",
+                    title = "输入栏识图入口支持相册多选与拍照，直接挂入预览条（最多 3 张）",
+                    kind = CheckKind.MANUAL,
+                    hint = "点输入栏左下扫描图标：弹出「从相册选择（最多 3 张）」「拍照」；选图或拍照后缩略图直接显示在输入框上方，可点 × 移除或点缩略图全屏查看；满 3 张后继续添加提示上限。",
+                ),
+                CheckItem(
+                    id = "v61_dual_mode_send",
+                    title = "双模切换与发送：支持「上传原图」与「本地文字」离线 OCR，不打字也可直接发图",
+                    kind = CheckKind.MANUAL,
+                    hint = "预览条右侧胶囊一键切换「上传原图 / 本地文字」（设置 → AI 助手中可设默认方式并记住偏好）；仅附图片不输文字即可点发送；切「本地文字」后先离线提取文字再提交模型，纯文本模型也可正常识别。",
+                ),
+                CheckItem(
+                    id = "v61_history_viewer_cleanup",
+                    title = "历史气泡持久化多图缩略图，点开支持左右滑动全屏查看，删会话同步清理图片",
+                    kind = CheckKind.MANUAL,
+                    hint = "发出 1 张或 2–3 张图片后退出重进会话：气泡内缩略图仍在，点击可全屏查看并左右翻页；在抽屉删除该会话后无崩溃且磁盘图片随会话清理。",
+                ),
+                CheckItem(
+                    id = "v61_text_audit",
+                    title = "文字清单 v2.14.0 复核通过",
+                    kind = CheckKind.MANUAL,
+                    hint = "docs/text-audit/v2.14.0-新增与更改文字.md 原文|新文|位置 全部过目并回填结论。",
+                ),
+                CheckItem(
+                    id = "v61_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 AiImagePolicyTest、双模/多图/删图仓库用例及 AcceptanceConfigTest 同步 61）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

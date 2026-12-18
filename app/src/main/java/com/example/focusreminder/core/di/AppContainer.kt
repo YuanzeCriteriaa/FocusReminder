@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import com.example.focusreminder.ai.AiConfigStore
 import com.example.focusreminder.ai.AiContextTab
+import com.example.focusreminder.ai.AiImageStore
 import com.example.focusreminder.ai.AiPromptContextBundle
 import com.example.focusreminder.ai.AiSessionRepository
 import com.example.focusreminder.ai.ContextSnapshotBuilder
@@ -38,6 +39,7 @@ import com.example.focusreminder.core.database.MIGRATION_15_16
 import com.example.focusreminder.core.database.MIGRATION_16_17
 import com.example.focusreminder.core.database.MIGRATION_17_18
 import com.example.focusreminder.core.database.MIGRATION_18_19
+import com.example.focusreminder.core.database.MIGRATION_19_20
 import com.example.focusreminder.core.database.TodoDao
 import com.example.focusreminder.todo.data.TodoRepository
 import com.example.focusreminder.focus.data.FocusRuleRepository
@@ -90,7 +92,8 @@ class AppContainer(context: Context) {
             MIGRATION_15_16,
             MIGRATION_16_17,
             MIGRATION_17_18,
-            MIGRATION_18_19
+            MIGRATION_18_19,
+            MIGRATION_19_20
         ).build()
     }
 
@@ -214,6 +217,10 @@ class AppContainer(context: Context) {
         AiConfigStore(appContext)
     }
 
+    val aiImageStore: AiImageStore by lazy {
+        AiImageStore(appContext)
+    }
+
     val openAiClient: OpenAiCompatibleClient by lazy {
         OpenAiCompatibleClient()
     }
@@ -271,6 +278,9 @@ class AppContainer(context: Context) {
                     onDelta = onDelta
                 )
             },
+            loadImageDataUri = { fileName -> aiImageStore.readAsBase64DataUri(fileName) },
+            recognizeImageOcr = { fileName -> aiImageStore.recognizeTextOffline(fileName) },
+            deleteImageFiles = { fileNames -> aiImageStore.deleteFiles(fileNames) },
             transactionRunner = { block -> database.withTransaction { block() } }
         )
     }

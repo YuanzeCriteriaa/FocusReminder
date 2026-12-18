@@ -135,12 +135,12 @@ data class CommitProposalsOutcome(
 )
 
 /**
- * 多轮对话请求中的单条消息。
+ * 多轮对话请求中的单条消息（v2.14.0 扩展支持多张图片 Base64 Data URI）。
  */
 data class AiChatTurn(
     val role: String,
     val content: String,
-    val imageBase64DataUri: String? = null
+    val imageBase64DataUris: List<String> = emptyList()
 )
 
 /**

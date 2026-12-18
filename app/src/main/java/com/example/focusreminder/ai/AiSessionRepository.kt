@@ -67,6 +67,11 @@ class AiSessionRepository(
         turns: List<AiChatTurn>,
         onDelta: suspend (String) -> Unit
     ) -> Result<String>,
+    private val loadImageDataUri: suspend (String) -> String? = { null },
+    private val recognizeImageOcr: suspend (String) -> Result<String> = {
+        Result.failure(UnsupportedOperationException("未配置本地 OCR 引擎"))
+    },
+    private val deleteImageFiles: (List<String>) -> Unit = {},
     private val transactionRunner: suspend (suspend () -> Any?) -> Any? = { block -> block() },
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val zoneId: ZoneId = ZoneId.systemDefault()
@@ -145,10 +150,16 @@ class AiSessionRepository(
         userText: String,
         contextModule: AiContextTab?,
         referenceDateIso: String? = null,
+        imageFileNames: List<String> = emptyList(),
+        imageSendMode: AiImageSendMode = AiImageSendMode.VISION,
         imageBase64DataUri: String? = null
     ): String {
         val trimmed = userText.trim()
-        require(trimmed.isNotEmpty() || !imageBase64DataUri.isNullOrBlank()) {
+        val cleanedFiles = imageFileNames
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .take(AiImagePolicy.MAX_IMAGES_PER_MESSAGE)
+        require(trimmed.isNotEmpty() || cleanedFiles.isNotEmpty() || !imageBase64DataUri.isNullOrBlank()) {
             "消息内容不能为空"
         }
 
@@ -162,7 +173,8 @@ class AiSessionRepository(
 
         val userMessageId = UUID.randomUUID().toString()
         val assistantMessageId = UUID.randomUUID().toString()
-        val sessionTitle = deriveSessionTitle(trimmed)
+        val sessionTitle = deriveSessionTitle(trimmed, cleanedFiles.size)
+        val encodedImageFiles = AiImagePolicy.encodeFileNamesJson(cleanedFiles)
 
         val historyBeforeThisTurn = mutableListOf<AiMessageEntity>()
 
@@ -203,6 +215,7 @@ class AiSessionRepository(
                     role = AiMessageEntity.ROLE_USER,
                     content = trimmed,
                     status = AiMessageEntity.STATUS_COMPLETED,
+                    imageFileNamesJson = encodedImageFiles,
                     createdAt = now,
                     updatedAt = now
                 )
@@ -231,7 +244,9 @@ class AiSessionRepository(
                 latestUserText = trimmed,
                 contextModule = contextModule,
                 referenceDateIso = effectiveRefDate,
-                imageBase64DataUri = imageBase64DataUri
+                imageFileNames = cleanedFiles,
+                imageSendMode = imageSendMode,
+                legacyImageBase64DataUri = imageBase64DataUri
             )
         }
         activeJobs[resolvedSessionId] = job
@@ -384,9 +399,14 @@ class AiSessionRepository(
 
     suspend fun deleteSession(sessionId: String) {
         stopStreaming(sessionId)
+        val imageFilesToDelete = messageDao.loadBySession(sessionId)
+            .flatMap { AiImagePolicy.decodeFileNamesJson(it.imageFileNamesJson) }
         transactionRunner {
             messageDao.deleteBySession(sessionId)
             sessionDao.deleteById(sessionId)
+        }
+        if (imageFilesToDelete.isNotEmpty()) {
+            deleteImageFiles(imageFilesToDelete)
         }
     }
 
@@ -398,7 +418,9 @@ class AiSessionRepository(
         latestUserText: String,
         contextModule: AiContextTab?,
         referenceDateIso: String,
-        imageBase64DataUri: String?
+        imageFileNames: List<String>,
+        imageSendMode: AiImageSendMode,
+        legacyImageBase64DataUri: String?
     ) {
         val parser = AiStreamParser()
         var lastPersistedAt = 0L
@@ -407,6 +429,73 @@ class AiSessionRepository(
         try {
             val config = loadConfig().normalized()
             val requestNow = clock()
+
+            val visionDataUris = mutableListOf<String>()
+            val ocrTexts = mutableListOf<String>()
+
+            if (imageFileNames.isNotEmpty()) {
+                when (imageSendMode) {
+                    AiImageSendMode.VISION -> {
+                        imageFileNames.forEach { fileName ->
+                            loadImageDataUri(fileName)?.takeIf { it.isNotBlank() }?.let {
+                                visionDataUris += it
+                            }
+                        }
+                        if (visionDataUris.isEmpty()) {
+                            persistFailure(
+                                sessionId = sessionId,
+                                sessionTitle = sessionTitle,
+                                assistantMessageId = assistantMessageId,
+                                partialDisplay = "",
+                                errorMessage = "图片读取失败，请重新选择图片"
+                            )
+                            return
+                        }
+                    }
+
+                    AiImageSendMode.LOCAL_OCR -> {
+                        _streamingOverlays.update { prev ->
+                            prev + (
+                                sessionId to AiStreamingUiOverlay(
+                                    sessionId = sessionId,
+                                    messageId = assistantMessageId,
+                                    displayText = "正在本地离线识别图片文字…",
+                                    isReceivingProposals = false
+                                )
+                            )
+                        }
+                        var anyRecognizedText = false
+                        imageFileNames.forEach { fileName ->
+                            val text = recognizeImageOcr(fileName).getOrDefault("").trim()
+                            if (text.isNotEmpty()) anyRecognizedText = true
+                            ocrTexts += text
+                        }
+                        if (!anyRecognizedText && latestUserText.isBlank()) {
+                            persistFailure(
+                                sessionId = sessionId,
+                                sessionTitle = sessionTitle,
+                                assistantMessageId = assistantMessageId,
+                                partialDisplay = "",
+                                errorMessage = "未从图片中识别到文字，可切换「上传原图」或补充说明后重试"
+                            )
+                            return
+                        }
+                        _streamingOverlays.update { prev ->
+                            prev + (
+                                sessionId to AiStreamingUiOverlay(
+                                    sessionId = sessionId,
+                                    messageId = assistantMessageId,
+                                    displayText = "",
+                                    isReceivingProposals = false
+                                )
+                            )
+                        }
+                    }
+                }
+            } else if (!legacyImageBase64DataUri.isNullOrBlank()) {
+                visionDataUris += legacyImageBase64DataUri
+            }
+
             val contextBundle = runCatching { buildContextBundle(contextModule, requestNow) }
                 .getOrDefault(AiPromptContextBundle(snapshot = null))
 
@@ -424,7 +513,8 @@ class AiSessionRepository(
             val turns = buildConversationTurns(
                 history = historyBeforeThisTurn,
                 latestUserText = latestUserText,
-                imageBase64DataUri = imageBase64DataUri
+                latestVisionDataUris = visionDataUris,
+                latestOcrTexts = ocrTexts
             )
 
             val result = streamChatExecutor(config, systemPrompt, turns) { delta ->
@@ -511,7 +601,12 @@ class AiSessionRepository(
                     }
                 },
                 onFailure = { err ->
-                    val errMsg = err.message?.takeIf { it.isNotBlank() } ?: "生成失败，请稍后重试"
+                    val rawErr = err.message?.takeIf { it.isNotBlank() } ?: "生成失败，请稍后重试"
+                    val errMsg = if (visionDataUris.isNotEmpty() && isLikelyVisionUnsupportedError(rawErr)) {
+                        "$rawErr\n（当前模型可能不支持直接识图，可切换「本地文字」模式重试）"
+                    } else {
+                        rawErr
+                    }
                     persistFailure(
                         sessionId = sessionId,
                         sessionTitle = sessionTitle,
@@ -601,7 +696,8 @@ class AiSessionRepository(
     private fun buildConversationTurns(
         history: List<AiMessageEntity>,
         latestUserText: String,
-        imageBase64DataUri: String?
+        latestVisionDataUris: List<String>,
+        latestOcrTexts: List<String>
     ): List<AiChatTurn> {
         val turns = mutableListOf<AiChatTurn>()
         val recentHistory = history
@@ -614,9 +710,13 @@ class AiSessionRepository(
         recentHistory.forEach { msg ->
             when (msg.role) {
                 AiMessageEntity.ROLE_USER -> {
+                    val pastImageCount = AiImagePolicy.decodeFileNamesJson(msg.imageFileNamesJson).size
                     turns += AiChatTurn(
                         role = "user",
-                        content = AiChatPromptBuilder.wrapUserTurn(msg.content, false)
+                        content = AiChatPromptBuilder.wrapUserTurn(
+                            rawInput = msg.content,
+                            imageCount = pastImageCount
+                        )
                     )
                 }
                 AiMessageEntity.ROLE_ASSISTANT -> {
@@ -640,18 +740,32 @@ class AiSessionRepository(
             role = "user",
             content = AiChatPromptBuilder.wrapUserTurn(
                 rawInput = latestUserText,
-                hasImageAttachment = !imageBase64DataUri.isNullOrBlank()
+                imageCount = latestVisionDataUris.size,
+                ocrTexts = latestOcrTexts
             ),
-            imageBase64DataUri = imageBase64DataUri
+            imageBase64DataUris = latestVisionDataUris
         )
         return turns
     }
 
-    private fun deriveSessionTitle(userText: String): String {
+    private fun deriveSessionTitle(userText: String, imageCount: Int = 0): String {
         val cleaned = userText.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
-        if (cleaned.isEmpty()) return "图片识别对话"
+        if (cleaned.isEmpty()) {
+            return if (imageCount > 1) "图片识别（${imageCount} 张）" else "图片识别对话"
+        }
         return if (cleaned.length <= MAX_SESSION_TITLE_CHARS) cleaned
         else cleaned.take(MAX_SESSION_TITLE_CHARS) + "…"
+    }
+
+    private fun isLikelyVisionUnsupportedError(raw: String): Boolean {
+        val lower = raw.lowercase()
+        return lower.contains("http 400") ||
+            lower.contains("http 422") ||
+            lower.contains("image_url") ||
+            lower.contains("vision") ||
+            lower.contains("multimodal") ||
+            lower.contains("image") ||
+            lower.contains("不支持图片")
     }
 
     companion object {

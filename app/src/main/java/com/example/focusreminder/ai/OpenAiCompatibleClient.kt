@@ -176,18 +176,21 @@ class OpenAiCompatibleClient(
                 })
             }
             turns.forEach { turn ->
-                val msgContent: Any = if (!turn.imageBase64DataUri.isNullOrBlank()) {
+                val validImages = turn.imageBase64DataUris.filter { it.isNotBlank() }
+                val msgContent: Any = if (validImages.isNotEmpty()) {
                     JSONArray().apply {
                         put(JSONObject().apply {
                             put("type", "text")
                             put("text", turn.content)
                         })
-                        put(JSONObject().apply {
-                            put("type", "image_url")
-                            put("image_url", JSONObject().apply {
-                                put("url", turn.imageBase64DataUri)
+                        validImages.forEach { dataUri ->
+                            put(JSONObject().apply {
+                                put("type", "image_url")
+                                put("image_url", JSONObject().apply {
+                                    put("url", dataUri)
+                                })
                             })
-                        })
+                        }
                     }
                 } else {
                     turn.content

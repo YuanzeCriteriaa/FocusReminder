@@ -1,6 +1,7 @@
 package com.example.focusreminder.ai
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.focusreminder.FocusBookApplication
@@ -8,6 +9,7 @@ import com.example.focusreminder.core.database.AiMessageEntity
 import com.example.focusreminder.core.database.AiSessionEntity
 import com.example.focusreminder.core.database.BookAccountEntity
 import com.example.focusreminder.core.database.BookCategoryEntity
+import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +59,10 @@ data class AiChatUiState(
     val rollingBackMessageId: String? = null,
     val accounts: List<BookAccountEntity> = emptyList(),
     val categories: List<BookCategoryEntity> = emptyList(),
-    val hasAnyPendingSession: Boolean = false
+    val hasAnyPendingSession: Boolean = false,
+    val pendingImageFiles: List<String> = emptyList(),
+    val isStagingImages: Boolean = false,
+    val imageSendMode: AiImageSendMode = AiImageSendMode.VISION
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -66,6 +71,7 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
     private val container = (application as FocusBookApplication).container
     private val repository = container.aiSessionRepository
     private val bookkeepingRepository = container.bookkeepingRepository
+    val imageStore: AiImageStore = container.aiImageStore
 
     private val _activeSessionId = MutableStateFlow<String?>(null)
     private val _draftContextModule = MutableStateFlow<AiContextTab?>(null)
@@ -76,6 +82,9 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
     private val _rollingBackMessageId = MutableStateFlow<String?>(null)
     private val _accounts = MutableStateFlow<List<BookAccountEntity>>(emptyList())
     private val _categories = MutableStateFlow<List<BookCategoryEntity>>(emptyList())
+    private val _pendingImageFiles = MutableStateFlow<List<String>>(emptyList())
+    private val _isStagingImages = MutableStateFlow(false)
+    private val _imageSendMode = MutableStateFlow(container.aiConfigStore.loadConfig().resolvedImageSendMode())
 
     private val _snackbarEvents = MutableSharedFlow<AiChatSnackbarEvent>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<AiChatSnackbarEvent> = _snackbarEvents.asSharedFlow()
@@ -129,7 +138,11 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
 
     private val metaFlow = combine(_accounts, _categories) { accs, cats -> accs to cats }
 
-    val uiState: StateFlow<AiChatUiState> = combine(coreFlow, draftFlow, metaFlow) { core, draft, meta ->
+    private val imageDraftFlow = combine(_pendingImageFiles, _isStagingImages, _imageSendMode) { files, staging, mode ->
+        ImageDraftSlice(files, staging, mode)
+    }
+
+    val uiState: StateFlow<AiChatUiState> = combine(coreFlow, draftFlow, metaFlow, imageDraftFlow) { core, draft, meta, img ->
         val session = core.activeSession
         val resolvedModule = if (session != null) {
             parseContextTab(session.contextModule)
@@ -152,7 +165,10 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
             rollingBackMessageId = draft.rollingBackId,
             accounts = meta.first,
             categories = meta.second,
-            hasAnyPendingSession = core.sessions.any { it.hasPendingProposals }
+            hasAnyPendingSession = core.sessions.any { it.hasPendingProposals },
+            pendingImageFiles = img.pendingFiles,
+            isStagingImages = img.isStaging,
+            imageSendMode = img.sendMode
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AiChatUiState())
 
@@ -195,6 +211,7 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
      * 响应打开请求（6B 空白新会话 / 12A 直达历史会话）。
      */
     fun applyOpenRequest(request: AiAssistantOverlayRequest) {
+        _imageSendMode.value = container.aiConfigStore.loadConfig().resolvedImageSendMode()
         if (!request.sessionId.isNullOrBlank()) {
             selectSession(request.sessionId)
         } else {
@@ -212,13 +229,18 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
         contextModule: AiContextTab? = _draftContextModule.value,
         referenceDateIso: String = todayIso()
     ) {
+        discardPendingImages()
         _activeSessionId.value = null
         _draftContextModule.value = contextModule
         _draftReferenceDateIso.value = referenceDateIso
+        _imageSendMode.value = container.aiConfigStore.loadConfig().resolvedImageSendMode()
         repository.setActiveVisibleSessionId(null)
     }
 
     fun selectSession(sessionId: String) {
+        if (_activeSessionId.value != sessionId) {
+            discardPendingImages()
+        }
         _activeSessionId.value = sessionId
         repository.setActiveVisibleSessionId(sessionId)
     }
@@ -227,7 +249,95 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
      * 7A / 12A 退出全屏页：不掐断后台流式生成，只取消可见标记以便后台跑完时弹主页 5 秒横幅。
      */
     fun onOverlayHidden() {
+        discardPendingImages()
         repository.setActiveVisibleSessionId(null)
+    }
+
+    /** v2.14.0：从相册批量添加待发图片（最多 4 张，压缩落盘至 ai_images/）。 */
+    fun addImagesFromUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val current = _pendingImageFiles.value
+        val remaining = AiImagePolicy.MAX_IMAGES_PER_MESSAGE - current.size
+        if (remaining <= 0) {
+            _snackbarEvents.tryEmit(
+                AiChatSnackbarEvent.Notice("每次最多附带 ${AiImagePolicy.MAX_IMAGES_PER_MESSAGE} 张图片")
+            )
+            return
+        }
+        val targets = uris.take(remaining)
+        if (uris.size > remaining) {
+            _snackbarEvents.tryEmit(
+                AiChatSnackbarEvent.Notice("每次最多附带 ${AiImagePolicy.MAX_IMAGES_PER_MESSAGE} 张图片，已保留前 $remaining 张")
+            )
+        }
+        _isStagingImages.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val staged = targets.mapNotNull { uri -> imageStore.stageFromUri(uri) }
+            if (staged.isNotEmpty()) {
+                _pendingImageFiles.update { prev ->
+                    (prev + staged).take(AiImagePolicy.MAX_IMAGES_PER_MESSAGE)
+                }
+            } else {
+                _snackbarEvents.tryEmit(
+                    AiChatSnackbarEvent.Notice("图片读取失败，请重新选择", isError = true)
+                )
+            }
+            _isStagingImages.value = false
+        }
+    }
+
+    /** v2.14.0：从拍照临时文件压缩落盘并追加到预览条。 */
+    fun addCameraImage(tempFile: File) {
+        val remaining = AiImagePolicy.MAX_IMAGES_PER_MESSAGE - _pendingImageFiles.value.size
+        if (remaining <= 0) {
+            runCatching { tempFile.delete() }
+            _snackbarEvents.tryEmit(
+                AiChatSnackbarEvent.Notice("每次最多附带 ${AiImagePolicy.MAX_IMAGES_PER_MESSAGE} 张图片")
+            )
+            return
+        }
+        _isStagingImages.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val fileName = imageStore.stageFromCameraFile(tempFile)
+            if (fileName != null) {
+                _pendingImageFiles.update { prev ->
+                    (prev + fileName).take(AiImagePolicy.MAX_IMAGES_PER_MESSAGE)
+                }
+            } else {
+                _snackbarEvents.tryEmit(
+                    AiChatSnackbarEvent.Notice("照片处理失败，请重试", isError = true)
+                )
+            }
+            _isStagingImages.value = false
+        }
+    }
+
+    /** 移除预览条中单张待发图片并清理对应文件。 */
+    fun removePendingImage(fileName: String) {
+        _pendingImageFiles.update { it - fileName }
+        viewModelScope.launch(Dispatchers.IO) {
+            imageStore.deleteFiles(listOf(fileName))
+        }
+    }
+
+    /** 清理尚未发送的草稿图片，避免磁盘孤儿文件堆积。 */
+    fun discardPendingImages() {
+        val toDelete = _pendingImageFiles.value
+        if (toDelete.isEmpty()) return
+        _pendingImageFiles.value = emptyList()
+        container.appScope.launch(Dispatchers.IO) {
+            imageStore.deleteFiles(toDelete)
+        }
+    }
+
+    /** 预览条快捷切换双模（传原图 ⇄ 本地文字）并记住偏好。 */
+    fun toggleImageSendMode() {
+        val next = _imageSendMode.value.toggled()
+        _imageSendMode.value = next
+        viewModelScope.launch(Dispatchers.IO) {
+            val cur = container.aiConfigStore.loadConfig()
+            container.aiConfigStore.saveConfig(cur.copy(imageSendMode = next.name))
+        }
     }
 
     /**
@@ -257,21 +367,31 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
 
     fun sendMessage(rawText: String) {
         val text = rawText.trim()
-        if (text.isEmpty()) return
+        val filesToSend = _pendingImageFiles.value
+        val modeToUse = _imageSendMode.value
+        if (text.isEmpty() && filesToSend.isEmpty()) return
         val currentState = uiState.value
+        _pendingImageFiles.value = emptyList()
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val sid = repository.sendMessage(
                     sessionId = currentState.activeSessionId,
                     userText = text,
                     contextModule = currentState.contextModule,
-                    referenceDateIso = currentState.referenceDateIso
+                    referenceDateIso = currentState.referenceDateIso,
+                    imageFileNames = filesToSend,
+                    imageSendMode = modeToUse
                 )
                 withContext(Dispatchers.Main) {
                     _activeSessionId.value = sid
                     repository.setActiveVisibleSessionId(sid)
                 }
             }.onFailure { err ->
+                if (filesToSend.isNotEmpty()) {
+                    _pendingImageFiles.update { prev ->
+                        (filesToSend + prev).take(AiImagePolicy.MAX_IMAGES_PER_MESSAGE)
+                    }
+                }
                 _snackbarEvents.tryEmit(
                     AiChatSnackbarEvent.Notice(
                         text = err.message ?: "发送失败，请重试",
@@ -387,6 +507,11 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    override fun onCleared() {
+        discardPendingImages()
+        super.onCleared()
+    }
+
     private fun parseContextTab(raw: String?): AiContextTab? {
         if (raw.isNullOrBlank()) return null
         return AiContextTab.entries.firstOrNull {
@@ -410,5 +535,11 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
         val validations: Map<String, Map<String, ProposalValidationResult>>,
         val committingId: String?,
         val rollingBackId: String?
+    )
+
+    private data class ImageDraftSlice(
+        val pendingFiles: List<String>,
+        val isStaging: Boolean,
+        val sendMode: AiImageSendMode
     )
 }

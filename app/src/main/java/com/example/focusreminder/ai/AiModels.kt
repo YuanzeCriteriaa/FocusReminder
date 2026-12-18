@@ -17,18 +17,41 @@ enum class AiContextTab(val route: String, val label: String) {
     }
 }
 
+/**
+ * AI 对话图片识别发送方式（v2.14.0 双模支持）：
+ * - VISION：压缩原图经 OpenAI Vision 多模态接口直传（识图精度高）；
+ * - LOCAL_OCR：本机 ML Kit 离线识别中文文字后纯文本发送（兼容所有纯文本模型，原图不上传）。
+ */
+enum class AiImageSendMode(val shortLabel: String, val settingsLabel: String) {
+    VISION("上传原图", "视觉模型直传"),
+    LOCAL_OCR("本地文字", "本地离线 OCR");
+
+    fun toggled(): AiImageSendMode = if (this == VISION) LOCAL_OCR else VISION
+
+    companion object {
+        fun fromRaw(raw: String?): AiImageSendMode {
+            if (raw.isNullOrBlank()) return VISION
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: VISION
+        }
+    }
+}
+
 data class AiEngineConfig(
     val baseUrl: String = "",
     val apiKey: String = "",
     val model: String = "gpt-4o-mini",
-    val habitMemory: String = ""
+    val habitMemory: String = "",
+    val imageSendMode: String? = AiImageSendMode.VISION.name
 ) {
+    fun resolvedImageSendMode(): AiImageSendMode = AiImageSendMode.fromRaw(imageSendMode)
+
     fun normalized(): AiEngineConfig {
         return copy(
             baseUrl = baseUrl.trim().trimEnd('/'),
             apiKey = apiKey.trim(),
             model = model.trim().ifEmpty { "gpt-4o-mini" },
-            habitMemory = habitMemory.trim().take(200)
+            habitMemory = habitMemory.trim().take(200),
+            imageSendMode = resolvedImageSendMode().name
         )
     }
 

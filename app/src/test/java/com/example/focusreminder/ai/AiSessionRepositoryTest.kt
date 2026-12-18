@@ -479,4 +479,144 @@ class AiSessionRepositoryTest {
         collectJob.cancel()
         scope.cancel()
     }
+
+    @Test
+    fun `v2_14_0 视觉多图直传持久化文件名、传多张 DataURI 并在删会话时清理文件`() = runBlocking {
+        val sessionDao = FakeAiSessionDao()
+        val messageDao = FakeAiMessageDao()
+        val txs = linkedMapOf<Long, BookTransactionEntity>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var capturedTurns: List<AiChatTurn> = emptyList()
+        val deletedFiles = mutableListOf<String>()
+        var clockValue = 1_766_040_000_000L
+
+        val repo = AiSessionRepository(
+            sessionDao = sessionDao,
+            messageDao = messageDao,
+            proposalRegistry = buildLedgerRegistry(txs),
+            applicationScope = scope,
+            loadConfig = { AiEngineConfig("https://api.example.com/v1", "k", "gemini-2.5-flash") },
+            buildContextBundle = { _, _ -> AiPromptContextBundle(snapshot = null) },
+            streamChatExecutor = { _, _, turns, onDelta ->
+                capturedTurns = turns
+                onDelta("已识别 2 张图片。")
+                Result.success("done")
+            },
+            loadImageDataUri = { name -> "data:image/jpeg;base64,FAKE_$name" },
+            deleteImageFiles = { files -> deletedFiles += files },
+            clock = { clockValue += 10L; clockValue },
+            zoneId = ZoneId.of("Asia/Shanghai")
+        )
+
+        val sid = repo.sendMessage(
+            sessionId = null,
+            userText = "",
+            contextModule = AiContextTab.BOOKKEEPING,
+            imageFileNames = listOf("img1.jpg", "img2.jpg"),
+            imageSendMode = AiImageSendMode.VISION
+        )
+        while (repo.isSessionStreaming(sid)) delay(10)
+
+        val session = sessionDao.findById(sid)!!
+        assertEquals("图片识别（2 张）", session.title)
+
+        val msgs = messageDao.loadBySession(sid)
+        assertEquals(2, msgs.size)
+        assertEquals(listOf("img1.jpg", "img2.jpg"), AiImagePolicy.decodeFileNamesJson(msgs[0].imageFileNamesJson))
+        assertEquals(
+            listOf("data:image/jpeg;base64,FAKE_img1.jpg", "data:image/jpeg;base64,FAKE_img2.jpg"),
+            capturedTurns.last().imageBase64DataUris
+        )
+
+        repo.deleteSession(sid)
+        assertEquals(listOf("img1.jpg", "img2.jpg"), deletedFiles)
+        assertNull(sessionDao.findById(sid))
+        assertTrue(messageDao.loadBySession(sid).isEmpty())
+
+        scope.cancel()
+    }
+
+    @Test
+    fun `v2_14_0 本地离线 OCR 模式仅传隔离文本且视觉报错时追加切换引导`() = runBlocking {
+        val sessionDao = FakeAiSessionDao()
+        val messageDao = FakeAiMessageDao()
+        val txs = linkedMapOf<Long, BookTransactionEntity>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var capturedTurns: List<AiChatTurn> = emptyList()
+        var failWithHttp400 = false
+        var clockValue = 1_766_050_000_000L
+
+        val repo = AiSessionRepository(
+            sessionDao = sessionDao,
+            messageDao = messageDao,
+            proposalRegistry = buildLedgerRegistry(txs),
+            applicationScope = scope,
+            loadConfig = { AiEngineConfig("https://api.example.com/v1", "k", "deepseek-chat") },
+            buildContextBundle = { _, _ -> AiPromptContextBundle(snapshot = null) },
+            streamChatExecutor = { _, _, turns, onDelta ->
+                capturedTurns = turns
+                if (failWithHttp400) {
+                    Result.failure(RuntimeException("请求失败 HTTP 400: image_url is not supported"))
+                } else {
+                    onDelta("已根据离线识别结果整理。")
+                    Result.success("done")
+                }
+            },
+            loadImageDataUri = { name -> "data:image/jpeg;base64,FAKE_$name" },
+            recognizeImageOcr = { name ->
+                when (name) {
+                    "receipt1.jpg" -> Result.success("食堂午餐 16.50")
+                    "receipt2.jpg" -> Result.success("瑞幸咖啡 12.90")
+                    else -> Result.success("")
+                }
+            },
+            clock = { clockValue += 10L; clockValue },
+            zoneId = ZoneId.of("Asia/Shanghai")
+        )
+
+        // 1. LOCAL_OCR 模式：不传 image_url，改为 <ocr_text> 文本注入
+        val sid = repo.sendMessage(
+            sessionId = null,
+            userText = "帮我记账",
+            contextModule = AiContextTab.BOOKKEEPING,
+            imageFileNames = listOf("receipt1.jpg", "receipt2.jpg"),
+            imageSendMode = AiImageSendMode.LOCAL_OCR
+        )
+        while (repo.isSessionStreaming(sid)) delay(10)
+
+        val lastTurn = capturedTurns.last()
+        assertTrue(lastTurn.imageBase64DataUris.isEmpty())
+        assertTrue(lastTurn.content.contains("<ocr_text>"))
+        assertTrue(lastTurn.content.contains("食堂午餐 16.50"))
+        assertTrue(lastTurn.content.contains("瑞幸咖啡 12.90"))
+
+        // 2. LOCAL_OCR 模式全图无字且无输入文本 → 本地友好报错不调模型
+        val emptySid = repo.sendMessage(
+            sessionId = null,
+            userText = "",
+            contextModule = null,
+            imageFileNames = listOf("blank.jpg"),
+            imageSendMode = AiImageSendMode.LOCAL_OCR
+        )
+        while (repo.isSessionStreaming(emptySid)) delay(10)
+        val emptyAssistant = messageDao.loadBySession(emptySid)[1]
+        assertEquals(AiMessageEntity.STATUS_ERROR, emptyAssistant.status)
+        assertTrue(emptyAssistant.errorMessage.orEmpty().contains("上传原图"))
+
+        // 3. VISION 模式遇纯文本模型 HTTP 400 → 自动追加切换「本地文字」引导
+        failWithHttp400 = true
+        val visionErrSid = repo.sendMessage(
+            sessionId = null,
+            userText = "看看这张图",
+            contextModule = null,
+            imageFileNames = listOf("receipt1.jpg"),
+            imageSendMode = AiImageSendMode.VISION
+        )
+        while (repo.isSessionStreaming(visionErrSid)) delay(10)
+        val visionErrAssistant = messageDao.loadBySession(visionErrSid)[1]
+        assertEquals(AiMessageEntity.STATUS_ERROR, visionErrAssistant.status)
+        assertTrue(visionErrAssistant.errorMessage.orEmpty().contains("本地文字"))
+
+        scope.cancel()
+    }
 }

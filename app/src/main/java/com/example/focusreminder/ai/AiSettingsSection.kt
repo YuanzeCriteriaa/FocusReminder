@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -42,6 +43,7 @@ fun AiSettingsSectionContent() {
     var showKey by remember { mutableStateOf(false) }
     var model by remember { mutableStateOf(initial.model) }
     var habitMemory by remember { mutableStateOf(initial.habitMemory) }
+    var imageSendMode by remember { mutableStateOf(initial.resolvedImageSendMode()) }
     var testing by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf<String?>(null) }
 
@@ -51,13 +53,15 @@ fun AiSettingsSectionContent() {
                 baseUrl = baseUrl,
                 apiKey = apiKey,
                 model = model,
-                habitMemory = habitMemory
+                habitMemory = habitMemory,
+                imageSendMode = imageSendMode.name
             )
         )
         baseUrl = saved.baseUrl
         apiKey = saved.apiKey
         model = saved.model
         habitMemory = saved.habitMemory
+        imageSendMode = saved.resolvedImageSendMode()
     }
 
     Column(
@@ -110,6 +114,33 @@ fun AiSettingsSectionContent() {
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "默认识图方式",
+                style = MaterialTheme.typography.labelLarge
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AiImageSendMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = imageSendMode == mode,
+                        onClick = {
+                            imageSendMode = mode
+                            persistCurrent()
+                        },
+                        label = { Text(mode.settingsLabel) }
+                    )
+                }
+            }
+            Text(
+                text = "视觉直传识图更准；纯文本模型可切本地离线 OCR，对话内可切换。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         OutlinedTextField(
             value = habitMemory,

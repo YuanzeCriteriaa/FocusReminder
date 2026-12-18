@@ -1,6 +1,11 @@
 package com.example.focusreminder.ai
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,7 +30,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,8 +46,11 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DatePickerState
@@ -81,6 +91,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -90,9 +101,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.focusreminder.core.database.AiMessageEntity
 import com.example.focusreminder.core.database.AiSessionEntity
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -128,11 +141,84 @@ fun AiFullScreenChat(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val context = LocalContext.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
 
     var inputText by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var viewerState by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
+
+    val pickImagesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(AiImagePolicy.MAX_IMAGES_PER_MESSAGE)
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.addImagesFromUris(uris)
+        }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val tempFile = pendingCameraFile
+        pendingCameraFile = null
+        if (success && tempFile != null) {
+            viewModel.addCameraImage(tempFile)
+        } else {
+            tempFile?.let { runCatching { it.delete() } }
+        }
+    }
+
+    fun showTransientNotice(message: String) {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(
+                message = message,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
+
+    fun launchCameraCapture() {
+        if (state.pendingImageFiles.size >= AiImagePolicy.MAX_IMAGES_PER_MESSAGE) {
+            showTransientNotice("每次最多附带 ${AiImagePolicy.MAX_IMAGES_PER_MESSAGE} 张图片")
+            return
+        }
+        val tempFile = viewModel.imageStore.newTempCameraFile()
+        pendingCameraFile = tempFile
+        val launchRes = runCatching {
+            val uri = viewModel.imageStore.contentUriFor(tempFile)
+            takePictureLauncher.launch(uri)
+        }
+        if (launchRes.isFailure) {
+            pendingCameraFile = null
+            runCatching { tempFile.delete() }
+            showTransientNotice("无法拉起相机，请检查相机状态")
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            showTransientNotice("需要相机权限")
+        }
+    }
+
+    fun requestCameraCapture() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     // 同步每次打开请求（6B 空白新会话 / 12A 后台横幅直达 sessionId）
     LaunchedEffect(request.requestId) {
@@ -271,22 +357,30 @@ fun AiFullScreenChat(
                     contextModule = state.contextModule,
                     referenceDateIso = state.referenceDateIso,
                     isStreaming = state.isStreaming,
+                    pendingImageFiles = state.pendingImageFiles,
+                    isStagingImages = state.isStagingImages,
+                    imageSendMode = state.imageSendMode,
+                    imageStore = viewModel.imageStore,
                     onClearContextModule = { viewModel.updateContextModule(null) },
                     onSelectContextModule = { mod -> viewModel.updateContextModule(mod) },
                     onSelectQuickDate = { iso -> viewModel.updateReferenceDate(iso) },
                     onOpenCustomDatePicker = { showDatePicker = true },
-                    onClickReservedOcr = {
-                        scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(
-                                message = "图片入口已预留，将在后续批次接入",
-                                duration = SnackbarDuration.Short
+                    onPickFromGallery = {
+                        if (state.pendingImageFiles.size >= AiImagePolicy.MAX_IMAGES_PER_MESSAGE) {
+                            showTransientNotice("每次最多附带 ${AiImagePolicy.MAX_IMAGES_PER_MESSAGE} 张图片")
+                        } else {
+                            pickImagesLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         }
                     },
+                    onCapturePhoto = ::requestCameraCapture,
+                    onRemovePendingImage = { fileName -> viewModel.removePendingImage(fileName) },
+                    onToggleImageSendMode = { viewModel.toggleImageSendMode() },
+                    onPreviewPendingImage = { files, idx -> viewerState = files to idx },
                     onSend = {
                         val toSend = inputText.trim()
-                        if (toSend.isNotEmpty()) {
+                        if (toSend.isNotEmpty() || state.pendingImageFiles.isNotEmpty()) {
                             inputText = ""
                             viewModel.sendMessage(toSend)
                         }
@@ -368,7 +462,15 @@ fun AiFullScreenChat(
                             }
 
                             if (msg.role == AiMessageEntity.ROLE_USER) {
-                                UserMessageBubble(content = msg.content)
+                                val imageFiles = remember(msg.imageFileNamesJson) {
+                                    AiImagePolicy.decodeFileNamesJson(msg.imageFileNamesJson)
+                                }
+                                UserMessageBubble(
+                                    content = msg.content,
+                                    imageFileNames = imageFiles,
+                                    imageStore = viewModel.imageStore,
+                                    onClickImage = { files, idx -> viewerState = files to idx }
+                                )
                             } else {
                                 AssistantMessageBlock(
                                     message = msg,
@@ -407,6 +509,15 @@ fun AiFullScreenChat(
                 viewModel.updateReferenceDate(newIso)
                 showDatePicker = false
             }
+        )
+    }
+
+    viewerState?.let { (files, idx) ->
+        AiImageViewerDialog(
+            fileNames = files,
+            initialIndex = idx,
+            imageStore = viewModel.imageStore,
+            onDismiss = { viewerState = null }
         )
     }
 }
@@ -524,31 +635,72 @@ private fun AiMinimalEmptyState() {
 }
 
 @Composable
-private fun UserMessageBubble(content: String) {
+private fun UserMessageBubble(
+    content: String,
+    imageFileNames: List<String>,
+    imageStore: AiImageStore,
+    onClickImage: (List<String>, Int) -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End
     ) {
-        Surface(
+        Column(
             modifier = Modifier.widthIn(max = 296.dp),
-            shape = RoundedCornerShape(
-                topStart = 18.dp,
-                topEnd = 18.dp,
-                bottomStart = 18.dp,
-                bottomEnd = 6.dp
-            ),
-            color = MaterialTheme.colorScheme.primaryContainer
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = content,
-                style = TextStyle(
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    letterSpacing = 0.1.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-            )
+            if (imageFileNames.isNotEmpty()) {
+                if (imageFileNames.size == 1) {
+                    AiImageThumbnail(
+                        fileName = imageFileNames[0],
+                        imageStore = imageStore,
+                        modifier = Modifier
+                            .size(164.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onClickImage(imageFileNames, 0) }
+                    )
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        imageFileNames.forEachIndexed { idx, fileName ->
+                            AiImageThumbnail(
+                                fileName = fileName,
+                                imageStore = imageStore,
+                                modifier = Modifier
+                                    .size(88.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onClickImage(imageFileNames, idx) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (content.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = 18.dp,
+                        bottomEnd = 6.dp
+                    ),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = content,
+                        style = TextStyle(
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            letterSpacing = 0.1.sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        ),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -651,10 +803,11 @@ private fun AssistantMessageBlock(
 }
 
 /**
- * 5A 双行输入栏 + 11A 上下文胶囊：
+ * 5A 双行输入栏 + 11A 上下文胶囊 + v2.14.0 多图预览条与双模切换：
+ * - 预览条（有图或处理中才显示）：横向缩略图（点开全屏，右上角 × 移除）+ 右侧「传原图 / 本地文字」模式胶囊；
  * - 上行：1–5 行自适应文本输入；
- * - 下行左：上下文胶囊（点主体弹菜单原地切模块/参考日期，点 × 取消模块绑定）+ 预留 OCR 位；
- * - 下行右：发送 / 停止按钮。
+ * - 下行左：上下文胶囊（点主体弹菜单原地切模块/参考日期，点 × 取消模块绑定）+ 图片识别菜单（相册多选/拍照）；
+ * - 下行右：发送 / 停止按钮（支持仅发图激活发送）。
  */
 @Composable
 private fun AiDualRowInputBar(
@@ -663,15 +816,25 @@ private fun AiDualRowInputBar(
     contextModule: AiContextTab?,
     referenceDateIso: String,
     isStreaming: Boolean,
+    pendingImageFiles: List<String>,
+    isStagingImages: Boolean,
+    imageSendMode: AiImageSendMode,
+    imageStore: AiImageStore,
     onClearContextModule: () -> Unit,
     onSelectContextModule: (AiContextTab?) -> Unit,
     onSelectQuickDate: (String) -> Unit,
     onOpenCustomDatePicker: () -> Unit,
-    onClickReservedOcr: () -> Unit,
+    onPickFromGallery: () -> Unit,
+    onCapturePhoto: () -> Unit,
+    onRemovePendingImage: (String) -> Unit,
+    onToggleImageSendMode: () -> Unit,
+    onPreviewPendingImage: (List<String>, Int) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit
 ) {
     var showContextMenu by remember { mutableStateOf(false) }
+    var showImageMenu by remember { mutableStateOf(false) }
+    val canAddMoreImages = pendingImageFiles.size < AiImagePolicy.MAX_IMAGES_PER_MESSAGE && !isStagingImages
 
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -699,6 +862,99 @@ private fun AiDualRowInputBar(
                         .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // v2.14.0：待发图片预览条（多张缩略图 + 模式切换胶囊）
+                    if (pendingImageFiles.isNotEmpty() || isStagingImages) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            LazyRow(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                itemsIndexed(
+                                    items = pendingImageFiles,
+                                    key = { _, fileName -> fileName }
+                                ) { idx, fileName ->
+                                    Box(modifier = Modifier.size(56.dp)) {
+                                        AiImageThumbnail(
+                                            fileName = fileName,
+                                            imageStore = imageStore,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { onPreviewPendingImage(pendingImageFiles, idx) }
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(2.dp)
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f))
+                                                .clickable { onRemovePendingImage(fileName) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = "移除图片",
+                                                tint = MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                if (isStagingImages) {
+                                    item(key = "staging_indicator") {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 双模快捷切换胶囊（传原图 ⇄ 本地文字）
+                            val modeBg = if (imageSendMode == AiImageSendMode.VISION) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            }
+                            val modeFg = if (imageSendMode == AiImageSendMode.VISION) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = modeBg
+                            ) {
+                                Text(
+                                    text = imageSendMode.shortLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = modeFg,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(onClick = onToggleImageSendMode)
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+
                     // 上行：1–5 行自适应输入框
                     val inputStyle = TextStyle(
                         fontSize = 15.sp,
@@ -730,7 +986,7 @@ private fun AiDualRowInputBar(
                         )
                     }
 
-                    // 下行：左上下文胶囊 + 预留 OCR 位，右发送/停止
+                    // 下行：左上下文胶囊 + 图片识别入口，右发送/停止
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -829,17 +1085,68 @@ private fun AiDualRowInputBar(
                                 }
                             }
 
-                            // 5A 预留 OCR 位
-                            IconButton(
-                                onClick = onClickReservedOcr,
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.DocumentScanner,
-                                    contentDescription = "图片识别（预留）",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(19.dp)
-                                )
+                            // 5A 图片识别入口（相册多选 / 拍照）
+                            Box {
+                                IconButton(
+                                    onClick = { showImageMenu = true },
+                                    enabled = !isStreaming,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DocumentScanner,
+                                        contentDescription = "添加图片",
+                                        tint = if (pendingImageFiles.isNotEmpty()) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+
+                                DropdownMenu(
+                                    expanded = showImageMenu,
+                                    onDismissRequest = { showImageMenu = false }
+                                ) {
+                                    if (pendingImageFiles.isNotEmpty()) {
+                                        Text(
+                                            text = "已附 ${pendingImageFiles.size}/${AiImagePolicy.MAX_IMAGES_PER_MESSAGE} 张",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("从相册选择（最多 ${AiImagePolicy.MAX_IMAGES_PER_MESSAGE} 张）") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.PhotoLibrary,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        enabled = canAddMoreImages,
+                                        onClick = {
+                                            showImageMenu = false
+                                            onPickFromGallery()
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("拍照") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.PhotoCamera,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        },
+                                        enabled = canAddMoreImages,
+                                        onClick = {
+                                            showImageMenu = false
+                                            onCapturePhoto()
+                                        }
+                                    )
+                                }
                             }
                         }
 
@@ -862,7 +1169,7 @@ private fun AiDualRowInputBar(
                         } else {
                             FilledIconButton(
                                 onClick = onSend,
-                                enabled = text.isNotBlank(),
+                                enabled = !isStagingImages && (text.isNotBlank() || pendingImageFiles.isNotEmpty()),
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(

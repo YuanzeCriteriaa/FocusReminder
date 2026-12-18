@@ -39,6 +39,9 @@ data class AiMessageEntity(
     /** 序列化的 List<CommittedProposalRef> JSON（支持 10A 方案 A 回滚与跳转）。 */
     @ColumnInfo(name = "committed_refs_json")
     val committedRefsJson: String? = null,
+    /** 序列化的用户附图文件名列表 JSON（存 filesDir/ai_images/；无图时 null，v2.14.0）。 */
+    @ColumnInfo(name = "image_file_names_json")
+    val imageFileNamesJson: String? = null,
     @ColumnInfo(name = "created_at")
     val createdAt: Long,
     @ColumnInfo(name = "updated_at")

@@ -20,6 +20,30 @@
 > 详见 AGENTS.md「版本号规则」。据此已定稿的验收助手改版由 v2.9.28 更名
 > **v2.10.0**（code 顺延至 55，见下节）。
 
+## v2.14.0：AI 对话多图识别与本地离线 OCR 双模接入（2026-12-18，**真机验收与文案复核通过**，code 61）
+
+> 承接 `v2.13.1`（code 60）留待后续的 5A 图片 OCR 入口预留位，按「X.Y.Z 模块级新特性」升至
+> **v2.14.0（versionCode 61，DB v20）**，已覆盖安装 OPPO 真机（`3B163300JX500000`），
+> 用户已确认真机验收与文字清单复核全部通过。
+
+- **定稿设计决策（4 项用户拍板）**：
+  - **双模识图**：`AiImageSendMode` 支持 `VISION`（上传原图，OpenAI Vision 多模态直传）与 `LOCAL_OCR`（本地文字，内置 ML Kit 中文离线 OCR 转文字后发给模型，兼容纯文本模型）；默认视觉模型直传，设置页与对话预览条均可随时切换并持久化偏好。
+  - **多张支持（上限 3 张）**：点击输入栏左下扫描图标弹出「从相册选择（最多 3 张）」（`PickMultipleVisualMedia(3)`）与「拍照」（`TakePicture` + 运行时 `CAMERA` 权限）。
+  - **持久化落盘（DB v19→v20）**：`ai_messages` 新增可空列 `image_file_names_json`（`MIGRATION_19_20`）；图片经 EXIF 方向矫正 + 长边 1280px JPEG q80 压缩后存 `filesDir/ai_images/`，历史气泡可回看与全屏滑动预览，删除会话时同步清理对应磁盘文件。
+  - **直接附在预览条**：选图/拍照后直接挂在输入框上方横向预览条（支持单张 `×` 移除、点击全屏查看、右侧胶囊切换 `上传原图` / `本地文字`），不打字也可仅发图，切换会话或退出对话页自动清理未发送的草稿图片。
+- **核心代码改动**：
+  - **图像策略与存储/OCR 引擎**：新增 `ai/AiImagePolicy.kt`（纯策略层：3 张上限、`sampleSizeFor` 降采样、文件名 JSON 编解码、`<ocr_text>` 防提示词注入隔离与多图 `【图 N】` 编号）与 `ai/AiImageStore.kt`（`filesDir/ai_images/` 持久压缩落盘、`cacheDir/ai_camera/` 临时拍照转存与清理、Base64 Data URI 编码、ML Kit `ChineseTextRecognizerOptions` 离线 OCR、按目标长边解码缩略图/全屏大图）；`res/xml/file_paths.xml` 增配独立 `ai_camera` `cache-path`。
+  - **多模态协议与仓库闭环**：`AiChatTurn` 与 `OpenAiCompatibleClient.streamChat` 扩展为 `imageBase64DataUris: List<String>` 多图发送；`AiChatPromptBuilder` 增强图片与 `<ocr_text>` 账单/课表/清单拆解引导；`AiSessionRepository` 落地多图落库、`VISION` / `LOCAL_OCR` 双模分流（`LOCAL_OCR` 阶段显示「正在本地离线识别图片文字…」，`VISION` 遇 HTTP 400/422 等纯文本模型报错自动追加切换「本地文字」引导）及 `deleteSession` 同步删图；`AiModels` / `AiSettingsSection` 新增默认识图方式配置。
+  - **全屏对话 UI 与看图器**：新增 `ai/AiImageViewerDialog.kt`（`AiImageThumbnail` 共用缩略图 + 基于 `HorizontalPager` 的多图全屏查看弹窗）；`AiChatViewModel` 与 `AiFullScreenChat` 替换原预留 Snackbar 为选图/拍照菜单、输入栏多图预览条与双模切换胶囊、用户气泡 1 张大缩略图 / 2–3 张横排网格展示。
+  - **数据库与迁移**：`FocusBookDatabase` 升至 `v20`、`MIGRATION_19_20` 接入 `AppContainer`、`AcceptanceStateChecker.EXPECTED_DB_VERSION = 20`。全程严格遵守红线，未触碰 `CampusCardOcrParser.kt`、`BillParser.kt`、`DetectionHelper.kt`。
+- **单测、文字清单与验收**：
+  - 新增 `AiImagePolicyTest`（5 例），扩充 `AiSessionRepositoryTest`（2 例：视觉多图直传+删会话清图、本地离线 OCR+无字友好报错+视觉 400 切换引导），同步 `AcceptanceConfig`（追加 `v61` 节：1 AUTO + 5 MANUAL）、`AcceptanceConfigTest`（`61`）与 `AcceptanceStateCheckerTest`（`v20`）；全量 `:app:testDebugUnitTest`（32 套件 / **167 例全绿**）与 `:app:assembleDebug` 均 `BUILD SUCCESSFUL`。
+  - 文字清单 `docs/text-audit/v2.14.0-新增与更改文字.md` 已复核并回改 6 处（「传原图」统一改为「上传原图」、相机权限/拉起失败/读取失败/设置页说明精简），已同步单测与验收文案并重新打包装机复验通过。
+- **踩坑记录**：
+  - 并发多次 `edit_block` 编辑同一文件可能出现覆盖漏段（本轮一度导致 `AiSessionRepository.kt` 签名未落盘），大文件多处修改宜串行或读后核对。
+  - PowerShell 5.1 默认 `[xml](Get-Content ...)` 遇到 UTF-8 中文测试名可能因编码识别异常报错，解析 JUnit XML 统计时需加 `-Raw -Encoding UTF8`。
+- **留待后续**：AI 会话双表及 `filesDir/ai_images/` 暂未进备份 ZIP（同 `ics_event` 口径）；旧版 `AiAssistantDialog.kt` 仍暂留仓库未删（页面已零引用）；其余历史待办见前节（底栏「专注」空壳页规划、拖动让位 A/B 定稿、Canvas 自动导入两处小瑕疵）。
+
 ## v2.13.1：AI 对话排版、时间感知与屏中右滑抽屉（2026-12-18，**真机验收与文案复核通过**，code 60）
 
 > 承接 `v2.13.0`（code 59，独立 AI 助手全屏对话页，已装机实测并复核文字清单）的真机体验打磨轮；

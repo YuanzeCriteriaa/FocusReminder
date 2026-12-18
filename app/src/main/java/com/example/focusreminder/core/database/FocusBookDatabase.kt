@@ -36,7 +36,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AiSessionEntity::class,
         AiMessageEntity::class
     ],
-    version = 19,
+    version = 20,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -734,5 +734,12 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
             "CREATE INDEX IF NOT EXISTS index_ai_messages_created_at " +
                 "ON ai_messages (created_at)"
         )
+    }
+}
+
+val MIGRATION_19_20 = object : Migration(19, 20) {
+    // v2.14.0 AI 对话图片与本地 OCR：ai_messages 增加持久化图片文件名列表列
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE ai_messages ADD COLUMN image_file_names_json TEXT")
     }
 }
