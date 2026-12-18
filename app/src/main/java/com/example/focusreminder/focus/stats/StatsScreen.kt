@@ -48,10 +48,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.focusreminder.ai.AiAssistantDialog
+import com.example.focusreminder.ai.AiAssistantNavigation
 import com.example.focusreminder.ai.AiContextTab
 import com.example.focusreminder.bookkeeping.ui.BookkeepingReportContent
-import com.example.focusreminder.ui.ShellNavigation
 import com.example.focusreminder.bookkeeping.ui.BookkeepingViewModel
 import com.example.focusreminder.core.ui.CollapsibleCard
 import com.example.focusreminder.core.ui.ChartBarPopup
@@ -71,7 +70,6 @@ fun StatsScreen(
     val bookkeepingState by bookkeepingViewModel.state.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
     var module by remember { mutableStateOf(0) }
-    var showAiDialog by remember { mutableStateOf(false) }
 
     // v2.11.0 卡片折叠：默认全收起、摘要行可见；展开集合不持久化（与设置页分区折叠一致）
     var expandedSections by rememberSaveable { mutableStateOf(emptySet<String>()) }
@@ -134,7 +132,7 @@ fun StatsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = { showAiDialog = true }) {
+                IconButton(onClick = { AiAssistantNavigation.openNewSession(AiContextTab.STATS) }) {
                     Icon(Icons.Outlined.AutoAwesome, contentDescription = "生活参谋")
                 }
             }
@@ -267,14 +265,6 @@ fun StatsScreen(
                 }
             }
         }
-    }
-
-    if (showAiDialog) {
-        AiAssistantDialog(
-            activeTab = AiContextTab.STATS,
-            onDismiss = { showAiDialog = false },
-            onNavigateRoute = { route -> ShellNavigation.request(route) }
-        )
     }
 }
 

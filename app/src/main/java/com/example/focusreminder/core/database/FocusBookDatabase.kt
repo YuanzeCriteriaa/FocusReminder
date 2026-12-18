@@ -32,9 +32,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PaymentDraftEntity::class,
         TodoEntity::class,
         IcsEventEntity::class,
-        AssignmentEntity::class
+        AssignmentEntity::class,
+        AiSessionEntity::class,
+        AiMessageEntity::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -58,6 +60,8 @@ abstract class FocusBookDatabase : RoomDatabase() {
     abstract fun todoDao(): TodoDao
     abstract fun icsEventDao(): IcsEventDao
     abstract fun assignmentDao(): AssignmentDao
+    abstract fun aiSessionDao(): AiSessionDao
+    abstract fun aiMessageDao(): AiMessageDao
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -679,6 +683,56 @@ val MIGRATION_17_18 = object : Migration(17, 18) {
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS index_book_transaction_attachment_transactionId " +
                 "ON book_transaction_attachment (transactionId)"
+        )
+    }
+}
+
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    // v2.13.0 独立 AI 助手全屏对话页：新增 ai_sessions 与 ai_messages 双表
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ai_sessions (
+                id TEXT PRIMARY KEY NOT NULL,
+                title TEXT NOT NULL,
+                context_module TEXT,
+                reference_date TEXT,
+                has_pending_proposals INTEGER NOT NULL,
+                is_streaming INTEGER NOT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_ai_sessions_updated_at " +
+                "ON ai_sessions (updated_at)"
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS ai_messages (
+                id TEXT PRIMARY KEY NOT NULL,
+                session_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                status TEXT NOT NULL,
+                error_message TEXT,
+                proposals_json TEXT,
+                proposal_status TEXT,
+                committed_refs_json TEXT,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_ai_messages_session_id " +
+                "ON ai_messages (session_id)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_ai_messages_created_at " +
+                "ON ai_messages (created_at)"
         )
     }
 }

@@ -89,9 +89,8 @@ import com.example.focusreminder.bookkeeping.attachments.AttachmentViewerDialog
 import com.example.focusreminder.bookkeeping.attachments.BookkeepingAttachmentStore
 import com.example.focusreminder.bookkeeping.attachments.openVideoWithSystemPlayer
 import com.example.focusreminder.core.ui.DateTimePickerField
-import com.example.focusreminder.ai.AiAssistantDialog
+import com.example.focusreminder.ai.AiAssistantNavigation
 import com.example.focusreminder.ai.AiContextTab
-import com.example.focusreminder.ui.ShellNavigation
 import com.example.focusreminder.bookkeeping.importing.BillImportDialog
 import com.example.focusreminder.bookkeeping.importing.BillImportViewModel
 import com.example.focusreminder.notifications.ui.DraftReviewDialog
@@ -128,7 +127,6 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
     var showImportDialog by remember { mutableStateOf(false) }
     var showDraftDialog by remember { mutableStateOf(false) }
     var showOcrDialog by remember { mutableStateOf(false) }
-    var showAiDialog by remember { mutableStateOf(false) }
     var showTransactionEditor by remember { mutableStateOf(false) }
     var prefillMealTag by remember { mutableStateOf<String?>(null) }
     var prefillCategoryId by remember { mutableStateOf<Long?>(null) }
@@ -139,6 +137,14 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
             prefillCategoryId = id
             showTransactionEditor = true
             BookkeepingNavigation.consume()
+        }
+    }
+    // AI 助手锁灰卡「去查看 ›」直达：切换到目标账单所在月份
+    val externalMonth by BookkeepingNavigation.requestedMonth.collectAsStateWithLifecycle()
+    LaunchedEffect(externalMonth) {
+        externalMonth?.let { month ->
+            viewModel.selectMonth(month)
+            BookkeepingNavigation.consumeMonth()
         }
     }
     var editingTransaction by remember { mutableStateOf<BookTransactionEntity?>(null) }
@@ -173,7 +179,7 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
                     IconButton(onClick = { showImportDialog = true }) {
                         Icon(Icons.Outlined.FileDownload, contentDescription = "导入账单")
                     }
-                    IconButton(onClick = { showAiDialog = true }) {
+                    IconButton(onClick = { AiAssistantNavigation.openNewSession(AiContextTab.BOOKKEEPING) }) {
                         Icon(Icons.Outlined.AutoAwesome, contentDescription = "生活参谋")
                     }
                     IconButton(onClick = { showManageDialog = true }) {
@@ -558,14 +564,6 @@ fun BookkeepingScreen(viewModel: BookkeepingViewModel = viewModel()) {
         DraftReviewDialog(
             viewModel = draftViewModel,
             onDismiss = { showDraftDialog = false }
-        )
-    }
-
-    if (showAiDialog) {
-        AiAssistantDialog(
-            activeTab = AiContextTab.BOOKKEEPING,
-            onDismiss = { showAiDialog = false },
-            onNavigateRoute = { route -> ShellNavigation.request(route) }
         )
     }
 

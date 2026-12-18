@@ -65,12 +65,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.focusreminder.MonitorAccessibilityService
 import com.example.focusreminder.Rule
-import com.example.focusreminder.ai.AiAssistantDialog
+import com.example.focusreminder.ai.AiAssistantNavigation
 import com.example.focusreminder.ai.AiContextTab
 import com.example.focusreminder.core.ui.DurationPickerDialog
 import com.example.focusreminder.core.ui.DurationSpecial
 import com.example.focusreminder.focus.preset.TimetableFocusLink
-import com.example.focusreminder.ui.ShellNavigation
 
 @Composable
 fun FocusScreen(
@@ -82,7 +81,6 @@ fun FocusScreen(
 
     var showEditor by remember { mutableStateOf(false) }
     var showPresetDialog by remember { mutableStateOf(false) }
-    var showAiDialog by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<Rule?>(null) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -168,7 +166,9 @@ fun FocusScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    androidx.compose.material3.IconButton(onClick = { showAiDialog = true }) {
+                    androidx.compose.material3.IconButton(
+                        onClick = { AiAssistantNavigation.openNewSession(AiContextTab.MONITOR) }
+                    ) {
                         Icon(Icons.Outlined.AutoAwesome, contentDescription = "生活参谋")
                     }
                 }
@@ -411,14 +411,6 @@ fun FocusScreen(
                 viewModel.saveRule(rule)
                 showEditor = false
             }
-        )
-    }
-
-    if (showAiDialog) {
-        AiAssistantDialog(
-            activeTab = AiContextTab.MONITOR,
-            onDismiss = { showAiDialog = false },
-            onNavigateRoute = { route -> ShellNavigation.request(route) }
         )
     }
 }

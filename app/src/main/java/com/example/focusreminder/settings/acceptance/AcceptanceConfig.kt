@@ -975,6 +975,112 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.13.0",
+            versionCode = 59,
+            summary = "独立 AI 助手全屏对话页",
+            items = listOf(
+                CheckItem(
+                    id = "v59_db_ok",
+                    title = "数据库可打开且 user_version = 19",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v59_entry_and_empty",
+                    title = "各 Tab 顶栏 ✨ 底部上推进入全屏页，空白页默认收起键盘且无快捷胶囊",
+                    kind = CheckKind.MANUAL,
+                    hint = "监控/专注/记账/日历/统计点击 ✨：全屏页从底部上推打开；顶栏左 ≡ / 中标题 / 右 + 与 ×；空态极简留白且软键盘默认收起；抽屉关闭时左边缘右滑不误拉出抽屉。",
+                ),
+                CheckItem(
+                    id = "v59_drawer_and_sessions",
+                    title = "空会话不入库，发送后进抽屉历史，未确认提案标琥珀色角标",
+                    kind = CheckKind.MANUAL,
+                    hint = "点 ✨ 不发消息直接 × 关闭，重进抽屉无空白记录；发消息产生 PENDING 提案卡片后，抽屉列表及顶栏 ≡ 右上角显示琥珀色圆点，支持切换与删除历史会话。",
+                ),
+                CheckItem(
+                    id = "v59_stream_and_background",
+                    title = "流式生成中途点 × 不掐断，后台跑完自动落库并弹 5 秒主页横幅",
+                    kind = CheckKind.MANUAL,
+                    hint = "发送消息流式输出中途点 × 回到主页：后台继续跑完并落库；主页顶部弹出提示条 5 秒自动收起（报错变红），点横幅直达对应 sessionId；发送时右侧切换停止钮，点停止保留半截正文。",
+                ),
+                CheckItem(
+                    id = "v59_context_capsule",
+                    title = "双行输入栏与上下文胶囊：1-5 行自适应、点主体切模块/日期、点 × 取消",
+                    kind = CheckKind.MANUAL,
+                    hint = "输入框随换行自适应 1-5 行；左下胶囊点主体弹菜单可原地切换模块与参考日期（含自定义日期选择器），点胶囊 × 取消模块绑定；旁边保留预留 OCR 图标。",
+                ),
+                CheckItem(
+                    id = "v59_proposal_edit_commit_undo",
+                    title = "提案卡片批量勾选写入、单行微调落库、4 秒撤销回滚与「去查看 ›」",
+                    kind = CheckKind.MANUAL,
+                    hint = "AI 正文全宽无边框 + 下方带左色条独立卡片；点单行弹窗修改参数保存即落库；点「确认写入（N 项）」后整卡锁灰并弹 4 秒「已写入 · 撤销」Snackbar；点撤销按业务 ID 回滚并解锁回待确认；锁灰卡右上角「去查看 ›」跳对应 Tab 并定位日期/月份。",
+                ),
+                CheckItem(
+                    id = "v59_supersede_and_validate",
+                    title = "同会话追改自动将旧卡标「已替代」锁灰；撞车/缺闹钟权限前置标黄",
+                    kind = CheckKind.MANUAL,
+                    hint = "同会话继续发消息追改提案，产出新卡后旧 PENDING 卡自动锁灰标「已替代」；提案日程与课表/已有日程时间重叠或未授精确闹钟权限时，行末前置标黄警示并展示明细。",
+                ),
+                CheckItem(
+                    id = "v59_text_audit",
+                    title = "文字清单 v2.13.0 复核通过",
+                    kind = CheckKind.MANUAL,
+                    hint = "docs/text-audit/v2.13.0-新增与更改文字.md 原文|新文|位置 全部过目并回填结论。",
+                ),
+                CheckItem(
+                    id = "v59_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 AiStreamParserTest / ProposalRegistryTest / AiSessionRepositoryTest 与 AcceptanceConfigTest 同步 59）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
+        VersionChecklist(
+            versionName = "2.13.1",
+            versionCode = 60,
+            summary = "AI 对话排版、时间感知与屏中右滑抽屉",
+            items = listOf(
+                CheckItem(
+                    id = "v60_db_ok",
+                    title = "数据库可打开且 user_version = 19",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v60_markdown_typography",
+                    title = "AI 回复支持 Markdown 渲染，排版清晰无裸露星号",
+                    kind = CheckKind.MANUAL,
+                    hint = "发送触发列表和加粗回复的消息：**粗体**正常加粗显示不露星号，无序/有序列表采用悬挂缩进对齐，中文字距紧凑易读，顶栏标题居中，底部输入区层次清爽。",
+                ),
+                CheckItem(
+                    id = "v60_time_awareness",
+                    title = "AI 排期感知当前真实时刻，过期时段前置标黄「已过期」",
+                    kind = CheckKind.MANUAL,
+                    hint = "发「我等会先睡个午觉，起来写数学作业」：排期顺延在当前时刻之后，不再倒回过去；若手动微调或模型仍给出过去时间，提案行末前置标黄「已过期」并提示原因。",
+                ),
+                CheckItem(
+                    id = "v60_mid_swipe_drawer",
+                    title = "屏幕中间向右滑拉出左侧历史抽屉，不与左边缘返回冲突",
+                    kind = CheckKind.MANUAL,
+                    hint = "在 AI 对话内容区中间向右滑可拉出历史会话抽屉；从最左边缘向右滑仍触发系统返回；上下滚动长对话不误触抽屉。",
+                ),
+                CheckItem(
+                    id = "v60_text_audit",
+                    title = "文字清单 v2.13.1 复核通过",
+                    kind = CheckKind.MANUAL,
+                    hint = "docs/text-audit/v2.13.1-新增与更改文字.md 原文|新文|位置 全部过目并回填结论。",
+                ),
+                CheckItem(
+                    id = "v60_tests",
+                    title = "单测 testDebugUnitTest 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 AiMarkdownParserTest、时间解析与过期校验用例及 AcceptanceConfigTest 同步 60）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

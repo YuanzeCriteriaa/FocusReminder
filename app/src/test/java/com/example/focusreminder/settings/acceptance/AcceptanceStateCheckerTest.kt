@@ -11,7 +11,7 @@ class AcceptanceStateCheckerTest {
 
     private fun state(
         dbOpenOk: Boolean = true,
-        dbVersion: Int? = 18,
+        dbVersion: Int? = 19,
         workers: List<AcceptanceStateChecker.WorkerStatus> = listOf(
             AcceptanceStateChecker.WorkerStatus("canvas_auto_import", "ENQUEUED"),
             AcceptanceStateChecker.WorkerStatus("daily_bookkeeping_summary", "ENQUEUED"),

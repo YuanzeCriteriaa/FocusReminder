@@ -153,6 +153,11 @@ class BookkeepingViewModel(application: Application) : AndroidViewModel(applicat
         recompute()
     }
 
+    fun selectMonth(month: YearMonth) {
+        _month.value = month
+        recompute()
+    }
+
     fun setSearchQuery(query: String) {
         _state.update { it.copy(searchQuery = query) }
         recompute()

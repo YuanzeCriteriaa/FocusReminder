@@ -3,6 +3,17 @@ package com.example.focusreminder.core.di
 import android.content.Context
 import androidx.room.InvalidationTracker
 import androidx.room.Room
+import androidx.room.withTransaction
+import com.example.focusreminder.ai.AiConfigStore
+import com.example.focusreminder.ai.AiContextTab
+import com.example.focusreminder.ai.AiPromptContextBundle
+import com.example.focusreminder.ai.AiSessionRepository
+import com.example.focusreminder.ai.ContextSnapshotBuilder
+import com.example.focusreminder.ai.LedgerProposalHandler
+import com.example.focusreminder.ai.OpenAiCompatibleClient
+import com.example.focusreminder.ai.ProposalRegistry
+import com.example.focusreminder.ai.ScheduleProposalHandler
+import com.example.focusreminder.ai.TodoProposalHandler
 import com.example.focusreminder.bookkeeping.data.BookkeepingRepository
 import com.example.focusreminder.calendar.data.CalendarRepository
 import com.example.focusreminder.calendar.data.IcsRepository
@@ -26,6 +37,7 @@ import com.example.focusreminder.core.database.MIGRATION_14_15
 import com.example.focusreminder.core.database.MIGRATION_15_16
 import com.example.focusreminder.core.database.MIGRATION_16_17
 import com.example.focusreminder.core.database.MIGRATION_17_18
+import com.example.focusreminder.core.database.MIGRATION_18_19
 import com.example.focusreminder.core.database.TodoDao
 import com.example.focusreminder.todo.data.TodoRepository
 import com.example.focusreminder.focus.data.FocusRuleRepository
@@ -77,7 +89,8 @@ class AppContainer(context: Context) {
             MIGRATION_14_15,
             MIGRATION_15_16,
             MIGRATION_16_17,
-            MIGRATION_17_18
+            MIGRATION_17_18,
+            MIGRATION_18_19
         ).build()
     }
 
@@ -192,6 +205,73 @@ class AppContainer(context: Context) {
             transactionDao = database.bookTransactionDao(),
             accountDao = database.bookAccountDao(),
             categoryDao = database.bookCategoryDao()
+        )
+    }
+
+    // ===== 独立 AI 助手底层地基（v2.13.0）=====
+
+    val aiConfigStore: AiConfigStore by lazy {
+        AiConfigStore(appContext)
+    }
+
+    val openAiClient: OpenAiCompatibleClient by lazy {
+        OpenAiCompatibleClient()
+    }
+
+    val proposalRegistry: ProposalRegistry by lazy {
+        ProposalRegistry(
+            handlers = listOf(
+                LedgerProposalHandler.fromRepository(bookkeepingRepository),
+                ScheduleProposalHandler.fromRepositories(
+                    context = appContext,
+                    calendarRepository = calendarRepository,
+                    icsRepository = icsRepository
+                ),
+                TodoProposalHandler.fromRepository(
+                    context = appContext,
+                    todoRepository = todoRepository
+                )
+            ),
+            transactionRunner = { block -> database.withTransaction { block() } }
+        )
+    }
+
+    val aiSessionRepository: AiSessionRepository by lazy {
+        AiSessionRepository(
+            sessionDao = database.aiSessionDao(),
+            messageDao = database.aiMessageDao(),
+            proposalRegistry = proposalRegistry,
+            applicationScope = appScope,
+            loadConfig = { aiConfigStore.loadConfig() },
+            buildContextBundle = { contextModule, nowMillis ->
+                val windowStart = nowMillis - 30L * 24L * 60L * 60L * 1000L
+                val transactions = bookkeepingRepository.loadTransactions(windowStart, nowMillis + 86_400_000L)
+                val events = calendarRepository.allEvents()
+                val todos = todoRepository.loadAll()
+                val accounts = bookkeepingRepository.loadAccounts().filter { !it.archived }.map { it.name }
+                val categories = bookkeepingRepository.loadCategories().filter { !it.archived }.map { it.name }
+                val snapshot = ContextSnapshotBuilder.build(
+                    activeTab = contextModule ?: AiContextTab.MONITOR,
+                    nowMillis = nowMillis,
+                    transactions = transactions,
+                    events = events,
+                    todos = todos
+                )
+                AiPromptContextBundle(
+                    snapshot = snapshot,
+                    accountNames = accounts,
+                    categoryNames = categories
+                )
+            },
+            streamChatExecutor = { config, systemPrompt, turns, onDelta ->
+                openAiClient.streamChat(
+                    config = config,
+                    systemPrompt = systemPrompt,
+                    turns = turns,
+                    onDelta = onDelta
+                )
+            },
+            transactionRunner = { block -> database.withTransaction { block() } }
         )
     }
 

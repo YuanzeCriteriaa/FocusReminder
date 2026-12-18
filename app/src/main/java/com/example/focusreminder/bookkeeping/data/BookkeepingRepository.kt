@@ -49,6 +49,9 @@ class BookkeepingRepository(
     suspend fun loadTransactions(startAt: Long, endAt: Long): List<BookTransactionEntity> =
         transactionDao.loadBetween(startAt, endAt)
 
+    suspend fun findTransaction(id: Long): BookTransactionEntity? =
+        transactionDao.findById(id)
+
     suspend fun loadAccounts(): List<BookAccountEntity> = accountDao.loadAll()
 
     suspend fun loadCategories(): List<BookCategoryEntity> = categoryDao.loadAll()

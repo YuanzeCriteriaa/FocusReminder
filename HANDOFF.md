@@ -20,6 +20,55 @@
 > 详见 AGENTS.md「版本号规则」。据此已定稿的验收助手改版由 v2.9.28 更名
 > **v2.10.0**（code 顺延至 55，见下节）。
 
+## v2.13.1：AI 对话排版、时间感知与屏中右滑抽屉（2026-12-18，**真机验收与文案复核通过**，code 60）
+
+> 承接 `v2.13.0`（code 59，独立 AI 助手全屏对话页，已装机实测并复核文字清单）的真机体验打磨轮；
+> 按「一包一号」升至 **v2.13.1（versionCode 60）**，合并落库并已覆盖安装 OPPO 真机
+> （`3B163300JX500000`），用户已确认真机验收与文案复核全部通过。
+
+- **v2.13.0 核心底座与全屏对话页（code 59，同里程碑合入提交）**：
+  - **混合分段流式协议**：`AiProtocolModels.kt` / `AiStreamParser.kt` / `AiChatPromptBuilder.kt` /
+    `OpenAiCompatibleClient.streamChat`——自然语言正文与 `<<<PROPOSALS_JSON>>>` 信封流式增量拆分，
+    开放 `type` + 通用字段 + `payload`（未知 `type` 降级仅查看且禁止误写入，截断 JSON 容错保正文）。
+  - **Room 双表与迁移（DB v18→v19）**：新增 `ai_sessions` / `ai_messages` 与 `MIGRATION_18_19`
+    （索引与实体声明严格一致；`AcceptanceStateChecker.EXPECTED_DB_VERSION = 19`）；提案三态
+    `PENDING` / `COMMITTED` / `SUPERSEDED`，含 `committed_refs_json` 支持回滚与跳转。
+  - **应用级仓库与提案注册中心**：`AiSessionRepository` 托管在 `AppContainer.appScope`（空会话不入库、
+    退出全屏不断流自动落库、主动停止标 `CANCELLED`、追改自动将旧 `PENDING` 置 `SUPERSEDED`、
+    启动自愈僵尸 `STREAMING` 态、`FocusBookApplication.onCreate` 挂接）；`ProposalRegistry` +
+    `ProposalHandlers` 首期注册记账（`ledger`）/ 日程（`schedule`）/ 待办（`todo`），实现 13A 并行校验
+    （ICS 课表与自建日程撞车、Android 12+ 精确闹钟权限）、4A 批量事务写入（失败逆序补偿）与
+    10A 方案 A 按业务 ID 逆序回滚（`update` 含修改前快照还原）及「去查看 ›」路由解析。
+  - **13 项全屏交互规范落地**：`AiFullScreenChat.kt` / `AiProposalCard.kt` / `AiChatViewModel.kt` /
+    `AiAssistantNavigation.kt` / `FocusBookShell.kt`——底部上推全屏页、极简空态默认收键盘、双行输入栏
+    （1–5 行自适应 + 上下文胶囊切模块/参考日期 + 预留 OCR 位 + 发送/停止）、历史抽屉与未确认琥珀色角标、
+    单行微调弹窗即时落库、4 秒「已写入 · 撤销」Snackbar、锁灰卡右上角「去查看 ›」跳回目标 Tab 并切日/切月
+    （`BookkeepingNavigation.requestedMonth` + `BookkeepingViewModel.selectMonth`）、主页顶部 5 秒后台完成/报错横幅。
+    5 个 Tab 顶栏 `✨` 入口（监控/专注/记账/日历/统计）全部切至 `AiAssistantNavigation.openNewSession(...)`。
+  - **v2.13.0 文字清单**：`docs/text-audit/v2.13.0-新增与更改文字.md` 已复核并回改 6 处
+    （空态提示/图片预留提示/输入框占位/全局/日历/金额校验提示）。
+- **v2.13.1 真机反馈三项打磨（code 60）**：
+  - **Markdown 排版与视觉优化**：新增零依赖 `ai/AiMarkdownText.kt`（支持粗体/斜体/行内代码/删除线/标题/引用/
+    代码块、无序与有序列表悬挂缩进、流式尾部未闭合 `**` 防闪烁、长按划词复制）；正文收窄为 `15.sp` / 行高
+    `24.sp` / 字距 `0.15.sp`；顶栏标题严格居中；输入栏去除双层灰底改为 `22.dp` 圆角描边悬浮卡。
+  - **时间感知与过期前置标黄**：`AiChatPromptBuilder` 注入当前真实时钟（`yyyy-MM-dd HH:mm` 周几与时间戳）及
+    「不得排回过去」硬约束，推荐输出本地 `"yyyy-MM-dd HH:mm"` 字符串；`ProposalItem.payloadEpochMillis`
+    统一兼容本地时间串/ISO-8601/秒/毫秒时间戳；日程与待办 `validate` 新增 `CODE_PAST_TIME`，卡片行末前置标黄
+    「已过期」并提示原因。
+  - **屏中右滑拉出左侧历史抽屉**：在对话内容区挂 `awaitEachGesture` 自定义手势，避开最左 `36dp` 系统返回边缘，
+    屏中右滑 ≥`56dp`（且横向明显大于纵向）拉出左侧历史抽屉，不干扰垂直滚动与系统左边缘返回。
+- **单测、验收与文字清单**：
+  - 新增 `AiStreamParserTest`、`ProposalRegistryTest`、`AiSessionRepositoryTest`、`AiMarkdownParserTest`；
+    同步 `AcceptanceStateCheckerTest`（v19）、`AcceptanceConfig`（追加 `v59` / `v60` 节）与 `AcceptanceConfigTest`（`60`）；
+    全量 `:app:testDebugUnitTest`（160 例）与 `:app:assembleDebug` 均 `BUILD SUCCESSFUL`。
+  - 文字清单 `docs/text-audit/v2.13.1-新增与更改文字.md` 已复核（全部保持，无回改）。
+- **踩坑记录**：
+  - `AiSessionRepositoryTest` 收集 `MutableSharedFlow` 事件时若用默认 `launch` 可能晚于后台发射导致偶发漏收，
+    单测改用 `CoroutineStart.UNDISPATCHED` 稳定通过。
+  - System Prompt 只给参考日期不给当前时刻，大模型会按常识把午睡等事项排到已过去的 13:00，必须显式喂入当前时钟并配合本地 `CODE_PAST_TIME` 校验兜底。
+- **留待后续**：5A 预留的图片 OCR 入口接入；AI 会话双表暂未进备份 ZIP（同 `ics_event` 口径）；旧版
+  `AiAssistantDialog.kt` 暂留仓库未删（页面已零引用）。
+
 ## v2.12.1：记账页 AI 助手弹窗挂载修复（2026-12-16，**真机复测通过**，`b62ec91`，code 58）
 
 > v2.12.0 装机后用户反馈：记账页点击顶栏 `✨` 图标打不开 AI 助手弹窗。按「一包一号」

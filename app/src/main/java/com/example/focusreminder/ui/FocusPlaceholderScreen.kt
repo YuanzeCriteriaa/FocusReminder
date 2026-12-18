@@ -18,14 +18,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.focusreminder.ai.AiAssistantDialog
+import com.example.focusreminder.ai.AiAssistantNavigation
 import com.example.focusreminder.ai.AiContextTab
 
 /**
@@ -34,8 +30,6 @@ import com.example.focusreminder.ai.AiContextTab
  */
 @Composable
 fun FocusPlaceholderScreen(onGoToMonitor: () -> Unit) {
-    var showAiDialog by remember { mutableStateOf(false) }
-
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -58,7 +52,7 @@ fun FocusPlaceholderScreen(onGoToMonitor: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = { showAiDialog = true }) {
+                    IconButton(onClick = { AiAssistantNavigation.openNewSession(AiContextTab.FOCUS) }) {
                         Icon(Icons.Outlined.AutoAwesome, contentDescription = "生活参谋")
                     }
                 }
@@ -86,14 +80,6 @@ fun FocusPlaceholderScreen(onGoToMonitor: () -> Unit) {
                     }
                 }
             }
-        }
-
-        if (showAiDialog) {
-            AiAssistantDialog(
-                activeTab = AiContextTab.FOCUS,
-                onDismiss = { showAiDialog = false },
-                onNavigateRoute = { route -> ShellNavigation.request(route) }
-            )
         }
     }
 }
