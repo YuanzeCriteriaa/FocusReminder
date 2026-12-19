@@ -43,7 +43,7 @@
   - 全量 `:app:testDebugUnitTest`（32 套件 / **167 例全绿**）与 `:app:assembleDebug`（APK 74,222,833 B，较 v2.14.0 瘦身约 577 KB）均 `BUILD SUCCESSFUL`；额外重跑 `:app:compileDebugKotlin --rerun` 核对 `ai/`、`StrongReminder*`、`todo/canvas/*` 均零警告，`AiAssistantDialog` 2 条 deprecated 警告彻底清零（其余 9 条为未触碰文件的既有 Android/Compose 弃用提示）。
 - **踩坑记录**：
   - 并发触发两次 Gradle 构建时，旧的 BUSY Daemon 会锁死 `app/build/intermediates/built_in_kotlinc/.../classes` 导致第二次编译 IOException 失败；需先 `.\gradlew.bat --stop` 清理残留 Daemon 再单链串行执行单测、打包与 `adb install -r`。
-- **留待后续**：AI 会话双表及 `filesDir/ai_images/` 暂未进备份 ZIP（同 `ics_event` 口径）；底栏「专注」空壳页规划；拖动让位 A/B 手感定稿（待用户有空拍板后再删输方与开关）。
+- **留待后续**：AI 会话双表及 `filesDir/ai_images/` 暂未进备份 ZIP（同 `ics_event` 口径）；底栏「专注」空壳页规划；其余非禁区既有弃用警告（7 处，含 `LocalLifecycleOwner` 旧包路径等）留待后续顺手清理。**已定稿（移除待办）**：拖动让位的换位与弹簧双模式及切换开关均正式保留，不再删代码（`SettingsScreen.kt` 中的旧临时注释留待下次顺手修改时同步）。
 
 ## v2.14.0：AI 对话多图识别与本地离线 OCR 双模接入（2026-12-18，**真机验收与文案复核通过**，code 61）
 
