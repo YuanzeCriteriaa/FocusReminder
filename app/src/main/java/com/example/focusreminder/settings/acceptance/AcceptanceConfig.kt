@@ -1125,6 +1125,50 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.14.1",
+            versionCode = 62,
+            summary = "旧代码清理、Canvas 自动导入与日视图作业修复",
+            items = listOf(
+                CheckItem(
+                    id = "v62_db_ok",
+                    title = "数据库可打开且 user_version = 20",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v62_canvas_auto_refresh",
+                    title = "开启 Canvas 自动导入触发补导时，「上次自动导入」即时刷新",
+                    kind = CheckKind.MANUAL,
+                    hint = "设置 → 课程作业导入：开启「每小时自动导入」触发补导或点「立即测试一轮」，Worker 落盘后「上次自动导入」状态行无需重启即刻更新。",
+                ),
+                CheckItem(
+                    id = "v62_canvas_manual_preserved",
+                    title = "Canvas 自动导入不覆写手动「上次导入」摘要行",
+                    kind = CheckKind.MANUAL,
+                    hint = "先记下当前「上次导入」摘要，再触发一次自动导入：仅「上次自动导入」更新，手动「上次导入」保持不变。",
+                ),
+                CheckItem(
+                    id = "v62_calendar_assignments",
+                    title = "日视图切日期自动回顶，空态不吞待办与已完成作业",
+                    kind = CheckKind.MANUAL,
+                    hint = "日历页滑到作业底部后切换日期，列表自动回顶、近期作业不再被滚在上方；当日无日程/截止/提醒时仍显示待办与作业；勾完最后一条作业后「已完成 N 个」折叠块仍可展开撤销。",
+                ),
+                CheckItem(
+                    id = "v62_ai_strong_regress",
+                    title = "回归：旧 AI 弹窗与 StrongRem 日志清理后功能正常",
+                    kind = CheckKind.MANUAL,
+                    hint = "点击任意 Tab 顶栏 ✨ 正常打开全屏 AI 对话；日历通知管理与强提醒功能正常，logcat 不再刷 StrongRem 诊断日志。",
+                ),
+                CheckItem(
+                    id = "v62_tests",
+                    title = "单测 testDebugUnitTest 与 assembleDebug 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 AcceptanceConfigTest 同步 62）且无 AiAssistantDialog deprecated 编译警告。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

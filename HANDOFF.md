@@ -20,6 +20,31 @@
 > 详见 AGENTS.md「版本号规则」。据此已定稿的验收助手改版由 v2.9.28 更名
 > **v2.10.0**（code 顺延至 55，见下节）。
 
+## v2.14.1：旧代码清理与 Canvas/日视图小瑕疵修复（2026-12-19，**真机验收通过**，code 62）
+
+> 纯修复与清理轮，**不涉及 DB 迁移**（维持 DB `v20`）且**无用户可见业务文案增改**（免建文字清单）；
+> 按「一包一号」升至 **v2.14.1（versionCode 62）**，已覆盖安装 OPPO 真机（`3B163300JX500000`），
+> 用户已确认真机验收全部通过。严格遵守红线，未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、
+> `DetectionHelper.kt` 及拖动让位相关代码。
+
+- **① 旧代码与临时残留清理**：
+  - 删除页面与单测均已零引用的旧版 `ai/AiAssistantDialog.kt` 及仅由其引用的 `ai/AiProposalExecutor.kt`（保留仍被新链路与 `AiBaseTest` 引用的 `AiPromptBuilder.kt`、`ContextSnapshotBuilder.kt`、`AiProposalParser.kt`），连带消除 `AiAssistantDialog.kt` 的 2 条 deprecated 编译警告（`LocalClipboardManager`、`Icons.Outlined.Send`）。
+  - 删除 `CalendarScreen.kt` 外层被 `CalendarMainPage` 遮蔽的 `calendarExpanded` 死代码。
+  - 清理 `StrongReminderNotification.kt`（1 处）与 `StrongReminderScheduler.kt`（9 处 + 仅日志用的局部变量 `id`）的全部 `StrongRem` 诊断日志。
+  - 删除根目录未跟踪的临时脚本 `.tmp-run-tests.cmd`。
+- **② Canvas 自动导入两处小瑕疵修复（v2.9.15 遗留）**：
+  - **状态行即时刷新**：`CanvasImportConfig` 新增 `registerStatusListener` / `unregisterStatusListener` 监听 `canvas_import` SharedPreferences 状态键变更；`SettingsViewModel` 强引用持有监听并在 `onCleared()` 注销、`refresh()` 同步刷新 Canvas 状态；`SettingsScreen` 移除原有的 `testTick` + `6s/8s` 延迟轮询。无论通过开启开关补导、点「立即测试一轮」还是周期 Worker 完成，设置页「上次自动导入」均即刻刷新。
+  - **不覆写手动摘要**：`CanvasImportManager.import(recordManualImport: Boolean = true)` 仅在 `recordManualImport = true` 时写 `last_import_*`；`CanvasAutoImportWorker` 改为传 `recordManualImport = false`；同步统一 `SettingsViewModel` 手动导入成功后的 `lastImportLabel` 与 prefs 落盘口径一致。
+- **③ 日视图作业区块显示口径核查与修复（v2.9.13 遗留，方案 A 定稿）**：
+  - **根因查明**：日视图作业区块数据源与总览卡完全同源（均为全部未完成作业按 `dueAt` 升序，无截断或远期过滤）；历史观察到的“漏显近期作业/只见远期作业与已完成块”源于 `CalendarMainPage` 的 `LazyColumn` 切日期未回顶，视口停留在列表底部。
+  - **修复落地**：为 `CalendarMainPage` 绑定 `rememberLazyListState()` 并在 `LaunchedEffect(selectedDate)` 中 `scrollToItem(0)`；顺带修复两处真 Bug——空态判定补齐 `activeTodos` / `completedAssignments` / `disabledTodos`（不再吞掉待办或已完成作业），作业区块显示条件改为 `assignments.isNotEmpty() || completedAssignments.isNotEmpty()`（勾完最后一条作业后「已完成」折叠块仍保留可展开撤销）。
+- **单测、编译警告与验收**：
+  - `app/build.gradle.kts` 升至 `62 / 2.14.1`；`AcceptanceConfig.kt` 追加 `v62` 节（1 AUTO `CHECK_DB` + 5 MANUAL）；`AcceptanceConfigTest.kt` 同步 `62L`。
+  - 全量 `:app:testDebugUnitTest`（32 套件 / **167 例全绿**）与 `:app:assembleDebug`（APK 74,222,833 B，较 v2.14.0 瘦身约 577 KB）均 `BUILD SUCCESSFUL`；额外重跑 `:app:compileDebugKotlin --rerun` 核对 `ai/`、`StrongReminder*`、`todo/canvas/*` 均零警告，`AiAssistantDialog` 2 条 deprecated 警告彻底清零（其余 9 条为未触碰文件的既有 Android/Compose 弃用提示）。
+- **踩坑记录**：
+  - 并发触发两次 Gradle 构建时，旧的 BUSY Daemon 会锁死 `app/build/intermediates/built_in_kotlinc/.../classes` 导致第二次编译 IOException 失败；需先 `.\gradlew.bat --stop` 清理残留 Daemon 再单链串行执行单测、打包与 `adb install -r`。
+- **留待后续**：AI 会话双表及 `filesDir/ai_images/` 暂未进备份 ZIP（同 `ics_event` 口径）；底栏「专注」空壳页规划；拖动让位 A/B 手感定稿（待用户有空拍板后再删输方与开关）。
+
 ## v2.14.0：AI 对话多图识别与本地离线 OCR 双模接入（2026-12-18，**真机验收与文案复核通过**，code 61）
 
 > 承接 `v2.13.1`（code 60）留待后续的 5A 图片 OCR 入口预留位，按「X.Y.Z 模块级新特性」升至

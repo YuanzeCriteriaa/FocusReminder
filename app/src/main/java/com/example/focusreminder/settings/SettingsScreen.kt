@@ -1154,20 +1154,11 @@ private fun CanvasImportCard(
 ) {
     val canvas by viewModel.canvasState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    // 「立即测试」触发计数：Worker 异步跑完后分两次刷新状态行
-    var testTick by remember { mutableStateOf(0) }
     LaunchedEffect(canvas.message) {
         canvas.message?.let {
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
             viewModel.clearCanvasMessage()
         }
-    }
-    LaunchedEffect(testTick) {
-        if (testTick == 0) return@LaunchedEffect
-        kotlinx.coroutines.delay(6_000)
-        viewModel.refreshCanvasStatus()
-        kotlinx.coroutines.delay(8_000)
-        viewModel.refreshCanvasStatus()
     }
     // 本地输入态只 seed 一次（配置在 ViewModel 构造时同步加载），改动即经 ViewModel 持久化
     var baseUrl by remember { mutableStateOf(canvas.config.baseUrl) }
@@ -1245,7 +1236,6 @@ private fun CanvasImportCard(
             TextButton(
                 onClick = {
                     com.example.focusreminder.todo.canvas.CanvasAutoImportScheduler.runOnceNow(context)
-                    testTick++
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("立即测试一轮") }

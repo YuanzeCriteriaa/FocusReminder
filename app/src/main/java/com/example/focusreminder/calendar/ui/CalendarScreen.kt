@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -131,7 +132,6 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
 
     // 弹窗状态收敛为单个 sealed interface，同一时刻至多一个弹窗在展示。
     var activeDialog by remember { mutableStateOf<CalendarDialog?>(null) }
-    var calendarExpanded by rememberSaveable { mutableStateOf(false) }
     // v2.9.14：强提醒按名管理（日历右上角入口）
     var showStrongManager by rememberSaveable { mutableStateOf(false) }
 
@@ -411,6 +411,10 @@ private fun CalendarMainPage(
 ) {
     var calendarExpanded by rememberSaveable { mutableStateOf(false) }
     val selectedDate = state.selectedDate
+    val listState = rememberLazyListState()
+    LaunchedEffect(selectedDate) {
+        listState.scrollToItem(0)
+    }
     val dayEvents = remember(state.events, selectedDate) { viewModel.dayEvents(selectedDate) }
     val dayTasks = remember(state.tasks, selectedDate) { viewModel.dayTasks(selectedDate) }
     val dayReminders = remember(
@@ -498,12 +502,14 @@ private fun CalendarMainPage(
         }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (dayEvents.isEmpty() && dayTasks.isEmpty() && dayReminders.isEmpty() &&
-                assignments.isEmpty()
+                activeTodos.isEmpty() && assignments.isEmpty() &&
+                completedAssignments.isEmpty() && disabledTodos.isEmpty()
             ) {
                 item {
                     Card(Modifier.fillMaxWidth()) {
@@ -587,7 +593,7 @@ private fun CalendarMainPage(
                         )
                     }
                 }
-                if (assignments.isNotEmpty()) {
+                if (assignments.isNotEmpty() || completedAssignments.isNotEmpty()) {
                     item {
                         SectionLabel("作业")
                     }

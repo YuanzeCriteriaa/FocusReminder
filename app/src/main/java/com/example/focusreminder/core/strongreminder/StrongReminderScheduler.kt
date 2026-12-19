@@ -96,9 +96,7 @@ object StrongReminderScheduler {
     private val reconcileMutex = kotlinx.coroutines.sync.Mutex()
 
     suspend fun reconcileAndSchedule(context: Context) {
-        android.util.Log.d("StrongRem", "reconcileAndSchedule enter")
         reconcileMutex.withLock { reconcileLocked(context) }
-        android.util.Log.d("StrongRem", "reconcileAndSchedule done")
     }
 
     /** 轮次节流：启动/保存/导入会连环触发 reconcile，密集同 id notify 会触发
@@ -108,7 +106,6 @@ object StrongReminderScheduler {
     private suspend fun reconcileLocked(context: Context) {
         val now0 = System.currentTimeMillis()
         if (now0 - lastReplayAt < 2_000L) {
-            android.util.Log.d("StrongRem", "reconcile skipped (throttled)")
             return
         }
         lastReplayAt = now0
@@ -132,8 +129,6 @@ object StrongReminderScheduler {
         }
 
         val items = collectTrackedItems(context, container, config, now)
-        android.util.Log.d("StrongRem", "reconcile items=${items.size} lead=${config.leadMinutes} master=${config.masterEnabled} " +
-            items.joinToString(";") { "${it.type}/${it.itemId}/${it.title}: alert=${it.alertAt} start=${it.startAt}" })
         replay(context, config, items, now)
         val next = nextTriggerAt(items, now, nextMidnight(now))
         if (next != null) {
@@ -145,9 +140,7 @@ object StrongReminderScheduler {
 
     /** 该条目实例的按名规则覆盖（文案/播报/提前量）。 */
     private fun ruleFor(context: Context, type: String, title: String?): StrongNameRules.Overrides? {
-        val rule = title?.let { StrongNameRules.get(context, type, it) }
-        android.util.Log.d("StrongRem", "ruleFor type=$type title=$title -> $rule")
-        return rule
+        return title?.let { StrongNameRules.get(context, type, it) }
     }
 
     /** 链托管的全部条目实例（8 天窗口内）。 */
@@ -231,16 +224,13 @@ object StrongReminderScheduler {
         val spoken = loadSpokenKeys(context)
         var spokenDirty = false
         for (item in items) {
-            val id = StrongReminderNotification.notificationId(item.type, item.itemId, item.occurrenceKey)
             when {
                 now < item.alertAt -> {
-                    android.util.Log.d("StrongRem", "branch CANCEL-early id=$id ${item.title}")
                     StrongReminderNotification.cancel(context, item.type, item.itemId, item.occurrenceKey)
                 }
                 now < item.startAt -> {
                     val key = spokenKey(item)
                     val firstTime = !spoken.contains(key)
-                    android.util.Log.d("StrongRem", "branch POP id=$id ${item.title} first=$firstTime")
                     // 首弹响铃、重放轮静默原地更新（OnlyAlertOnce 开关，见 post）——
                     // 同 id 高频 cancel+notify 会触发 ColorOS 通知洪水丢弃
                     val spec = buildSpec(context, item, config, zone, now, dndActive, silent = !firstTime)
@@ -255,12 +245,10 @@ object StrongReminderScheduler {
                     }
                 }
                 now < item.endAt -> {
-                    android.util.Log.d("StrongRem", "branch ONGOING id=$id ${item.title}")
                     val spec = buildSpec(context, item, config, zone, now, dndActive, silent = true)
                     StrongReminderNotification.post(context, spec, ongoing = true)
                 }
                 else -> {
-                    android.util.Log.d("StrongRem", "branch CANCEL-done id=$id ${item.title}")
                     StrongReminderNotification.cancel(context, item.type, item.itemId, item.occurrenceKey)
                 }
             }

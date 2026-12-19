@@ -118,7 +118,6 @@ object StrongReminderNotification {
             // 静默更新=true；首弹/间隔型到点=false（每次 notify 都响）。
             val notification = builder.setOnlyAlertOnce(spec.silent).build()
             if (deleteIntent != null) notification.deleteIntent = deleteIntent
-            android.util.Log.d("StrongRem", "notify id=$id silent=${spec.silent}")
             manager.notify(id, notification)
         } catch (_: SecurityException) {
             // 未授予通知权限时静默失败

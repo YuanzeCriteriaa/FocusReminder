@@ -86,6 +86,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _canvasState = MutableStateFlow(CanvasImportUiState())
     val canvasState: StateFlow<CanvasImportUiState> = _canvasState.asStateFlow()
 
+    // 强引用持有 SharedPreferences 监听器：自动导入（含开开关补导/测试/周期任务）落盘即刻刷新 UI
+    private val canvasStatusListener =
+        com.example.focusreminder.todo.canvas.CanvasImportConfig.registerStatusListener(app) {
+            refreshCanvasStatus()
+        }
+
     init {
         refresh()
         _canvasState.update {
@@ -95,6 +101,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 lastAutoLabel = com.example.focusreminder.todo.canvas.CanvasImportConfig.lastAutoSummary(app)
             )
         }
+    }
+
+    override fun onCleared() {
+        com.example.focusreminder.todo.canvas.CanvasImportConfig.unregisterStatusListener(
+            app,
+            canvasStatusListener
+        )
+        super.onCleared()
     }
 
     /** 保存 Canvas 导入配置（地址/密钥/自动导入开关），改动即持久化；开关变化时重排自动导入任务。 */
@@ -136,7 +150,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             result.onSuccess { r ->
                 val summary = "导入完成（共 ${r.total} 个未截止作业）：${r.summary()}"
                 _canvasState.update {
-                    it.copy(importing = false, message = summary, lastImportLabel = summary)
+                    it.copy(
+                        importing = false,
+                        message = summary,
+                        lastImportLabel = com.example.focusreminder.todo.canvas.CanvasImportConfig.lastImportLabel(app)
+                            ?: r.summary()
+                    )
                 }
             }.onFailure { error ->
                 _canvasState.update {
@@ -155,6 +174,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refresh() {
+        refreshCanvasStatus()
         viewModelScope.launch {
             val snapshot = withContext(Dispatchers.IO) {
                 val powerManager = app.getSystemService(PowerManager::class.java)

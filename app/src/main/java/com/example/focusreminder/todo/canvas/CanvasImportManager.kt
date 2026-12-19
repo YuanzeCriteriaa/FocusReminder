@@ -18,8 +18,12 @@ class CanvasImportManager(
         fun summary(): String = "新增 $added · 更新 $updated"
     }
 
-    /** @throws CanvasApiClient.CanvasApiException 网络/HTTP 错误（message 可直接展示） */
-    suspend fun import(): ImportResult {
+    /**
+     * @param recordManualImport true = 手动/全量导入，写入手动「上次导入」摘要；
+     *   false = 自动导入 Worker 复用，不覆写手动摘要（由 Worker 独立写 last_auto_*）。
+     * @throws CanvasApiClient.CanvasApiException 网络/HTTP 错误（message 可直接展示）
+     */
+    suspend fun import(recordManualImport: Boolean = true): ImportResult {
         val config = CanvasImportConfig.load(context)
         if (!config.configured) {
             throw CanvasApiClient.CanvasApiException("请先在下方填写 Canvas API 密钥")
@@ -34,7 +38,9 @@ class CanvasImportManager(
         plan.inserts.forEach { assignmentRepository.save(it) }
         plan.updates.forEach { assignmentRepository.save(it) }
         val result = ImportResult(plan.total, plan.inserts.size, plan.updates.size)
-        CanvasImportConfig.markImported(context, result.summary())
+        if (recordManualImport) {
+            CanvasImportConfig.markImported(context, result.summary())
+        }
         return result
     }
 }

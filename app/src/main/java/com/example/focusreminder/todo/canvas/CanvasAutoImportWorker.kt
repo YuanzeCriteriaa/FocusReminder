@@ -37,7 +37,9 @@ class CanvasAutoImportWorker(
             Log.d(TAG, "token not configured, skip")
             return Result.success()
         }
-        val result = runCatching { app.container.canvasImportManager.import() }
+        val result = runCatching {
+            app.container.canvasImportManager.import(recordManualImport = false)
+        }
         result.onSuccess { r ->
             val summary = "新增 ${r.added} · 更新 ${r.updated}（共 ${r.total} 条未截止）"
             CanvasImportConfig.markAutoSuccess(app, summary)

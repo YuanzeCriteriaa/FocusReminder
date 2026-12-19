@@ -84,6 +84,29 @@ object CanvasImportConfig {
         return count
     }
 
+    /** 监听手动/自动导入状态写入，供设置页即时刷新（调用方需持有返回引用并在销毁时注销）。 */
+    fun registerStatusListener(
+        context: Context,
+        onStatusChanged: () -> Unit
+    ): android.content.SharedPreferences.OnSharedPreferenceChangeListener {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == KEY_LAST_IMPORT_AT || key == KEY_LAST_IMPORT_SUMMARY ||
+                key == KEY_LAST_AUTO_AT || key == KEY_LAST_AUTO_SUMMARY
+            ) {
+                onStatusChanged()
+            }
+        }
+        prefs(context).registerOnSharedPreferenceChangeListener(listener)
+        return listener
+    }
+
+    fun unregisterStatusListener(
+        context: Context,
+        listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener
+    ) {
+        prefs(context).unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
