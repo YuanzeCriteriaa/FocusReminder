@@ -39,6 +39,11 @@ object NotificationIds {
     // 91xxx 固定段：课表联动专注（v2.9.7）
     const val TIMETABLE_FOCUS = 91_001
 
+    // 92xxx 固定段：专注计时（v2.15.0）。常驻计时、到点提醒与切出提醒均不进 isStrongReminderId。
+    const val FOCUS_TIMER_ONGOING = 92_001
+    const val FOCUS_TIMER_DONE = 92_002
+    const val FOCUS_TIMER_LEAVE_ALERT = 92_003
+
     // 200xxx 段：独立作业模块（v2.9.9）。200_001 固定汇总常驻；200_100 起按作业分
     // 截止强提醒（进 APP 统一清理）。
     const val ASSIGNMENT_SUMMARY = 200_001

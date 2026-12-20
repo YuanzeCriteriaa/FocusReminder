@@ -1169,6 +1169,106 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.15.0",
+            versionCode = 63,
+            summary = "专注模块正式落地（每日打卡 + 专注链 + 自动监测）",
+            items = listOf(
+                CheckItem(
+                    id = "v63_db_ok",
+                    title = "数据库可打开且 user_version = 21",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v63_shell_and_dual_track",
+                    title = "底栏 6 Tab 与顶栏 ✨ 保留，底部无新增常驻栏，顶部双视图切换并记住上次停留",
+                    kind = CheckKind.MANUAL,
+                    hint = "点底栏「专注」：界面全部中文无英文简称，顶部支持「每日打卡」与「专注链」切换；杀进程重进记住上次视图，有进行中计时或预约时自动跳回对应视图。",
+                ),
+                CheckItem(
+                    id = "v63_checkin_goals",
+                    title = "每日打卡：默认预置「学习」（15 分钟），支持新建/编辑/删除与本周 7 天点阵",
+                    kind = CheckKind.MANUAL,
+                    hint = "完成专注（含手动补录）后对应打卡项进度更新、达标点亮火焰；多条打卡互不干扰，删除打卡项不删历史专注记录。",
+                ),
+                CheckItem(
+                    id = "v63_focus_chain_and_reservation",
+                    title = "专注链：主链 #N 跨天不归零，支持倒计时/正计时与 15 分钟预约链",
+                    kind = CheckKind.MANUAL,
+                    hint = "编辑专注链可设名称、仪式、默认模式/时长与多选计入的每日打卡（默认全不选）；点预约进入倒计时，到点前点立即开始则预约链 +1 并入链；正计时满 1 分钟点结束直接主链 +1。",
+                ),
+                CheckItem(
+                    id = "v63_auto_monitor_and_pause",
+                    title = "自动监测：白/黑名单双模可切，离开 15 秒自动暂停（回溯扣 15 秒）且不撤监控预设",
+                    kind = CheckKind.MANUAL,
+                    hint = "默认独立白名单且桌面/时账/锁屏放行；首次空白名单弹窗提示去选应用或仅息屏专注；切出白名单时弹出提醒，满 15 秒自动暂停；单次 3 分钟、整轮 15 分钟上限内切回自动恢复，超限触发「下必为例」裁决。",
+                ),
+                CheckItem(
+                    id = "v63_precedent_and_checkin",
+                    title = "「下必为例」裁决、判例库编辑/删除与绑定待办/作业顺手打卡",
+                    kind = CheckKind.MANUAL,
+                    hint = "手动暂停/放弃收进右上角更多菜单；提前结束/放弃/超时或预约超时/取消触发二选一（判违规清零 vs 写入/援引判例），判例库支持主链/预约链分栏及编辑删除；绑定待办或作业完成后弹窗提示顺手勾选完成（杀进程重进不丢）。",
+                ),
+                CheckItem(
+                    id = "v63_notifications_and_mute",
+                    title = "通知渠道 18/18（「专注计时常驻」/「专注到点提醒」），专注页静默即撤",
+                    kind = CheckKind.MANUAL,
+                    hint = "专注链运行中常驻通知不显示暂停/静默结束按钮；在设置 → 页面显示将「专注」设为静默，已挂计时通知立即撤除且不弹到点提醒。",
+                ),
+                CheckItem(
+                    id = "v63_stats_and_backup",
+                    title = "统计页新增「专注」3 张折叠卡，备份 ZIP 含专注数据且兼容旧备份",
+                    kind = CheckKind.MANUAL,
+                    hint = "统计页顶栏切「专注」：总览 / 每日专注时长 / 标签与事项分布默认收起，与「监控」完全分轨，多打卡项按记录去重；导出/恢复 ZIP 保留专注记录、专注链、判例与打卡项。",
+                ),
+                CheckItem(
+                    id = "v63_text_audit",
+                    title = "文字清单 v2.15.0 复核通过",
+                    kind = CheckKind.MANUAL,
+                    hint = "docs/text-audit/v2.15.0-新增与更改文字.md 原文|新文|位置 全部过目并回填结论。",
+                ),
+                CheckItem(
+                    id = "v63_tests",
+                    title = "单测 testDebugUnitTest 与 assembleDebug 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 FocusTimerLogicTest 与 AcceptanceConfigTest 同步 63）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
+        VersionChecklist(
+            versionName = "2.15.1",
+            versionCode = 64,
+            summary = "专注模块文字清单复核回改与排版核查",
+            items = listOf(
+                CheckItem(
+                    id = "v64_db_ok",
+                    title = "数据库可打开且 user_version = 21",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v64_text_audit_rework",
+                    title = "二次回改生效：菜单/提示/指令/衔接/示例/统计空态均已更新",
+                    kind = CheckKind.MANUAL,
+                    hint = "核对「手动暂停计时」「继续专注计时」「放弃本次专注」「指令提示」「自动衔接下一阶段」及「此范围内还没有专注记录」。",
+                ),
+                CheckItem(
+                    id = "v64_layout_check",
+                    title = "专注页与统计页重排无挤压折行",
+                    kind = CheckKind.MANUAL,
+                    hint = "打开「专注」页溢出菜单、专注链概览卡、新建/编辑弹窗及「统计 → 专注」空态，确认无截断或错位。",
+                ),
+                CheckItem(
+                    id = "v64_tests",
+                    title = "单测 testDebugUnitTest 与 assembleDebug 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 AcceptanceConfigTest 同步 64）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

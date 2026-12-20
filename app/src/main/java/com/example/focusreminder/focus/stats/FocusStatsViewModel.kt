@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.focus.data.FocusStatsData
+import com.example.focusreminder.focustimer.data.FocusTimerLogic
+import com.example.focusreminder.focustimer.data.FocusTimerStatsData
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -44,6 +46,7 @@ data class FocusStatsUiState(
     val loading: Boolean = true,
     val range: StatsRange = StatsRange.WEEK,
     val data: FocusStatsData = FocusStatsData(),
+    val focusTimerStats: FocusTimerStatsData = FocusTimerStatsData(),
     val yesterdayTotalMillis: Long = 0L,
     val todayTotalMillis: Long = 0L,
     val dayCount: Int = 0,
@@ -55,6 +58,7 @@ class FocusStatsViewModel(application: Application) : AndroidViewModel(applicati
     private val container = (application as FocusBookApplication).container
     private val statsRepository = container.focusStatsRepository
     private val ruleRepository = container.focusRuleRepository
+    private val focusTimerRepository = container.focusTimerRepository
 
     private val _state = MutableStateFlow(FocusStatsUiState())
     val state: StateFlow<FocusStatsUiState> = _state.asStateFlow()
@@ -87,6 +91,22 @@ class FocusStatsViewModel(application: Application) : AndroidViewModel(applicati
                 val data = statsRepository.loadStats(start, today, rules)
                 val yesterday = today.minusDays(1)
                 val yesterdayData = statsRepository.loadStats(yesterday, yesterday, rules)
+                // 查询起点放宽到 minOf(start, yesterday)，避免「本月」恰逢 1 号时漏掉昨日对比数据；
+                // 连胜天数计算向前回溯最多 365 天（轻量全量范围查询）。
+                val zone = ZoneId.systemDefault()
+                val queryStartDate = minOf(start, yesterday, today.minusDays(365))
+                val queryStartMillis = queryStartDate.atStartOfDay(zone).toInstant().toEpochMilli()
+                val queryEndMillis = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                val timerSessions = runCatching {
+                    focusTimerRepository.loadSessionsBetween(queryStartMillis, queryEndMillis)
+                }.getOrDefault(emptyList())
+                val focusTimerStats = FocusTimerLogic.aggregateStats(
+                    sessions = timerSessions,
+                    startDate = start,
+                    endDate = today,
+                    today = today,
+                    zone = zone
+                )
                 val dayCount = (java.time.temporal.ChronoUnit.DAYS.between(start, today) + 1)
                     .toInt()
                     .coerceAtLeast(1)
@@ -94,6 +114,7 @@ class FocusStatsViewModel(application: Application) : AndroidViewModel(applicati
                     it.copy(
                         loading = false,
                         data = data,
+                        focusTimerStats = focusTimerStats,
                         yesterdayTotalMillis = yesterdayData.totalMillis,
                         todayTotalMillis = data.dailyTotals
                             .firstOrNull { day -> day.date == today }?.millis ?: 0L,

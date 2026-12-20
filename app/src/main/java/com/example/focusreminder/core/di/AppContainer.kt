@@ -40,6 +40,7 @@ import com.example.focusreminder.core.database.MIGRATION_16_17
 import com.example.focusreminder.core.database.MIGRATION_17_18
 import com.example.focusreminder.core.database.MIGRATION_18_19
 import com.example.focusreminder.core.database.MIGRATION_19_20
+import com.example.focusreminder.core.database.MIGRATION_20_21
 import com.example.focusreminder.core.database.TodoDao
 import com.example.focusreminder.todo.data.TodoRepository
 import com.example.focusreminder.focus.data.FocusRuleRepository
@@ -47,6 +48,9 @@ import com.example.focusreminder.focus.data.FocusStatsRepository
 import com.example.focusreminder.focus.data.V1Migration
 import com.example.focusreminder.focus.preset.FocusPresetManager
 import com.example.focusreminder.focus.preset.TimetableFocusScheduler
+import com.example.focusreminder.focustimer.data.FocusTimerController
+import com.example.focusreminder.focustimer.data.FocusTimerRepository
+import com.example.focusreminder.focustimer.data.FocusTimerStore
 import com.example.focusreminder.notifications.data.NotificationDraftRepository
 import com.example.focusreminder.widget.QuickCheckInWidget
 import com.example.focusreminder.widget.TodaySummaryWidget
@@ -93,7 +97,8 @@ class AppContainer(context: Context) {
             MIGRATION_16_17,
             MIGRATION_17_18,
             MIGRATION_18_19,
-            MIGRATION_19_20
+            MIGRATION_19_20,
+            MIGRATION_20_21
         ).build()
     }
 
@@ -122,6 +127,26 @@ class AppContainer(context: Context) {
 
     val focusStatsRepository: FocusStatsRepository by lazy {
         FocusStatsRepository(appContext, database.focusStatsDao())
+    }
+
+    val focusTimerStore: FocusTimerStore by lazy {
+        FocusTimerStore(appContext)
+    }
+
+    val focusTimerRepository: FocusTimerRepository by lazy {
+        FocusTimerRepository(database.focusTimerSessionDao(), database.focusChainDao())
+    }
+
+    val focusTimerController: FocusTimerController by lazy {
+        FocusTimerController(
+            context = appContext,
+            appScope = appScope,
+            store = focusTimerStore,
+            repository = focusTimerRepository,
+            presetManager = focusPresetManager,
+            todoRepository = todoRepository,
+            assignmentRepository = assignmentRepository
+        )
     }
 
     val bookkeepingAttachmentStore: com.example.focusreminder.bookkeeping.attachments.BookkeepingAttachmentStore by lazy {

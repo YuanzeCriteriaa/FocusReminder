@@ -77,10 +77,12 @@ object AcceptanceStateChecker {
         "todo_normal" to "待办普通",
         "todo_strong" to "待办强提醒",
         "diagnostics" to "诊断与测试",
+        "focus_timer_ongoing" to "专注计时常驻",
+        "focus_timer_done" to "专注到点提醒",
     )
 
     /** 期望 DB user_version（FocusBookDatabase 当前 schema 版本）。 */
-    const val EXPECTED_DB_VERSION = 20
+    const val EXPECTED_DB_VERSION = 21
 
     // ===== AUTO 检查器 =====
 

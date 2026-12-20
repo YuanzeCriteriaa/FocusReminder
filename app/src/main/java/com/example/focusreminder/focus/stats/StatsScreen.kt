@@ -60,6 +60,7 @@ import com.example.focusreminder.focus.data.FocusStatsData
 import com.example.focusreminder.focus.data.HeatCell
 import com.example.focusreminder.focus.data.SessionDay
 import com.example.focusreminder.focus.data.SessionRow
+import com.example.focusreminder.focustimer.ui.FocusTimerStatsContent
 
 @Composable
 fun StatsScreen(
@@ -150,6 +151,11 @@ fun StatsScreen(
                     label = { Text("监控") }
                 )
                 FilterChip(
+                    selected = module == 2,
+                    onClick = { module = 2 },
+                    label = { Text("专注") }
+                )
+                FilterChip(
                     selected = module == 1,
                     onClick = { module = 1 },
                     label = { Text("记账") }
@@ -179,6 +185,33 @@ fun StatsScreen(
                     )
                 }
             }
+        }
+
+        if (module == 2) {
+            when {
+                state.loading -> item { LoadingCard() }
+                state.error != null -> item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(20.dp)) {
+                            Text("加载失败", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                state.error ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+                else -> item {
+                    FocusTimerStatsContent(
+                        data = state.focusTimerStats,
+                        expandedSections = expandedSections,
+                        onToggleSection = ::toggleSection,
+                        statsViewModel = viewModel
+                    )
+                }
+            }
+            return@LazyColumn
         }
 
         when {

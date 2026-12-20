@@ -21,6 +21,10 @@ import com.example.focusreminder.core.database.FocusMonthlyAggEntity
 import com.example.focusreminder.core.database.FocusRuleEntity
 import com.example.focusreminder.core.database.FocusSegmentEntity
 import com.example.focusreminder.core.database.AssignmentEntity
+import com.example.focusreminder.core.database.FocusChainEntity
+import com.example.focusreminder.core.database.FocusChainPrecedentEntity
+import com.example.focusreminder.core.database.FocusCheckinGoalEntity
+import com.example.focusreminder.core.database.FocusTimerSessionEntity
 import com.example.focusreminder.core.database.ReminderItemEntity
 import com.example.focusreminder.core.database.ReminderOccurrenceEntity
 import com.example.focusreminder.core.database.TodoEntity
@@ -65,7 +69,11 @@ data class BackupPayload(
     val reminderItems: List<ReminderItemEntity>? = null,
     val reminderOccurrences: List<ReminderOccurrenceEntity>? = null,
     val todoItems: List<TodoEntity>? = null,
-    val assignments: List<AssignmentEntity>? = null
+    val assignments: List<AssignmentEntity>? = null,
+    val focusTimerSessions: List<FocusTimerSessionEntity>? = null,
+    val focusChains: List<FocusChainEntity>? = null,
+    val focusChainPrecedents: List<FocusChainPrecedentEntity>? = null,
+    val focusCheckinGoals: List<FocusCheckinGoalEntity>? = null
 )
 
 data class BackupImportResult(
@@ -78,7 +86,8 @@ data class BackupImportResult(
     val reminderItems: Int = 0,
     val todoItems: Int = 0,
     val assignments: Int = 0,
-    val bookAttachments: Int = 0
+    val bookAttachments: Int = 0,
+    val focusTimerSessions: Int = 0
 )
 
 class BackupFormatException(message: String) : Exception(message)
@@ -121,7 +130,11 @@ class BackupRepository(
         reminderItems = database.reminderItemDao().loadAllBackup(),
         reminderOccurrences = database.reminderOccurrenceDao().loadAllBackup(),
         todoItems = database.todoDao().loadAllBackup(),
-        assignments = database.assignmentDao().loadAllBackup()
+        assignments = database.assignmentDao().loadAllBackup(),
+        focusTimerSessions = database.focusTimerSessionDao().loadAllBackup(),
+        focusChains = database.focusChainDao().loadAllChains(),
+        focusChainPrecedents = database.focusChainDao().loadAllPrecedentsBackup(),
+        focusCheckinGoals = database.focusChainDao().loadAllCheckinGoalsBackup()
     )
 
     suspend fun writeTransactionsCsvTo(output: OutputStream): Unit = withContext(Dispatchers.IO) {
@@ -222,6 +235,11 @@ class BackupRepository(
         val todoItems = payload.todoItems
         // 旧备份没有 assignments（null）：同样保持本机作业不动。
         val assignments = payload.assignments
+        // v2.15.0 专注计时四表：旧备份缺失（null）时保持本机数据不动。
+        val focusTimerSessions = payload.focusTimerSessions
+        val focusChains = payload.focusChains
+        val focusChainPrecedents = payload.focusChainPrecedents
+        val focusCheckinGoals = payload.focusCheckinGoals
 
         database.withTransaction {
             database.focusRuleDao().deleteAll()
@@ -268,6 +286,22 @@ class BackupRepository(
                 database.assignmentDao().deleteAll()
                 database.assignmentDao().insertAllBackup(assignments)
             }
+            if (focusTimerSessions != null) {
+                database.focusTimerSessionDao().deleteAll()
+                database.focusTimerSessionDao().insertAllBackup(focusTimerSessions)
+            }
+            if (focusChains != null) {
+                database.focusChainDao().deleteAllChains()
+                database.focusChainDao().insertAllChainsBackup(focusChains)
+            }
+            if (focusChainPrecedents != null) {
+                database.focusChainDao().deleteAllPrecedents()
+                database.focusChainDao().insertAllPrecedentsBackup(focusChainPrecedents)
+            }
+            if (focusCheckinGoals != null) {
+                database.focusChainDao().deleteAllCheckinGoals()
+                database.focusChainDao().insertAllCheckinGoalsBackup(focusCheckinGoals)
+            }
         }
 
         BackupImportResult(
@@ -280,7 +314,8 @@ class BackupRepository(
             reminderItems = reminderItems.size,
             todoItems = todoItems?.size ?: 0,
             assignments = assignments?.size ?: 0,
-            bookAttachments = bookAttachments.size
+            bookAttachments = bookAttachments.size,
+            focusTimerSessions = focusTimerSessions?.size ?: 0
         )
     }
 

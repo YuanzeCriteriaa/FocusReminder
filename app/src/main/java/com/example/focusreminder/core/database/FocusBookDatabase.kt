@@ -34,9 +34,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         IcsEventEntity::class,
         AssignmentEntity::class,
         AiSessionEntity::class,
-        AiMessageEntity::class
+        AiMessageEntity::class,
+        FocusTimerSessionEntity::class,
+        FocusChainEntity::class,
+        FocusChainPrecedentEntity::class,
+        FocusCheckinGoalEntity::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -62,6 +66,8 @@ abstract class FocusBookDatabase : RoomDatabase() {
     abstract fun assignmentDao(): AssignmentDao
     abstract fun aiSessionDao(): AiSessionDao
     abstract fun aiMessageDao(): AiMessageDao
+    abstract fun focusTimerSessionDao(): FocusTimerSessionDao
+    abstract fun focusChainDao(): FocusChainDao
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -741,5 +747,95 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
     // v2.14.0 AI 对话图片与本地 OCR：ai_messages 增加持久化图片文件名列表列
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE ai_messages ADD COLUMN image_file_names_json TEXT")
+    }
+}
+
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    // v2.15.0 专注模块（每日打卡 + 专注链 + 自动监测）：新建 4 张表，索引严格与实体声明一致
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS focus_timer_session (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                chainId INTEGER,
+                checkinGoalIdsJson TEXT,
+                trackType TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                status TEXT NOT NULL,
+                label TEXT,
+                linkedType TEXT,
+                linkedId INTEGER,
+                linkedTitle TEXT,
+                chainIndex INTEGER,
+                chainBroken INTEGER NOT NULL,
+                precedentReason TEXT,
+                reflection TEXT,
+                plannedDurationMillis INTEGER NOT NULL,
+                actualDurationMillis INTEGER NOT NULL,
+                startedAt INTEGER NOT NULL,
+                endedAt INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_focus_timer_session_startedAt " +
+                "ON focus_timer_session (startedAt)"
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_focus_timer_session_status " +
+                "ON focus_timer_session (status)"
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS focus_chain (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                name TEXT NOT NULL,
+                tier TEXT NOT NULL,
+                cue TEXT,
+                defaultMode TEXT NOT NULL,
+                defaultDurationMinutes INTEGER NOT NULL,
+                checkinGoalIdsJson TEXT,
+                mainCount INTEGER NOT NULL,
+                mainMax INTEGER NOT NULL,
+                auxCount INTEGER NOT NULL,
+                auxMax INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS focus_chain_precedent (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                chainId INTEGER NOT NULL,
+                scope TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                useCount INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_focus_chain_precedent_chainId " +
+                "ON focus_chain_precedent (chainId)"
+        )
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS focus_checkin_goal (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                name TEXT NOT NULL,
+                dailyTargetMinutes INTEGER NOT NULL,
+                sortOrder INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
     }
 }

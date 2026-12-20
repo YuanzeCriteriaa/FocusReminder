@@ -11,7 +11,7 @@ class AcceptanceStateCheckerTest {
 
     private fun state(
         dbOpenOk: Boolean = true,
-        dbVersion: Int? = 20,
+        dbVersion: Int? = 21,
         workers: List<AcceptanceStateChecker.WorkerStatus> = listOf(
             AcceptanceStateChecker.WorkerStatus("canvas_auto_import", "ENQUEUED"),
             AcceptanceStateChecker.WorkerStatus("daily_bookkeeping_summary", "ENQUEUED"),
@@ -99,8 +99,8 @@ class AcceptanceStateCheckerTest {
     }
 
     @Test
-    fun `渠道期望表 16 项且 id 唯一`() {
-        assertEquals(16, AcceptanceStateChecker.channelExpectations.size)
+    fun `渠道期望表 18 项且 id 唯一`() {
+        assertEquals(18, AcceptanceStateChecker.channelExpectations.size)
         val ids = AcceptanceStateChecker.channelExpectations.map { it.first }
         assertEquals(ids.size, ids.toSet().size)
     }
@@ -151,7 +151,7 @@ class AcceptanceStateCheckerTest {
         assertTrue(report.contains("PASS（4 项）"))
         assertTrue(report.contains("## 状态核查"))
         assertTrue(report.contains("电池优化豁免：❌"))
-        assertTrue(report.contains("渠道（已创建 16/16）"))
+        assertTrue(report.contains("渠道（已创建 18/18）"))
         assertTrue(report.contains("[x] ③ 结果通知点击进日历页，划掉后不弹回"))
         assertTrue(report.contains("[ ] ⑤ 飞行模式连跑 3 轮"))
         assertTrue(report.contains("进度 1/5"))

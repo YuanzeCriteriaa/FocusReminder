@@ -63,4 +63,15 @@ class NotificationIdsTest {
         assertTrue(window in NotificationIds.TODO_WINDOW_START..NotificationIds.TODO_WINDOW_END)
         assertTrue(strong != normal && normal != window && strong != window)
     }
+
+    @Test
+    fun focusTimerIdsAreSeparatedAndNotStrong() {
+        assertTrue(NotificationIds.TIMETABLE_FOCUS < NotificationIds.FOCUS_TIMER_ONGOING)
+        assertTrue(NotificationIds.FOCUS_TIMER_ONGOING < NotificationIds.FOCUS_TIMER_DONE)
+        assertTrue(NotificationIds.FOCUS_TIMER_DONE < NotificationIds.FOCUS_TIMER_LEAVE_ALERT)
+        assertTrue(NotificationIds.FOCUS_TIMER_LEAVE_ALERT < NotificationIds.TODO_NORMAL_START)
+        assertFalse(NotificationIds.isStrongReminderId(NotificationIds.FOCUS_TIMER_ONGOING))
+        assertFalse(NotificationIds.isStrongReminderId(NotificationIds.FOCUS_TIMER_DONE))
+        assertFalse(NotificationIds.isStrongReminderId(NotificationIds.FOCUS_TIMER_LEAVE_ALERT))
+    }
 }

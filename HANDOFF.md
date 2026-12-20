@@ -1,5 +1,21 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.15.1：专注模块文字清单复核回改与排版核查（2026-12-20，**真机验收通过**，code 64）
+
+> 承接 `v2.15.0`（code 63，同轮合入提交）的文案复核与排版打磨；按「一包一号」升至 **v2.15.1（versionCode 64，DB v21）**，已覆盖安装 OPPO 真机（`3B163300JX500000`），用户已确认真机验收通过。严格遵守红线，未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt` 及拖动让位双模式代码。
+
+- **v2.15.0 核心落地（code 63，同轮合入提交）**：
+  - **双系统并行**：底栏保持 6 Tab 与 `focusPlaceholder` 路由不变（顶部保留 `✨`、底部无新增常驻栏）；「专注」Tab 落地为 **「专注链」**（主链 `#N` 跨天不归零、15 分钟预约链 `#A`、略宽松「下必为例」判例库支持编辑/删除）与 **「每日打卡」**（多邻国式连胜火焰 + 本周 7 天点阵 + 多打卡项 CRUD，默认预置「学习」15 分；专注链默认不计入打卡，可多选），记住上次停留视图并在有进行中计时/预约时自动跳回。
+  - **无障碍自动监测**：不碰 `DetectionHelper.kt`，在 `MonitorAccessibilityService` 独立追踪含本应用包名的 `lastForegroundPkgForTimer` 并监听 `ACTION_SCREEN_OFF` / `ACTION_USER_PRESENT`；支持白/黑名单双模切换、桌面/时账/锁屏默认放行、首次空白名单弹窗提示、15 秒宽限回溯扣除、每次切出提醒、自动暂停不撤监控预设、单次 3 分 / 整轮 15 分双上限与超时裁决；修复初稿 6 处 Bug（含顺手打卡持久化、暂停刷新预设 `activeUntil`、恢复归属校验、轮次显示、弹窗滚动与补录时间校验、待休息继续兜底与时长截断）。
+  - **通知与数据库（DB v20→v21）**：复用固化渠道 `focus_timer_ongoing`（**「专注计时常驻」**，`92_001`）与 `focus_timer_done`（**「专注到点提醒」**，`92_002` + 切出提醒 `92_003`），渠道数 `16 → 18`，精确闹钟 `45001`，接 `PageDisplayConfig.Page.FOCUS` 静默闸门且不进 `isStrongReminderId`；新增 `focus_timer_session`、`focus_chain`、`focus_chain_precedent`、`focus_checkin_goal` 与 `MIGRATION_20_21`（索引严格对齐实体）；`BackupRepository` 维持 `SCHEMA_VERSION = 2` 以可空字段兼容旧备份。
+  - **统计与绑定**：新增绑定日程/待办/作业与完成后顺手打卡弹窗、手动补录与历史弹窗；统计页新增「专注」芯片及 3 张折叠卡（查询起点放宽规避每月 1 号缺昨日与连胜截断，多打卡按记录去重）。
+- **v2.15.1 文案复核与升号（code 64）**：
+  - 按 `docs/text-audit/v2.15.0-新增与更改文字.md` 完成首批 54 条（56 处字面量）回改与二次 10 处回改（`手动暂停计时`、`继续专注计时`、`放弃本次专注`、`指令提示`、`自动衔接下一阶段`、3 处示例与统计空态），两条固化渠道名保持、渠道描述 276 行按用户确认暂不改，清单已重新生成并回填已复核标头。
+  - `app/build.gradle.kts` 升至 `64 / 2.15.1`；`AcceptanceConfig.kt` 追加 `v63` / `v64` 节；`AcceptanceStateChecker.kt` 同步 `EXPECTED_DB_VERSION = 21` 与 18 渠道；`AcceptanceConfigTest.kt` 同步 `64L`；新增 `FocusTimerLogicTest.kt`。
+- **构建与验收**：
+  - 全量 `:app:testDebugUnitTest`（33 套件 / **177 例全绿**）与 `:app:assembleDebug`（APK 74,665,237 B）均 `BUILD SUCCESSFUL`；`adb -s 3B163300JX500000 install -r` 覆装成功，真机验收通过（装机后需重开无障碍服务）。
+- **留待后续**：v2.16.0 规划多条专注链管理/储君继承制、5 分钟侦查任务、每日目标分格进度条、启动前准备仪式、一句话回想与交替学习提示；v2.17.0+ 评估 RSIP 国策树；其余既有非禁区弃用警告（含 `Icons.Outlined.Label` 两处）顺手清理。
+
 > **版本改名（2026-11-14，用户定稿）**：桌面小组件系列并入 2.9.6 一个版本号，
 > 按卡分字母——原 v2.9.6→**v2.9.6(A)**（A 今日总览卡）、v2.9.7→**v2.9.6(B)**
 > （B 快捷打卡卡）、v2.9.8→**v2.9.6(C)**（C 今日课表卡）、v2.9.9→**v2.9.6(D)**

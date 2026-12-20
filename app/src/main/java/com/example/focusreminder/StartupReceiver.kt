@@ -35,6 +35,11 @@ class StartupReceiver : BroadcastReceiver() {
                 TimetableFocusScheduler.reconcileAndSchedule(context)
                 // 强提醒（v2.9.14）：开机/覆盖安装后重放大卡事件点链（含残留卡清理）
                 StrongReminderScheduler.reconcileAndSchedule(context)
+                // 专注计时（v2.15.0）：开机/覆盖安装后恢复/结算运行中的计时与预约闹钟
+                runCatching {
+                    app.container.focusTimerRepository.ensureSeeded()
+                    app.container.focusTimerController.reconcile()
+                }
             }
         }
 

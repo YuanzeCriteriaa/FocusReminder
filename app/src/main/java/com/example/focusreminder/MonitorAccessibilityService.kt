@@ -1,11 +1,16 @@
 package com.example.focusreminder
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
@@ -29,6 +34,9 @@ class MonitorAccessibilityService : AccessibilityService() {
     private lateinit var session: SessionStore
     private var lastEventPkg: String? = null
     private var lastAppPkg: String? = null
+    /** 专供专注计时自动监测的前台包名（含本应用本身，仅过滤瞬态包），避免切回时账误留旧包名。 */
+    private var lastForegroundPkgForTimer: String? = null
+    private var screenReceiverRegistered = false
     private var lastPresetCheck = 0L
     private var lastEventTick = 0L
     private var cachedHeartbeat = 0L
@@ -51,6 +59,21 @@ class MonitorAccessibilityService : AccessibilityService() {
         override fun run() {
             doTick(lastAppPkg)
             handler.postDelayed(this, FALLBACK_INTERVAL_MS)
+        }
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> notifyFocusTimerForeground(
+                    pkg = lastForegroundPkgForTimer,
+                    screenOffOrLocked = true
+                )
+                Intent.ACTION_USER_PRESENT -> notifyFocusTimerForeground(
+                    pkg = lastForegroundPkgForTimer,
+                    screenOffOrLocked = false
+                )
+            }
         }
     }
 
@@ -118,6 +141,7 @@ class MonitorAccessibilityService : AccessibilityService() {
             application as FocusBookApplication,
             (application as FocusBookApplication).container.appScope
         )
+        registerScreenReceiverIfNeeded()
         Log.d(TAG, "无障碍服务已连接，检测已开始（事件 + 5s + 30s+ 健康告警）")
     }
 
@@ -130,6 +154,9 @@ class MonitorAccessibilityService : AccessibilityService() {
         }
         // 遮罩事件可能来自本应用，不能把它当成离开目标应用。
         if (pkg == packageName && helper?.isOverlayShowing() == true) return
+        if (!DetectionHelper.isTransientPackage(pkg)) {
+            lastForegroundPkgForTimer = pkg
+        }
         if (pkg != packageName && !DetectionHelper.isTransientPackage(pkg)) {
             lastAppPkg = pkg
         }
@@ -143,6 +170,13 @@ class MonitorAccessibilityService : AccessibilityService() {
     private fun doTick(eventPkg: String?) {
         updateHeartbeat()
         maybeCheckPresetExpiry()
+        // v2.15.0 专注计时自动监测：独立于监控总开关，在 state.enabled 检查之前执行。
+        val timerPkg = if (ComposeShellActivity.isForeground && helper?.isOverlayShowing() != true) {
+            packageName
+        } else {
+            lastForegroundPkgForTimer
+        }
+        notifyFocusTimerForeground(pkg = timerPkg, screenOffOrLocked = isScreenOffOrLocked())
 
         if (!state.enabled) {
             helper?.shutdownEnforcement()
@@ -184,6 +218,49 @@ class MonitorAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun isScreenOffOrLocked(): Boolean {
+        val pm = getSystemService(PowerManager::class.java)
+        val km = getSystemService(KeyguardManager::class.java)
+        val interactive = pm?.isInteractive ?: true
+        val locked = km?.isKeyguardLocked ?: false
+        return !interactive || locked
+    }
+
+    private fun notifyFocusTimerForeground(pkg: String?, screenOffOrLocked: Boolean) {
+        val app = application as? FocusBookApplication ?: return
+        app.container.appScope.launch {
+            runCatching {
+                app.container.focusTimerController.onForegroundObserved(
+                    packageName = pkg,
+                    isScreenOffOrLocked = screenOffOrLocked
+                )
+            }
+        }
+    }
+
+    private fun registerScreenReceiverIfNeeded() {
+        if (screenReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(screenReceiver, filter)
+            }
+            screenReceiverRegistered = true
+        }
+    }
+
+    private fun unregisterScreenReceiverIfNeeded() {
+        if (!screenReceiverRegistered) return
+        runCatching { unregisterReceiver(screenReceiver) }
+        screenReceiverRegistered = false
+    }
+
     /** 立即把内存中的心跳落盘（服务解绑/销毁时调用）。 */
     private fun flushHeartbeat() {
         if (cachedHeartbeat > 0L) {
@@ -196,6 +273,7 @@ class MonitorAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(fallbackRunnable)
+        unregisterScreenReceiverIfNeeded()
         flushHeartbeat()
         helper?.shutdownEnforcement()
         helper = null
@@ -207,6 +285,7 @@ class MonitorAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacks(tickRunnable)
         handler.removeCallbacks(fallbackRunnable)
+        unregisterScreenReceiverIfNeeded()
         flushHeartbeat()
         helper?.shutdownEnforcement()
         instance = null

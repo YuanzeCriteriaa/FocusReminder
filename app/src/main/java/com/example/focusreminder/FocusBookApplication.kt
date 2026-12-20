@@ -47,6 +47,11 @@ class FocusBookApplication : Application() {
             }
             // 独立 AI 助手（v2.13.0）：应用重启后自动清理进程被杀残留的僵尸 STREAMING 状态
             runCatching { container.aiSessionRepository.cleanupZombieStreamingStates() }
+            // 专注计时（v2.15.0）：种子默认专注链/打卡项，并结算进程被杀期间到期的计时/预约/暂停
+            runCatching {
+                container.focusTimerRepository.ensureSeeded()
+                container.focusTimerController.reconcile()
+            }
             // 验收助手（v2.9.16）：覆盖安装/首装后延迟 8s 跑只读自检（不阻塞启动、零通知副作用）
             AcceptanceSelfCheck.maybeRunAfterUpgrade(this@FocusBookApplication)
         }

@@ -475,6 +475,7 @@ class AcceptanceViewModel(application: Application) : AndroidViewModel(applicati
             runCatching { "待办" to container.database.todoDao().countActive() },
             runCatching { "作业" to container.database.assignmentDao().loadAll().size },
             runCatching { "课表" to container.database.icsEventDao().count() },
+            runCatching { "专注记录" to container.database.focusTimerSessionDao().count() },
         ).mapNotNull { it.getOrNull() }
 
         return AcceptanceStateChecker.AcceptanceState(

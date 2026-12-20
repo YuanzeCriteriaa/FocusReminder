@@ -338,6 +338,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 // 课表联动专注：恢复后对账重排（ICS 不进备份，课表可能为空，逻辑容忍无课）
                 com.example.focusreminder.focus.preset.TimetableFocusScheduler
                     .reconcileAndSchedule(app)
+                // 专注计时：恢复后确保默认链/打卡项存在并重算运行态
+                runCatching {
+                    container.focusTimerRepository.ensureSeeded()
+                    container.focusTimerController.reconcile()
+                }
                 importResult
             }
                 result.onSuccess { restored ->
@@ -351,7 +356,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                                 "截止 ${restored.calendarTasks} 个、" +
                                 "提醒 ${restored.reminderItems} 条、" +
                                 "待办 ${restored.todoItems} 条、" +
-                                "作业 ${restored.assignments} 个"
+                                "作业 ${restored.assignments} 个、" +
+                                "专注记录 ${restored.focusTimerSessions} 条"
                         )
                     }
                     refresh()

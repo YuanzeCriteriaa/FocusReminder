@@ -202,6 +202,11 @@
             android:name=".focus.preset.TimetableFocusReceiver"
             android:exported="false" />
 
+        <!-- 专注计时（v2.15.0）精确闹钟与常驻通知快捷按钮接收器：仅显式投递 -->
+        <receiver
+            android:name=".focustimer.notify.FocusTimerReceiver"
+            android:exported="false" />
+
         <!-- 强提醒（v2.9.14）大卡事件点链：仅系统闹钟显式投递，不对外暴露 -->
         <receiver
             android:name=".core.strongreminder.StrongReminderReceiver"
