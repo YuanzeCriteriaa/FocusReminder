@@ -18,6 +18,8 @@ import com.example.focusreminder.focustimer.data.FocusTimerConfig
 import com.example.focusreminder.focustimer.data.FocusTimerLogic
 import com.example.focusreminder.focustimer.data.FocusTimerRuntimeState
 import com.example.focusreminder.focustimer.data.PendingCheckInPrompt
+import com.example.focusreminder.focustimer.data.PendingReflectionPrompt
+import com.example.focusreminder.focustimer.data.PendingScoutDonePrompt
 import com.example.focusreminder.focustimer.data.TimerMode
 import com.example.focusreminder.focustimer.data.TimerTrack
 import java.time.Instant
@@ -65,7 +67,9 @@ data class FocusTimerUiState(
     val todayCompletedMillis: Long = 0L,
     val todayCompletedCount: Int = 0,
     val linkable: FocusLinkableOptions = FocusLinkableOptions(),
-    val pendingCheckIn: PendingCheckInPrompt? = null
+    val pendingCheckIn: PendingCheckInPrompt? = null,
+    val pendingReflection: PendingReflectionPrompt? = null,
+    val pendingScoutDone: PendingScoutDonePrompt? = null
 ) {
     /** 当前应展示的视图：有进行中/待休息/待裁决的计时或预约时自动切到对应视图，否则记住上次停留。 */
     val effectiveTrack: TimerTrack
@@ -105,13 +109,21 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
                 if (id == null) flowOf(emptyList()) else repository.observePrecedents(id)
             }
 
+        val promptsFlow = combine(
+            controller.pendingCheckIn,
+            controller.pendingReflection,
+            controller.pendingScoutDone
+        ) { checkIn, reflection, scoutDone ->
+            Triple(checkIn, reflection, scoutDone)
+        }
+
         val coreFlow = combine(
             controller.config,
             controller.runtime,
             container.focusPresetManager.state,
-            controller.pendingCheckIn
-        ) { config, runtime, presetState, checkIn ->
-            Quad(config, runtime, presetState, checkIn)
+            promptsFlow
+        ) { config, runtime, presetState, prompts ->
+            Quad(config, runtime, presetState, prompts)
         }
 
         val dataFlow = combine(
@@ -125,7 +137,8 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
 
         viewModelScope.launch {
             combine(coreFlow, dataFlow) { core, data ->
-                val (config, runtime, presetState, checkIn) = core
+                val (config, runtime, presetState, prompts) = core
+                val (checkIn, reflection, scoutDone) = prompts
                 val (sessions, chains, goals, precedents) = data
                 val zone = ZoneId.systemDefault()
                 val today = LocalDate.now(zone)
@@ -152,7 +165,9 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
                     recentLabels = FocusTimerLogic.topRecentLabels(sessions),
                     todayCompletedMillis = completedToday.sumOf { it.actualDurationMillis },
                     todayCompletedCount = completedToday.size,
-                    pendingCheckIn = checkIn
+                    pendingCheckIn = checkIn,
+                    pendingReflection = reflection,
+                    pendingScoutDone = scoutDone
                 )
             }.collect { next ->
                 _ui.value = next
@@ -224,6 +239,18 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setAutoContinue(enabled: Boolean) {
         viewModelScope.launch { controller.updateConfig { it.copy(autoContinue = enabled) } }
+    }
+
+    fun setScoutMinutes(minutes: Int) {
+        viewModelScope.launch { controller.updateConfig { it.copy(scoutMinutes = minutes) } }
+    }
+
+    fun setChainReadyConfirm(enabled: Boolean) {
+        viewModelScope.launch { controller.updateConfig { it.copy(chainReadyConfirmEnabled = enabled) } }
+    }
+
+    fun setFreeReadyConfirm(enabled: Boolean) {
+        viewModelScope.launch { controller.updateConfig { it.copy(freeReadyConfirmEnabled = enabled) } }
     }
 
     fun setReservationMinutes(minutes: Int) {
@@ -362,6 +389,19 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
 
     fun cancelReservation() = viewModelScope.launch { controller.cancelReservation() }
 
+    fun startScout() {
+        val current = _ui.value
+        val track = current.effectiveTrack
+        val label = current.draftLabel.ifBlank { current.runtime.label.orEmpty() }.takeIf { it.isNotBlank() }
+        val linked = current.draftLinked ?: current.runtime.toLinkedItem()
+        val goalIds = if (track == TimerTrack.FREE && !current.config.freeNoCheckin) {
+            listOfNotNull(current.selectedGoalProgress?.goal?.id)
+        } else {
+            emptyList()
+        }
+        viewModelScope.launch { controller.startScout(track, goalIds, label, linked) }
+    }
+
     fun startFreeFocus() {
         val current = _ui.value
         val label = current.draftLabel.ifBlank { current.runtime.label.orEmpty() }.takeIf { it.isNotBlank() }
@@ -462,6 +502,14 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
     fun dismissCheckIn() = controller.dismissCheckInPrompt()
 
     fun confirmCheckIn() = viewModelScope.launch { controller.confirmCheckInPrompt() }
+
+    fun dismissReflection() = controller.dismissReflectionPrompt()
+
+    fun submitReflection(reflection: String?, completeCheckIn: Boolean) = viewModelScope.launch {
+        controller.submitReflectionPrompt(reflection, completeCheckIn)
+    }
+
+    fun dismissScoutDone() = controller.dismissScoutDonePrompt()
 
     fun addManualSession(
         startedAtMillis: Long,

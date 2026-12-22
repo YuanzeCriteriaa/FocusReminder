@@ -45,10 +45,38 @@ class FocusTimerStore(context: Context) {
         editor.apply()
     }
 
+    fun loadPendingReflection(): PendingReflectionPrompt? {
+        val raw = prefs.getString(KEY_PENDING_REFLECTION, null) ?: return null
+        return runCatching { gson.fromJson(raw, PendingReflectionPrompt::class.java) }.getOrNull()
+    }
+
+    fun savePendingReflection(prompt: PendingReflectionPrompt?) {
+        val editor = prefs.edit()
+        if (prompt == null) editor.remove(KEY_PENDING_REFLECTION)
+        else editor.putString(KEY_PENDING_REFLECTION, gson.toJson(prompt))
+        editor.apply()
+    }
+
+    fun loadPendingScoutDone(): PendingScoutDonePrompt? {
+        val raw = prefs.getString(KEY_PENDING_SCOUT_DONE, null) ?: return null
+        return runCatching { gson.fromJson(raw, PendingScoutDonePrompt::class.java) }
+            .getOrNull()
+            ?.let { it.copy(track = it.track ?: TimerTrack.CHAIN) }
+    }
+
+    fun savePendingScoutDone(prompt: PendingScoutDonePrompt?) {
+        val editor = prefs.edit()
+        if (prompt == null) editor.remove(KEY_PENDING_SCOUT_DONE)
+        else editor.putString(KEY_PENDING_SCOUT_DONE, gson.toJson(prompt))
+        editor.apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "focus_timer_prefs"
         private const val KEY_CONFIG = "config"
         private const val KEY_RUNTIME = "runtime"
         private const val KEY_PENDING_CHECKIN = "pending_checkin"
+        private const val KEY_PENDING_REFLECTION = "pending_reflection"
+        private const val KEY_PENDING_SCOUT_DONE = "pending_scout_done"
     }
 }

@@ -77,7 +77,7 @@ object FocusTimerLogic {
      * 仅在 track == CHAIN && phase == FOCUS && status == PAUSED 时返回非空。
      */
     fun pauseTimeoutAtMillis(state: FocusTimerRuntimeState, config: FocusTimerConfig): Long? {
-        if (state.status != TimerStatus.PAUSED || state.track != TimerTrack.CHAIN || state.phase != TimerPhase.FOCUS) {
+        if (state.isScout || state.status != TimerStatus.PAUSED || state.track != TimerTrack.CHAIN || state.phase != TimerPhase.FOCUS) {
             return null
         }
         val eff = config.effective()
@@ -195,7 +195,8 @@ object FocusTimerLogic {
         val completedFocusSession: FocusTimerSessionEntity? = null,
         val checkInPrompt: PendingCheckInPrompt? = null,
         val finishedPhase: TimerPhase? = null,
-        val autoStartedNextPhase: TimerPhase? = null
+        val autoStartedNextPhase: TimerPhase? = null,
+        val scoutCompleted: Boolean = false
     )
 
     /**
@@ -216,6 +217,36 @@ object FocusTimerLogic {
         val allowAutoContinue = eff.autoContinue && overdue <= AUTO_CONTINUE_GRACE_MILLIS
 
         return if (state.phase == TimerPhase.FOCUS) {
+            if (state.isScout) {
+                val scoutSession = FocusTimerSessionEntity(
+                    chainId = null,
+                    checkinGoalIdsJson = if (state.track == TimerTrack.FREE) encodeGoalIds(state.checkinGoalIds) else null,
+                    trackType = FocusTimerSessionEntity.TRACK_FREE,
+                    mode = FocusTimerSessionEntity.MODE_POMODORO,
+                    status = FocusTimerSessionEntity.STATUS_COMPLETED,
+                    label = state.label?.trim()?.takeIf { it.isNotEmpty() } ?: "侦查任务",
+                    linkedType = state.linkedType,
+                    linkedId = state.linkedId,
+                    linkedTitle = state.linkedTitle,
+                    chainIndex = null,
+                    chainBroken = false,
+                    plannedDurationMillis = state.targetDurationMillis,
+                    actualDurationMillis = state.targetDurationMillis,
+                    startedAt = if (state.startedAtMillis > 0L) state.startedAtMillis else endAt - state.targetDurationMillis,
+                    endedAt = endAt,
+                    createdAt = nowMillis
+                )
+                return CompletionOutcome(
+                    nextState = FocusTimerRuntimeState(
+                        track = state.track,
+                        completedFocusRounds = state.completedFocusRounds
+                    ),
+                    completedFocusSession = scoutSession,
+                    checkInPrompt = null,
+                    finishedPhase = TimerPhase.FOCUS,
+                    scoutCompleted = true
+                )
+            }
             val session = FocusTimerSessionEntity(
                 chainId = state.chainId,
                 checkinGoalIdsJson = encodeGoalIds(state.checkinGoalIds),
@@ -517,6 +548,44 @@ object FocusTimerLogic {
             dailyTotals = dailyTotals,
             labelTotals = labelTotals
         )
+    }
+
+    /** 将每日打卡进度按「每 5 分钟一格」拆分为分格填充比例（最少 3 格、最多 12 格）。 */
+    fun computeSegmentedProgress(
+        todayMillis: Long,
+        targetMillis: Long,
+        minutesPerSegment: Int = 5,
+        minSegments: Int = 3,
+        maxSegments: Int = 12
+    ): List<Float> {
+        val safeMin = minSegments.coerceAtLeast(1)
+        val safeMax = maxSegments.coerceAtLeast(safeMin)
+        if (targetMillis <= 0L) return List(safeMin) { 0f }
+        val stepMin = minutesPerSegment.coerceAtLeast(1)
+        val targetMinutes = ((targetMillis + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+        val count = ((targetMinutes + stepMin - 1) / stepMin).coerceIn(safeMin, safeMax)
+        val stepMillis = targetMillis.toDouble() / count.toDouble()
+        val done = todayMillis.coerceAtLeast(0L).toDouble()
+        return (0 until count).map { idx ->
+            val start = idx * stepMillis
+            ((done - start) / stepMillis).coerceIn(0.0, 1.0).toFloat()
+        }
+    }
+
+    /** 若最近连续多条已完成记录均指向同一主题/事项（忽略「未分类」），返回交替切科提示。 */
+    fun suggestSubjectSwitch(
+        sessions: List<FocusTimerSessionEntity>,
+        currentTitle: String?,
+        streakThreshold: Int = 2
+    ): String? {
+        val target = currentTitle?.trim()?.takeIf { it.isNotEmpty() && it != "未分类" } ?: return null
+        val threshold = streakThreshold.coerceAtLeast(2)
+        val completed = sessions
+            .filter { it.status == FocusTimerSessionEntity.STATUS_COMPLETED }
+            .sortedByDescending { it.endedAt }
+        if (completed.size < threshold) return null
+        val recentSame = completed.take(threshold).all { it.displayTitle() == target }
+        return if (recentSame) "已连续完成 $threshold 轮「$target」，建议适度切科或休息" else null
     }
 
     /** 提取最近使用过的自由标签（去重、按开始时间倒序）。 */

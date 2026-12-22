@@ -95,6 +95,7 @@ object FocusTimerNotification {
                 }
                 val subtitle = when {
                     state.phase.isBreak -> "休息倒计时中"
+                    state.isScout -> "侦查倒计时中"
                     state.track == TimerTrack.CHAIN && isCountdown -> "专注链倒计时中"
                     state.track == TimerTrack.CHAIN -> "专注链正计时中"
                     isCountdown -> "专注倒计时中"
@@ -111,7 +112,7 @@ object FocusTimerNotification {
                 if (state.phase.isBreak) {
                     builder.addAction(0, "暂停", actionPendingIntent(context, FocusTimerReceiver.ACTION_PAUSE, RC_PAUSE))
                     builder.addAction(0, "跳过休息", actionPendingIntent(context, FocusTimerReceiver.ACTION_SKIP_BREAK, RC_SKIP_BREAK))
-                } else if (state.track == TimerTrack.CHAIN) {
+                } else if (state.track == TimerTrack.CHAIN && !state.isScout) {
                     // 专注链隐藏暂停与静默结束，防止在通知栏绕过「下必为例」裁决
                     builder.addAction(0, "打开/处理", openPi)
                 } else {
@@ -157,7 +158,7 @@ object FocusTimerNotification {
                 if (state.phase.isBreak) {
                     builder.addAction(0, "继续", actionPendingIntent(context, FocusTimerReceiver.ACTION_RESUME, RC_RESUME))
                     builder.addAction(0, "跳过休息", actionPendingIntent(context, FocusTimerReceiver.ACTION_SKIP_BREAK, RC_SKIP_BREAK))
-                } else if (state.track == TimerTrack.CHAIN) {
+                } else if (state.track == TimerTrack.CHAIN && !state.isScout) {
                     builder.addAction(0, "继续", actionPendingIntent(context, FocusTimerReceiver.ACTION_RESUME, RC_RESUME))
                 } else {
                     builder.addAction(0, "继续", actionPendingIntent(context, FocusTimerReceiver.ACTION_RESUME, RC_RESUME))

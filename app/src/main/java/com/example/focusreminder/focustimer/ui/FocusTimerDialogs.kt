@@ -24,7 +24,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -66,7 +66,10 @@ import com.example.focusreminder.core.ui.DurationPickerField
 import com.example.focusreminder.focus.preset.FocusPreset
 import com.example.focusreminder.focustimer.data.FocusLinkedItem
 import com.example.focusreminder.focustimer.data.FocusTimerLogic
+import com.example.focusreminder.focustimer.data.PendingReflectionPrompt
+import com.example.focusreminder.focustimer.data.PendingScoutDonePrompt
 import com.example.focusreminder.focustimer.data.TimerMode
+import com.example.focusreminder.focustimer.data.TimerTrack
 import com.example.focusreminder.focustimer.data.VerdictTrigger
 import java.time.Instant
 import java.time.ZoneId
@@ -386,7 +389,7 @@ fun FocusManualEntryDialog(
                         readOnly = true,
                         label = { Text("标签 / 事项（选填）") },
                         placeholder = { Text("选择标签或绑定事项") },
-                        trailingIcon = { Icon(Icons.Outlined.Label, contentDescription = "选择标签或事项") },
+                        trailingIcon = { Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = "选择标签或事项") },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Box(
@@ -495,7 +498,7 @@ fun FocusChainEditorDialog(
                 OutlinedTextField(
                     value = cue,
                     onValueChange = { cue = it },
-                    label = { Text("启动仪式提示（选填）") },
+                    label = { Text("就位提示（选填）") },
                     placeholder = { Text("例如： 清理桌面、戴上耳机、放下手机") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -1254,6 +1257,15 @@ fun FocusSessionRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!session.reflection.isNullOrBlank()) {
+                Text(
+                    "回想：${session.reflection}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Text(
             formatFocusDurationShort(session.actualDurationMillis),
@@ -1273,6 +1285,156 @@ fun FocusSessionRow(
             )
         }
     }
+}
+
+/** 开始前「就位确认」弹窗：展示专注链指令提示或默认动作，确认后再正式开始计时。 */
+@Composable
+fun FocusReadyConfirmDialog(
+    track: TimerTrack,
+    cue: String?,
+    taskLabel: String?,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val cleanCue = cue?.trim()?.takeIf { it.isNotEmpty() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("就位确认") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (track == TimerTrack.CHAIN && cleanCue != null) {
+                    Text(
+                        cleanCue,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "完成后点击下方按钮开始计时。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        "清理桌面、深呼吸 3 次，把注意力收回到当前任务。",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                taskLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { t ->
+                    Text(
+                        "当前任务：$t",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("准备好了，开始专注") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        }
+    )
+}
+
+/** 专注完成后「一句话回想」弹窗（若绑定了未完成待办/作业则合并到同一弹窗，并附切科提示）。 */
+@Composable
+fun FocusReflectionDialog(
+    prompt: PendingReflectionPrompt,
+    onSave: (reflection: String?, completeCheckIn: Boolean) -> Unit,
+    onSkip: () -> Unit
+) {
+    var text by remember(prompt.sessionId) { mutableStateOf("") }
+    var checkIn by remember(prompt.sessionId) { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onSkip,
+        title = { Text("专注完成") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "${prompt.title} · ${prompt.durationMinutes} 分钟",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                prompt.switchSubjectHint?.takeIf { it.isNotBlank() }?.let { hint ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("一句话回想（选填）") },
+                    placeholder = { Text("例：刚搞懂了什么、哪里不会、下次从哪继续") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                prompt.checkInPrompt?.let { cp ->
+                    val kindName = if (cp.linkedType == FocusTimerSessionEntity.LINK_ASSIGNMENT) "作业" else "待办"
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { checkIn = !checkIn },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = checkIn, onCheckedChange = { checkIn = it })
+                        Text(
+                            "顺手勾选完成$kindName「${cp.linkedTitle}」",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(text, checkIn) }) { Text("保存") }
+        },
+        dismissButton = {
+            TextButton(onClick = onSkip) { Text("跳过") }
+        }
+    )
+}
+
+/** 侦查任务完成后提示弹窗：支持一键转入正式专注、再侦查一轮或先结束。 */
+@Composable
+fun FocusScoutDoneDialog(
+    prompt: PendingScoutDonePrompt,
+    onStartFormal: () -> Unit,
+    onScoutAgain: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("侦查完成") },
+        text = {
+            Text(
+                "已完成 ${prompt.durationMinutes} 分钟侦查（不影响主链）。现在开始正式专注，还是再侦查一轮？",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onStartFormal) { Text("开始正式专注") }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDismiss) { Text("先结束") }
+                TextButton(onClick = onScoutAgain) { Text("再侦查一轮") }
+            }
+        }
+    )
 }
 
 fun formatFocusDurationShort(millis: Long): String {

@@ -1269,6 +1269,56 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.16.0",
+            versionCode = 65,
+            summary = "心流正反馈（分格进度条、就位确认、一句话回想、切科提示）与 5 分钟侦查任务",
+            items = listOf(
+                CheckItem(
+                    id = "v65_db_ok",
+                    title = "数据库可打开且 user_version = 21（未改多链表结构）",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v65_segmented_progress",
+                    title = "每日打卡分格进度条按每 5 分钟一格（3–12 格）显示并随累计填充",
+                    kind = CheckKind.MANUAL,
+                    hint = "检查 15 分钟目标显示 3 格、30 分钟显示 6 格、超过 60 分钟上限 12 格；部分完成时当前格按比例填充。",
+                ),
+                CheckItem(
+                    id = "v65_ready_confirm",
+                    title = "就位确认：专注链默认开启、每日打卡默认关闭，可在设置切换",
+                    kind = CheckKind.MANUAL,
+                    hint = "点「开始专注」先弹「就位确认」显示指令提示或默认动作，点「准备好了，开始专注」后才计时；编辑专注链中字段已改为「就位提示（选填）」。",
+                ),
+                CheckItem(
+                    id = "v65_scout_task",
+                    title = "5 分钟侦查任务：不加主链、不触发裁决，到点可转正式专注或再侦查",
+                    kind = CheckKind.MANUAL,
+                    hint = "在设置可调 1–15 分钟；运行中切出不自动暂停、提前结束/放弃不进裁决；自然完成后弹窗支持「开始正式专注 / 再侦查一轮 / 先结束」。",
+                ),
+                CheckItem(
+                    id = "v65_reflection_and_switch",
+                    title = "一句话回想（合并待办/作业顺手勾选）与连续同主题切科提示正常",
+                    kind = CheckKind.MANUAL,
+                    hint = "倒计时自然完成或正计时满 1 分钟结束时弹出；绑定的待办/作业合并在同一弹窗勾选；连续完成 2 轮同主题显示切科提示；历史与今日记录显示「回想：…」。",
+                ),
+                CheckItem(
+                    id = "v65_text_audit",
+                    title = "文字清单 v2.16.0 复核通过",
+                    kind = CheckKind.MANUAL,
+                    hint = "docs/text-audit/v2.16.0-新增与更改文字.md 全部过目并回填结论。",
+                ),
+                CheckItem(
+                    id = "v65_tests",
+                    title = "单测 testDebugUnitTest 与 assembleDebug 全过且无 Label 弃用警告",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 AcceptanceConfigTest 同步 65 与 FocusTimerLogicTest 新增用例）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

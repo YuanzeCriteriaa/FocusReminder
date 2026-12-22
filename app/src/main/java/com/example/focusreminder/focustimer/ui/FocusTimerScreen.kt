@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,7 +27,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.MoreVert
@@ -46,7 +47,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
@@ -119,6 +119,7 @@ fun FocusTimerScreen(
     var showChainEditor by remember { mutableStateOf(false) }
     var showWhitelistDialog by remember { mutableStateOf(false) }
     var showEmptyWhitelistPrompt by remember { mutableStateOf(false) }
+    var readyConfirmTrack by remember { mutableStateOf<TimerTrack?>(null) }
     var showFreeAbandonConfirm by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<FocusCheckinGoalEntity?>(null) }
     var showGoalDialog by remember { mutableStateOf(false) }
@@ -215,6 +216,26 @@ fun FocusTimerScreen(
 
     val needAutoMonitorWarning = config.isAutoMonitorEnabledFor(effectiveTrack) && !ui.accessibilityRunning
 
+    fun requestStartFocus(track: TimerTrack, skipWhitelistPrompt: Boolean = false) {
+        if (track == TimerTrack.CHAIN && !skipWhitelistPrompt) {
+            val needPrompt = config.chainAutoMonitorEnabled &&
+                config.monitorMode == AppMonitorMode.WHITELIST &&
+                config.whitelistPackages.isEmpty() &&
+                !config.emptyWhitelistPrompted
+            if (needPrompt) {
+                showEmptyWhitelistPrompt = true
+                return
+            }
+        }
+        if (config.isReadyConfirmEnabledFor(track)) {
+            readyConfirmTrack = track
+        } else if (track == TimerTrack.CHAIN) {
+            viewModel.startChainFocus()
+        } else {
+            viewModel.startFreeFocus()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -271,8 +292,8 @@ fun FocusTimerScreen(
                                     leadingIcon = { Icon(Icons.Outlined.Stop, null, tint = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         showOverflowMenu = false
-                                        if (runtime.track == TimerTrack.CHAIN) {
-                                            // 专注链直接进「下必为例」裁决弹窗
+                                        if (runtime.isScout || runtime.track == TimerTrack.CHAIN) {
+                                            // 侦查任务直接结束；专注链进「下必为例」裁决弹窗
                                             viewModel.abandon()
                                         } else {
                                             showFreeAbandonConfirm = true
@@ -486,18 +507,35 @@ fun FocusTimerScreen(
                                         Icon(Icons.Outlined.Edit, contentDescription = "编辑打卡项", modifier = Modifier.size(18.dp))
                                     }
                                 }
-                                val fraction = if (progress.targetMillis > 0L) {
-                                    (progress.todayMillis.toFloat() / progress.targetMillis.toFloat()).coerceIn(0f, 1f)
-                                } else 0f
-                                LinearProgressIndicator(
-                                    progress = { fraction },
+                                val segments = FocusTimerLogic.computeSegmentedProgress(
+                                    todayMillis = progress.todayMillis,
+                                    targetMillis = progress.targetMillis
+                                )
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp)),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant
-                                )
+                                        .height(7.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    segments.forEach { segFill ->
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .clip(RoundedCornerShape(3.5.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        ) {
+                                            if (segFill > 0f) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxHeight()
+                                                        .fillMaxWidth(segFill)
+                                                        .background(MaterialTheme.colorScheme.primary)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                                 val dayLabels = listOf("一", "二", "三", "四", "五", "六", "日")
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -563,6 +601,8 @@ fun FocusTimerScreen(
                                 if (currentIdleMode == TimerMode.POMODORO) "准备专注（专注链 · 倒计时）" else "准备专注（专注链 · 正计时）"
                             isIdle && currentIdleMode == TimerMode.POMODORO -> "准备专注（番茄钟）"
                             isIdle -> "准备专注（正计时）"
+                            runtime.isScout && runtime.status == TimerStatus.PAUSED -> "侦查 · 已暂停"
+                            runtime.isScout -> "侦查中"
                             runtime.status == TimerStatus.PAUSED && runtime.phase.isBreak -> "休息 · 已暂停"
                             runtime.status == TimerStatus.PAUSED && runtime.pauseKind == PauseKind.AUTO -> "专注 · 已自动暂停"
                             runtime.status == TimerStatus.PAUSED -> "专注 · 已暂停"
@@ -673,7 +713,8 @@ fun FocusTimerScreen(
                                         fontFeatureSettings = "tnum"
                                     )
                                 )
-                                val showRound = runtime.status != TimerStatus.RESERVING &&
+                                val showRound = !runtime.isScout &&
+                                    runtime.status != TimerStatus.RESERVING &&
                                     config.breakEnabled &&
                                     ((isIdle && currentIdleMode == TimerMode.POMODORO) || (!isIdle && runtime.mode == TimerMode.POMODORO))
                                 if (showRound && (runtime.completedFocusRounds > 0 || !isIdle)) {
@@ -754,17 +795,7 @@ fun FocusTimerScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Button(
-                                        onClick = {
-                                            val needPrompt = config.chainAutoMonitorEnabled &&
-                                                config.monitorMode == AppMonitorMode.WHITELIST &&
-                                                config.whitelistPackages.isEmpty() &&
-                                                !config.emptyWhitelistPrompted
-                                            if (needPrompt) {
-                                                showEmptyWhitelistPrompt = true
-                                            } else {
-                                                viewModel.startChainFocus()
-                                            }
-                                        },
+                                        onClick = { requestStartFocus(TimerTrack.CHAIN) },
                                         modifier = Modifier
                                             .fillMaxWidth(0.72f)
                                             .height(48.dp)
@@ -781,19 +812,30 @@ fun FocusTimerScreen(
                                         Spacer(Modifier.width(6.dp))
                                         Text("预约 ${config.reservationMinutes} 分钟后")
                                     }
+                                    TextButton(onClick = viewModel::startScout) {
+                                        Text("${config.scoutMinutes} 分钟侦查")
+                                    }
                                 }
                             }
 
                             isIdle -> {
-                                Button(
-                                    onClick = viewModel::startFreeFocus,
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.68f)
-                                        .height(48.dp)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("开始专注")
+                                    Button(
+                                        onClick = { requestStartFocus(TimerTrack.FREE) },
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.68f)
+                                            .height(48.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("开始专注")
+                                    }
+                                    TextButton(onClick = viewModel::startScout) {
+                                        Text("${config.scoutMinutes} 分钟侦查")
+                                    }
                                 }
                             }
 
@@ -916,7 +958,7 @@ fun FocusTimerScreen(
                                         )
                                     },
                                     leadingIcon = {
-                                        Icon(Icons.Outlined.Label, null, Modifier.size(18.dp))
+                                        Icon(Icons.AutoMirrored.Outlined.Label, null, Modifier.size(18.dp))
                                     }
                                 )
                                 AssistChip(
@@ -953,6 +995,14 @@ fun FocusTimerScreen(
                         onToggle = { settingsExpanded = !settingsExpanded },
                         summary = cfgSummary
                     ) {
+                        MinuteStepperRow(
+                            label = "侦查时长",
+                            value = config.scoutMinutes,
+                            unit = "分钟",
+                            min = 1,
+                            max = 15,
+                            onChange = viewModel::setScoutMinutes
+                        )
                         MinuteStepperRow(
                             label = "预约倒计时",
                             value = config.reservationMinutes,
@@ -1074,6 +1124,19 @@ fun FocusTimerScreen(
                             }
                         }
 
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        SettingSwitchRow(
+                            title = "专注链就位确认",
+                            subtitle = "开始专注链前弹出就位提示确认",
+                            checked = config.isChainReadyConfirmEnabled,
+                            onCheckedChange = viewModel::setChainReadyConfirm
+                        )
+                        SettingSwitchRow(
+                            title = "每日打卡就位确认",
+                            subtitle = "开始每日打卡前弹出就位提示确认",
+                            checked = config.freeReadyConfirmEnabled,
+                            onCheckedChange = viewModel::setFreeReadyConfirm
+                        )
                         HorizontalDivider(Modifier.padding(vertical = 4.dp))
                         SettingSwitchRow(
                             title = "计时时屏幕常亮",
@@ -1254,7 +1317,7 @@ fun FocusTimerScreen(
                 TextButton(onClick = {
                     showEmptyWhitelistPrompt = false
                     viewModel.markEmptyWhitelistPrompted()
-                    viewModel.startChainFocus()
+                    requestStartFocus(TimerTrack.CHAIN, skipWhitelistPrompt = true)
                 }) { Text("仅息屏专注") }
             }
         )
@@ -1330,7 +1393,45 @@ fun FocusTimerScreen(
         )
     }
 
-    ui.pendingCheckIn?.let { prompt ->
+    readyConfirmTrack?.let { track ->
+        val taskLabel = ui.draftLinked?.title ?: ui.draftLabel.takeIf { it.isNotBlank() }
+        FocusReadyConfirmDialog(
+            track = track,
+            cue = chain?.cue,
+            taskLabel = taskLabel,
+            onDismiss = { readyConfirmTrack = null },
+            onConfirm = {
+                readyConfirmTrack = null
+                if (track == TimerTrack.CHAIN) viewModel.startChainFocus()
+                else viewModel.startFreeFocus()
+            }
+        )
+    }
+
+    ui.pendingScoutDone?.let { prompt ->
+        FocusScoutDoneDialog(
+            prompt = prompt,
+            onStartFormal = {
+                viewModel.dismissScoutDone()
+                requestStartFocus(prompt.track)
+            },
+            onScoutAgain = {
+                viewModel.dismissScoutDone()
+                viewModel.startScout()
+            },
+            onDismiss = viewModel::dismissScoutDone
+        )
+    }
+
+    ui.pendingReflection?.let { prompt ->
+        FocusReflectionDialog(
+            prompt = prompt,
+            onSave = viewModel::submitReflection,
+            onSkip = viewModel::dismissReflection
+        )
+    }
+
+    if (ui.pendingReflection == null) ui.pendingCheckIn?.let { prompt ->
         val kindName = if (prompt.linkedType == FocusTimerSessionEntity.LINK_ASSIGNMENT) "作业" else "待办"
         AlertDialog(
             onDismissRequest = viewModel::dismissCheckIn,

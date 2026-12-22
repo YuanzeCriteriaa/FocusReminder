@@ -31,6 +31,9 @@ class FocusTimerLogicTest {
     @Test
     fun `默认配置与边界裁剪正确`() {
         val def = FocusTimerConfig()
+        assertEquals(5, def.scoutMinutes)
+        assertTrue(def.isChainReadyConfirmEnabled)
+        assertFalse(def.freeReadyConfirmEnabled)
         assertEquals(3, def.singlePauseLimitMinutes)
         assertEquals(15, def.roundPauseLimitMinutes)
         assertEquals(15, def.reservationMinutes)
@@ -256,5 +259,86 @@ class FocusTimerLogicTest {
         assertEquals(10 * 60_000L, stats.todayMillis)
         assertEquals(30 * 60_000L, stats.yesterdayMillis)
         assertEquals(3, stats.currentStreakDays)
+    }
+
+    @Test
+    fun `分格进度条按每5分钟一格且受3到12格上下限约束`() {
+        // 15 分钟 -> 3 格，已完成 12 分钟 -> 1.0, 1.0, 0.4
+        val s15 = FocusTimerLogic.computeSegmentedProgress(12 * 60_000L, 15 * 60_000L)
+        assertEquals(3, s15.size)
+        assertEquals(1f, s15[0], 0.001f)
+        assertEquals(1f, s15[1], 0.001f)
+        assertEquals(0.4f, s15[2], 0.001f)
+
+        // 30 分钟 -> 6 格
+        assertEquals(6, FocusTimerLogic.computeSegmentedProgress(0L, 30 * 60_000L).size)
+        // 10 分钟 -> 下限 3 格
+        assertEquals(3, FocusTimerLogic.computeSegmentedProgress(0L, 10 * 60_000L).size)
+        // 120 分钟 -> 上限 12 格
+        assertEquals(12, FocusTimerLogic.computeSegmentedProgress(60 * 60_000L, 120 * 60_000L).size)
+    }
+
+    @Test
+    fun `切科提示-连续同主题触发且忽略未分类`() {
+        val now = 10_000_000L
+        val sessions = listOf(
+            FocusTimerSessionEntity(
+                id = 1L, mode = FocusTimerSessionEntity.MODE_POMODORO,
+                status = FocusTimerSessionEntity.STATUS_COMPLETED,
+                label = "高数", actualDurationMillis = 25 * 60_000L,
+                startedAt = now - 3_600_000L, endedAt = now - 2_100_000L
+            ),
+            FocusTimerSessionEntity(
+                id = 2L, mode = FocusTimerSessionEntity.MODE_POMODORO,
+                status = FocusTimerSessionEntity.STATUS_COMPLETED,
+                label = "高数", actualDurationMillis = 25 * 60_000L,
+                startedAt = now - 1_800_000L, endedAt = now - 300_000L
+            )
+        )
+        assertNotNull(FocusTimerLogic.suggestSubjectSwitch(sessions, "高数", streakThreshold = 2))
+        assertNull(FocusTimerLogic.suggestSubjectSwitch(sessions, "英语", streakThreshold = 2))
+        assertNull(FocusTimerLogic.suggestSubjectSwitch(sessions, "未分类", streakThreshold = 2))
+    }
+
+    @Test
+    fun `侦查任务不设暂停超时且到期不加主链不进休息`() {
+        val cfg = FocusTimerConfig(scoutMinutes = 5, breakEnabled = true, autoContinue = true)
+        val pausedScout = FocusTimerRuntimeState(
+            status = TimerStatus.PAUSED,
+            track = TimerTrack.CHAIN,
+            phase = TimerPhase.FOCUS,
+            isScout = true,
+            pausedAtMillis = 1_000_000L
+        )
+        assertNull(FocusTimerLogic.pauseTimeoutAtMillis(pausedScout, cfg))
+
+        val start = 2_000_000L
+        val end = start + 5 * 60_000L
+        val runningScout = FocusTimerRuntimeState(
+            status = TimerStatus.RUNNING,
+            track = TimerTrack.CHAIN,
+            mode = TimerMode.POMODORO,
+            phase = TimerPhase.FOCUS,
+            isScout = true,
+            startedAtMillis = start,
+            segmentStartedAtMillis = start,
+            targetDurationMillis = 5 * 60_000L,
+            completedFocusRounds = 2
+        )
+        val outcome = FocusTimerLogic.settleIfExpired(runningScout, cfg, end, nextChainIndex = 10)
+        assertNotNull(outcome)
+        assertTrue(outcome!!.scoutCompleted)
+        assertNull(outcome.completedFocusSession?.chainIndex)
+        assertNull(outcome.autoStartedNextPhase)
+        assertNull(outcome.nextState.pendingBreakPhase)
+        assertEquals(TimerStatus.IDLE, outcome.nextState.status)
+        assertEquals(2, outcome.nextState.completedFocusRounds)
+    }
+
+    @Test
+    fun `旧版配置缺少scoutMinutes与chainReadyConfirmEnabled时安全回退`() {
+        val old = FocusTimerConfig(scoutMinutes = 0, chainReadyConfirmEnabled = null).effective()
+        assertEquals(5, old.scoutMinutes)
+        assertTrue(old.isChainReadyConfirmEnabled)
     }
 }

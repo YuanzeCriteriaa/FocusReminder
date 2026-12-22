@@ -27,6 +27,14 @@ class FocusTimerRepository(
 
     suspend fun deleteSession(id: Long) = sessionDao.delete(id)
 
+    suspend fun updateSessionReflection(sessionId: Long, reflection: String?) {
+        val clean = reflection?.trim()?.takeIf { it.isNotEmpty() }
+        sessionDao.updateReflection(sessionId, clean)
+    }
+
+    suspend fun loadRecentCompleted(limit: Int = 5): List<FocusTimerSessionEntity> =
+        sessionDao.loadRecentCompleted(limit)
+
     suspend fun countSessions(): Int = sessionDao.count()
 
     // ===== 专注链 =====

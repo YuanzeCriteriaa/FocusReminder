@@ -80,12 +80,16 @@ data class FocusTimerConfig(
     val roundsBeforeLongBreak: Int = 4,
     val breakEnabled: Boolean = true,
     val autoContinue: Boolean = false,
+    val scoutMinutes: Int = 5,
     val reservationMinutes: Int = 15,
     val singlePauseLimitMinutes: Int = 3,
     val roundPauseLimitMinutes: Int = 15,
     /** 联动监控预设 ID；null 表示不联动。 */
     val linkedPresetId: String? = null,
     val keepScreenOn: Boolean = false,
+    /** 专注链开始前是否弹出「就位确认」；使用可空布尔避免 Gson 读取旧版 JSON 时把缺失字段反序列化为 false。 */
+    val chainReadyConfirmEnabled: Boolean? = true,
+    val freeReadyConfirmEnabled: Boolean = false,
     val chainAutoMonitorEnabled: Boolean = true,
     val freeAutoMonitorEnabled: Boolean = false,
     val monitorMode: AppMonitorMode = AppMonitorMode.WHITELIST,
@@ -103,6 +107,7 @@ data class FocusTimerConfig(
             shortBreakMinutes = shortBreakMinutes.coerceIn(1, 60),
             longBreakMinutes = longBreakMinutes.coerceIn(1, 120),
             roundsBeforeLongBreak = roundsBeforeLongBreak.coerceIn(2, 12),
+            scoutMinutes = (if (scoutMinutes <= 0) 5 else scoutMinutes).coerceIn(1, 15),
             reservationMinutes = reservationMinutes.coerceIn(5, 30),
             singlePauseLimitMinutes = single,
             roundPauseLimitMinutes = round,
@@ -114,6 +119,14 @@ data class FocusTimerConfig(
                 .distinct(),
             whitelistLabels = safeOrDefault(whitelistLabels, emptyMap())
         )
+    }
+
+    val isChainReadyConfirmEnabled: Boolean
+        get() = chainReadyConfirmEnabled ?: true
+
+    fun isReadyConfirmEnabledFor(track: TimerTrack): Boolean = when (track) {
+        TimerTrack.CHAIN -> isChainReadyConfirmEnabled
+        TimerTrack.FREE -> freeReadyConfirmEnabled
     }
 
     fun isAutoMonitorEnabledFor(track: TimerTrack): Boolean = when (track) {
@@ -148,6 +161,8 @@ data class FocusTimerRuntimeState(
     val track: TimerTrack = TimerTrack.CHAIN,
     val mode: TimerMode = TimerMode.POMODORO,
     val phase: TimerPhase = TimerPhase.FOCUS,
+    /** 是否为轻量侦查任务（不计入主链 #N、不触发裁决、不切预设、不启用自动暂停）。 */
+    val isScout: Boolean = false,
     val chainId: Long? = null,
     val chainName: String? = null,
     val checkinGoalIds: List<Long> = emptyList(),
@@ -210,6 +225,19 @@ data class PendingCheckInPrompt(
     val linkedType: String,
     val linkedId: Long,
     val linkedTitle: String
+)
+
+data class PendingReflectionPrompt(
+    val sessionId: Long,
+    val title: String,
+    val durationMinutes: Long,
+    val switchSubjectHint: String? = null,
+    val checkInPrompt: PendingCheckInPrompt? = null
+)
+
+data class PendingScoutDonePrompt(
+    val track: TimerTrack = TimerTrack.CHAIN,
+    val durationMinutes: Int = 5
 )
 
 data class CheckinGoalProgress(

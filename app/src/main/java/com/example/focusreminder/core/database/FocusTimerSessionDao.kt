@@ -16,6 +16,12 @@ interface FocusTimerSessionDao {
     @Query("DELETE FROM focus_timer_session WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("UPDATE focus_timer_session SET reflection = :reflection WHERE id = :id")
+    suspend fun updateReflection(id: Long, reflection: String?)
+
+    @Query("SELECT * FROM focus_timer_session WHERE status = 'COMPLETED' ORDER BY endedAt DESC LIMIT :limit")
+    suspend fun loadRecentCompleted(limit: Int): List<FocusTimerSessionEntity>
+
     @Query("SELECT * FROM focus_timer_session ORDER BY startedAt DESC")
     fun observeAll(): Flow<List<FocusTimerSessionEntity>>
 
