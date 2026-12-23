@@ -50,4 +50,4 @@
 4. **升号同步验收**：按 `X.Y.Z` 与一包一号更新 `app/build.gradle.kts`；`AcceptanceConfig.kt` 追加本版节，`AcceptanceConfigTest.kt` 同步 `versionCode`。
 5. **单测与打包**：跑 `:app:testDebugUnitTest`（100% 通过）与 `:app:assembleDebug`（本机可用 `.tmp-build-runner\run-and-notify.ps1` 后台跑完弹窗提醒）。
 6. **真机装包与验收**：`adb install -r` 覆盖安装并重开无障碍服务；有文字清单则装机即复核并回填标头；在「设置 → 验收助手」完成本版勾选验收。
-7. **交接提交打标**：更新 `HANDOFF.md` 顶部记录变更/决策/坑点/验收结论，Git 提交并打附注标签 `vX.Y.Z`（节点完成及时压缩上下文或收尾）。
+7. **交接提交打标**：更新 `HANDOFF.md` 顶部记录变更/决策/坑点/验收结论，并同步更新 `README.md` 标题版本号（如有新功能、权限、依赖或 DB 版本变动一并补齐正文）；统一 Git 提交、打附注标签 `vX.Y.Z` 并推送到远端（`git push origin master --follow-tags`；节点完成及时压缩上下文或收尾）。
