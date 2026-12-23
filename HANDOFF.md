@@ -1,8 +1,8 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
-## v2.17.0：AI 助手专注支持与上下文切回修复（2026-12-23，**已构建暂未装机**，code 67）
+## v2.17.0：AI 助手专注支持与上下文切回修复（2026-12-23，**真机验收通过**，code 67）
 
-> 承接 `v2.16.1` 定稿的 AI 助手专注支持方案；**不改数据库表结构（维持 DB v21）**，未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt` 及两条固化通知渠道，不动 `v2.18.0` 专注链结构重做。按「一包一号」升至 **v2.17.0（versionCode 67）**，因未带数据线暂未覆装真机（OPPO `3B163300JX500000` 仍停留在 `v2.16.0 / code 65`），先行提交打标推送；后续拿到数据线后可直接跳升覆装 `v2.17.0（code 67）`（三版均维持 `DB v21`），并在验收助手中一并补勾 `v66` 与 `v67` 两节。
+> 承接 `v2.16.1` 定稿的 AI 助手专注支持方案；**不改数据库表结构（维持 DB v21）**，未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt` 及两条固化通知渠道，不动 `v2.18.0` 专注链结构重做。按「一包一号」升至 **v2.17.0（versionCode 67）**，已从 `v2.16.0（code 65）` 直接跳升覆装 OPPO 真机（`3B163300JX500000`，`lastUpdateTime=2026-12-23 13:44:18`）并完成真机验收（`v67` `7/7`、`v66` `5/5`；顺手补验 `v65` 至 `4/7`）。
 
 - **根因修复：专注页发消息后切回「监控」与全局快照偏差**：
   - **根因**：`AiSessionRepository` 入库 `contextModule?.name` 为 `"FOCUS"`，但 `AiChatViewModel.parseContextTab` 此前在同一 `firstOrNull` 中忽略大小写同时比对 `name` 与 `route`；因 `MONITOR("focus", "监控")` 排在 `FOCUS("focusPlaceholder", "专注")` 之前，回读 `"FOCUS"` 误命中 `MONITOR.route` 并在第 2 轮起把 `"MONITOR"` 回写覆盖 DB。
@@ -28,7 +28,13 @@
 - **构建与单测（日志 `%TEMP%\fr-gradle-v2170.log`）**：
   - 串行 `:app:testDebugUnitTest :app:assembleDebug`（`BUILD SUCCESSFUL in 4m 21s`，48 tasks：18 executed / 30 up-to-date）：单测 33 套件 / **184 例全绿**（0 失败 / 0 错误 / 0 跳过）；APK `74,812,689 B`（`2026-12-23 11:40:53`）；**Kotlin 编译警告与错误为 0**（仅 3 行 Gradle/AGP 既有选项提示）。
   - **踩坑记录**：经 Desktop Commander Remote MCP 对大文件 `AiProposalCard.kt` 执行单次超大 `edit_block`（~680 行）可能在中继排队超时失败；改用多次串行 `write_file(mode="append")` 分块追加并校验定义唯一性后稳定落盘。
-  - **待办（装机后）**：覆装 `v2.17.0（code 67）` 后在系统设置重开「时账」无障碍服务；抽验专注页 `✨` 多轮对话保持「专注」、4 项专注提案（含忙态拦截与「确认并前往」预填跳转）；在「设置 → 验收助手」一并补勾 `v66` 与 `v67` 节。
+  - **真机装机与验收（2026-12-23，OPPO `3B163300JX500000` / PLJ110）**：
+    - 直接由 `v2.16.0（65）` 跳升覆装 `v2.17.0（67）`（`Success`，`lastUpdateTime=2026-12-23 13:44:18`），无崩溃日志，更新自检 PASS（4 项）、通知渠道 `18/18`、`MonitorAccessibilityService` 已启用。
+    - **`v2.17.0（67）` 验收助手 `7/7`**：`v67_db_ok`（AUTO，`user_version=21`）、`v67_context_fix`（2 轮对话、切换参考日期至明天、历史抽屉重进均保持「专注」，新建重置为「专注 · 今天」）、`v67_snapshot_and_log`（快照读取准确；补录卡片、微调弹窗与 4 秒撤销均通过；`23:50` 未来时间由 AI 模型层拒答，客户端表单红字由单测覆盖）、`v67_goal_and_chain`（新建打卡项与改专注链提示/时长合并卡、微调弹窗与 4 秒撤销均通过；清零 `#N/#A` 被拒）、`v67_prepare_jump`（专注 `45:00` + `物理作业` 与 5 分钟侦查意图「确认并前往」预填跳转、底部引导条及不自动开表均通过；侦查运行态下忙态 `忙` 标签与 `计时中，请先结束当前专注` / `确认写入（0 项）` 拦截通过；预约/待休息/待裁决忙态及预约引导由 `ProposalRegistryTest` 单测兜底）、`v67_text_audit`、`v67_tests`。
+    - **`v2.16.1（66）` 验收助手 `5/5`**：空闲态与侦查运行态点击顶栏「专注」正常弹出「用法速查」、副标题/空白不误触、轨道卡片无新增常驻小字，全部条目已勾选。
+    - **`v2.16.0（65）` 验收助手 `4/7`**：本轮顺手补验 `v65_ready_confirm`（默认开关 `chain=true / free=false`、编辑弹窗字段「就位提示（选填）」、就位确认弹窗与取消保持 `IDLE`、设置开关可见；触发一次性空白名单提示并点选「仅息屏专注」，`emptyWhitelistPrompted` 变为 `true`）。剩余 3 项（`v65_segmented_progress`、`v65_scout_task`、`v65_reflection_and_switch`）因需肉眼查看或真实等待，留待日常使用顺手验收。
+    - **观察记录**：输入包裹 `<user_data>` 后，偏机械的英文协议指令句式（如 `Generate 3 proposals: ...`）可能被 `deepseek-flash` 误判为注入并拒答；改用自然第一人称口语正常生成提案。后续若日常中文对话出现误拒再调优 `AiChatPromptBuilder`。
+    - **收尾状态**：已删除测试 AI 会话（保留原有真实会话）、还原专注配置为 `FREE / STOPWATCH / 25 分 / 不计入` 并清空草稿标签；确认 `stay_on_while_plugged_in = 0`、`TIMER_STATUS = IDLE`、无障碍服务保持启用，并清理 `.tmp-accept-v2170` 及手机 `/sdcard` 临时文件。
 - **UI 改版前期调研与原型（2026-12-23，仅只读排查 + 临时原型，未改 Kotlin 代码）**：
   - **现状摸底**：全仓 78 处弹窗（`AlertDialog` 43 / 自定义 `Dialog` 31 / `DatePickerDialog` 4，`ModalBottomSheet` 0）；`TopAppBar` 0、`OutlinedCard` 0、`FilterChip` 99、硬编码 `Color(0x...)` 103 处；`core/ui/` 仅 4 文件，`Theme.kt`（64 行）缺少 `Shapes` 与 `Typography`；圆角散落十余种尺寸；底栏 6 Tab 偏挤，顶栏滚动行为与 `✨` 位置不统一（记账/日历副标题仍为静态说明）；`AssignmentEditorDialog` 编辑态无「取消」且 `dismissButton` 为无确认直接删除。
   - **3 合 1 离线对比原型**：已生成 `.tmp-ui-v3/theme-compare.html`（已过 `node --check`，未提交，双击离线打开），支持 A/B/C 三列并排与单机精看、亮/暗色、`390px/360px` 宽度、方案 B 动态色模拟（绿/莫兰迪蓝/暖陶土）、专注/记账/AI 对话/组件总览与 6 Tab 底栏联动，以及 `BottomSheet` vs 居中 `AlertDialog` 对比：
@@ -38,7 +44,7 @@
   - **红线与顺序建议（待新会话拍板）**：**勿碰**强提醒大卡（`RemoteViews` XML，防 ColorOS 撤卡）、4 张桌面小组件（Glance）、已验证手势/动画（拖动让位双模式、AI 避开左边缘 `36dp` 右滑抽屉、日视图切日回顶、`CollapsibleCard` 整卡热区与默认波纹、专注顶栏无水波纹隐藏入口）及既有业务/文案禁区。建议顺序：拿到数据线先覆装 `v2.17.0` 补勾 `v66/v67` 并截全页亮暗基准图 → 新会话拍板风格并落地 `core/ui/theme/` 共用 Token（`Shapes` / `Typography` / `LocalFocusSemanticColors`）、统一 `PageHeader`（`✨` 恒最右）与高危弹窗修复 → 配合 `v2.18.0` 专注链导图重做落地新视觉，其余模块按切片翻新；版本号待定（纯视觉顺延 `v2.19.0+`，若合体为全站视觉 + 导图 + 信息架构换代再启用 `v3.0.0` 并同步更新 `AGENTS.md`）。
 - **下一步**：另开新会话推进 `v2.18.0（code 68）` 专注链结构重做（详见下方 `v2.16.1` 节已定稿方案），或先新开会话基于 `.tmp-ui-v3/theme-compare.html` 拍板 UI 设计系统 Token。
 
-## v2.16.1：专注页标题隐藏入口与用法速查弹窗（2026-12-22，**已构建暂未装机**，code 66）
+## v2.16.1：专注页标题隐藏入口与用法速查弹窗（2026-12-22，**已随 v2.17.0 跳升验收通过**，code 66）
 
 > 承接 `v2.16.0` 留待后续的轻交互；**不改数据库表结构（维持 DB v21）**，未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt` 及两条固化通知渠道，轨道卡片无新增常驻小字。按「一包一号」升至 **v2.16.1（versionCode 66）**，因未带数据线暂未覆装真机（OPPO `3B163300JX500000` 仍停留在 `v2.16.0 / code 65`），先行提交打标收尾；后续拿到数据线后可直接跳升覆装 `v2.17.0（code 67）`（两版均维持 `DB v21`），并在验收助手中一并补勾 `v66` 节。
 
@@ -54,7 +60,7 @@
   - `settings/acceptance/AcceptanceConfigTest.kt` 同步 `current.versionCode` 为 `66L` 并补齐 `byVersionCode(66)` 断言。
 - **构建与单测（日志 `fr-gradle-v2161.log`）**：
   - 串行 `:app:testDebugUnitTest`（33 套件 / **181 例全绿**，0 失败 / 0 错误 / 0 跳过，2m 16s）与 `:app:assembleDebug`（21s，APK `74,714,385 B`，`2026-12-22 09:16:01`）均 `BUILD SUCCESSFUL`，**编译警告与错误为 0**。
-  - **待办（装机后）**：覆装后在系统设置重开「时账」无障碍服务；在空闲/计时中/预约态抽验顶栏「专注」标题无水波纹打开「用法速查」；在「设置 → 验收助手」补勾 `v66` 节。
+  - **装机与验收**：已于 `2026-12-23` 随 `v2.17.0（code 67）` 直接跳升覆装真机完成验收，`v66` 节 `5/5` 全部勾选（详见上方 `v2.17.0` 节）。
 - **留待后续（已定稿，另开新会话按顺序实现）**：
   - **`v2.17.0（code 67）` AI 助手专注支持**（保持 `DB v21`）：
     - **问题排查与修复**：修复「从专注页点 `✨` 进入显示正确，发完消息变成监控，且生成的提案也是日历」的问题（优先排查 `AiSessionEntity` / `AiSessionRepository` / `AiChatViewModel` / `AiModels` 空会话首次入库与回读时的枚举映射或回退）。
