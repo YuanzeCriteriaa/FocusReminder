@@ -21,6 +21,7 @@ import com.example.focusreminder.focustimer.data.PendingCheckInPrompt
 import com.example.focusreminder.focustimer.data.PendingReflectionPrompt
 import com.example.focusreminder.focustimer.data.PendingScoutDonePrompt
 import com.example.focusreminder.focustimer.data.TimerMode
+import com.example.focusreminder.focustimer.data.TimerStatus
 import com.example.focusreminder.focustimer.data.TimerTrack
 import java.time.Instant
 import java.time.LocalDate
@@ -302,6 +303,73 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setDraftSelection(label: String, linked: FocusLinkedItem?) {
         _ui.update { it.copy(draftLabel = label.trim(), draftLinked = linked) }
+    }
+
+    /**
+     * 消费来自 AI 助手的预填草稿请求（v2.17.0 方案 B）：
+     * 仅预填视图/自由计时参数/草稿标签与绑定事项，不自动开表、不覆写专注链默认配置。
+     */
+    fun applyPrefill(request: FocusTimerPrefillRequest) {
+        val current = _ui.value
+        val runtime = current.runtime
+        if (runtime.status.isActiveOrPending || runtime.pendingBreakPhase != null) {
+            viewModelScope.launch {
+                controller.emitMessage(
+                    when {
+                        runtime.status.isPendingVerdict -> "有待裁决记录，请先处理"
+                        runtime.status == TimerStatus.RESERVING -> "预约中，暂不覆盖草稿"
+                        runtime.status == TimerStatus.RUNNING || runtime.status == TimerStatus.PAUSED ->
+                            "计时中，暂不覆盖草稿"
+                        else -> "待休息，请先开始或跳过休息"
+                    }
+                )
+            }
+            return
+        }
+
+        val targetTrack = when {
+            request.intent == FocusPrepareIntent.RESERVE -> TimerTrack.CHAIN
+            request.track != null -> request.track
+            else -> current.effectiveTrack
+        }
+        viewModelScope.launch {
+            controller.updateConfig { cfg ->
+                var next = cfg.copy(lastTrack = targetTrack)
+                if (targetTrack == TimerTrack.FREE) {
+                    if (request.freeNoCheckin != null) {
+                        next = next.copy(freeNoCheckin = request.freeNoCheckin)
+                    }
+                    if (request.checkinGoalId != null && current.checkinGoals.any { it.id == request.checkinGoalId }) {
+                        next = next.copy(selectedCheckinGoalId = request.checkinGoalId, freeNoCheckin = false)
+                    }
+                    if (request.freeMode != null) {
+                        next = next.copy(freeMode = request.freeMode)
+                    }
+                    val effectiveMode = request.freeMode ?: next.freeMode
+                    if (effectiveMode == TimerMode.POMODORO && request.focusMinutes != null) {
+                        next = next.copy(focusMinutes = request.focusMinutes.coerceIn(1, 240))
+                    }
+                }
+                next
+            }
+            if (request.label != null || request.linkedItem != null) {
+                _ui.update { cur ->
+                    cur.copy(
+                        draftLabel = request.label?.trim().orEmpty(),
+                        draftLinked = request.linkedItem
+                    )
+                }
+            }
+            val cfg = current.config.effective()
+            when (request.intent) {
+                FocusPrepareIntent.SCOUT ->
+                    controller.emitMessage("已填好侦查草稿，点击「${cfg.scoutMinutes} 分钟侦查」开始")
+                FocusPrepareIntent.RESERVE ->
+                    controller.emitMessage("已填好预约草稿，点击「预约 ${cfg.reservationMinutes} 分钟后」开始")
+                FocusPrepareIntent.START_FOCUS ->
+                    controller.emitMessage("已填好专注草稿，确认后点击开始")
+            }
+        }
     }
 
     fun refreshLinkableOptions() {

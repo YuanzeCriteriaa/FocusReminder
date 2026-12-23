@@ -13,13 +13,14 @@ object ContextSnapshotBuilder {
     const val SEVEN_DAYS_MILLIS = 7L * 24L * 60L * 60L * 1000L
 
     fun build(
-        activeTab: AiContextTab,
+        activeTab: AiContextTab?,
         nowMillis: Long,
         recentLimit: Int = DEFAULT_RECENT_LIMIT,
         transactions: List<BookTransactionEntity> = emptyList(),
         events: List<CalendarEventEntity> = emptyList(),
         todos: List<TodoEntity> = emptyList(),
-        focusSummary: String = ""
+        focusSummary: String = "",
+        focusContextBlock: String = ""
     ): AiContextSnapshot {
         val safeLimit = recentLimit.coerceIn(1, 50)
         val windowStart = nowMillis - SEVEN_DAYS_MILLIS
@@ -95,7 +96,8 @@ object ContextSnapshotBuilder {
             bookkeeping7dSummary = bkSummary,
             monitor7dSummary = monitorSummary,
             schedule7dSummary = schedSummary,
-            focus7dSummary = focusSummary
+            focus7dSummary = focusSummary,
+            focusContextBlock = focusContextBlock
         )
     }
 

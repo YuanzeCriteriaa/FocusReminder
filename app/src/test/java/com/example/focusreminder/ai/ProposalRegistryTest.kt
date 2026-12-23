@@ -5,7 +5,17 @@ import com.example.focusreminder.core.database.BookAccountEntity
 import com.example.focusreminder.core.database.BookCategoryEntity
 import com.example.focusreminder.core.database.BookTransactionEntity
 import com.example.focusreminder.core.database.CalendarEventEntity
+import com.example.focusreminder.core.database.FocusChainEntity
+import com.example.focusreminder.core.database.FocusCheckinGoalEntity
+import com.example.focusreminder.core.database.FocusTimerSessionEntity
 import com.example.focusreminder.core.database.TodoEntity
+import com.example.focusreminder.focustimer.data.FocusTimerConfig
+import com.example.focusreminder.focustimer.data.FocusTimerRuntimeState
+import com.example.focusreminder.focustimer.data.TimerPhase
+import com.example.focusreminder.focustimer.data.TimerStatus
+import com.example.focusreminder.focustimer.data.TimerTrack
+import com.example.focusreminder.focustimer.ui.FocusPrepareIntent
+import com.example.focusreminder.focustimer.ui.FocusTimerPrefillRequest
 import com.google.gson.JsonObject
 import java.time.ZoneId
 import kotlinx.coroutines.runBlocking
@@ -387,5 +397,198 @@ class ProposalRegistryTest {
         )
         assertTrue(prompt.contains("2026-12-18 15:08"))
         assertTrue(prompt.contains("严禁排在当前真实时间之前"))
+    }
+
+    @Test
+    fun `专注提案：补录校验与撤销、打卡项增改撤销、专注链改设置且回滚绝不覆盖计数`() = runBlocking {
+        val nowMillis = java.time.LocalDateTime.of(2026, 12, 22, 16, 0)
+            .atZone(zone).toInstant().toEpochMilli()
+
+        val sessions = linkedMapOf<Long, FocusTimerSessionEntity>()
+        val goals = linkedMapOf(
+            1L to FocusCheckinGoalEntity(id = 1L, name = "学习", dailyTargetMinutes = 15, sortOrder = 0)
+        )
+        var chain = FocusChainEntity(
+            id = 1L,
+            name = "主专注链",
+            cue = "旧提示",
+            defaultMode = FocusTimerSessionEntity.MODE_POMODORO,
+            defaultDurationMinutes = 25,
+            mainCount = 7,
+            mainMax = 10,
+            auxCount = 3,
+            auxMax = 5
+        )
+        var nextSessionId = 10L
+        var nextGoalId = 1L
+        var runtime = FocusTimerRuntimeState(status = TimerStatus.IDLE)
+        var lastPrefill: FocusTimerPrefillRequest? = null
+
+        val sessionHandler = FocusSessionProposalHandler(
+            loadCheckinGoals = { goals.values.toList() },
+            insertSession = { e ->
+                val id = ++nextSessionId
+                sessions[id] = e.copy(id = id)
+                id
+            },
+            deleteSession = { id -> sessions.remove(id) },
+            clock = { nowMillis },
+            zoneId = zone
+        )
+        val goalHandler = FocusCheckinGoalProposalHandler(
+            loadAllGoals = { goals.values.toList() },
+            findGoal = { id -> goals[id] },
+            saveGoal = { g ->
+                val id = if (g.id > 0L) g.id else ++nextGoalId
+                goals[id] = g.copy(id = id)
+                id
+            },
+            deleteGoal = { id -> goals.remove(id) }
+        )
+        val chainHandler = FocusChainProposalHandler(
+            findChain = { id -> if (id == chain.id) chain else null },
+            loadDefaultChain = { chain },
+            loadAllGoals = { goals.values.toList() },
+            saveChain = { c ->
+                chain = c
+                c.id
+            }
+        )
+        val prepareHandler = FocusPrepareProposalHandler(
+            loadRuntime = { runtime },
+            loadAllGoals = { goals.values.toList() },
+            dispatchPrefill = { req -> lastPrefill = req },
+            clearPrefill = { lastPrefill = null }
+        )
+        val registry = ProposalRegistry(listOf(sessionHandler, goalHandler, chainHandler, prepareHandler))
+
+        // 1. 校验非法补录（未来时间、时长 0）与仅含禁用计数键的专注链提案
+        val badSession = ProposalItem(
+            id = "bad_s",
+            type = ProposalItem.TYPE_FOCUS_SESSION,
+            payload = JsonObject().apply {
+                addProperty("startAt", "2026-12-22 17:00")
+                addProperty("durationMinutes", 0)
+            }
+        )
+        val badChainOnlyCount = ProposalItem(
+            id = "bad_c",
+            type = ProposalItem.TYPE_FOCUS_CHAIN,
+            action = ProposalItem.ACTION_UPDATE,
+            targetId = 1L,
+            payload = JsonObject().apply { addProperty("mainCount", 0) }
+        )
+        val badRes = registry.validateAll(listOf(badSession, badChainOnlyCount))
+        assertFalse(badRes["bad_s"]!!.canCommit)
+        assertFalse(badRes["bad_c"]!!.canCommit)
+
+        // 2. 正常提交：补录 + 新建打卡项 + 修改专注链（混入伪造 mainCount=0 应被忽略）
+        val goodItems = listOf(
+            ProposalItem(
+                id = "fs1",
+                type = ProposalItem.TYPE_FOCUS_SESSION,
+                title = "背单词",
+                payload = JsonObject().apply {
+                    addProperty("startAt", "2026-12-22 14:00")
+                    addProperty("durationMinutes", 30)
+                    addProperty("checkinGoalName", "学习")
+                }
+            ),
+            ProposalItem(
+                id = "fg1",
+                type = ProposalItem.TYPE_FOCUS_CHECKIN_GOAL,
+                action = ProposalItem.ACTION_CREATE,
+                title = "读论文",
+                payload = JsonObject().apply {
+                    addProperty("name", "读论文")
+                    addProperty("dailyTargetMinutes", 40)
+                }
+            ),
+            ProposalItem(
+                id = "fc1",
+                type = ProposalItem.TYPE_FOCUS_CHAIN,
+                action = ProposalItem.ACTION_UPDATE,
+                targetId = 1L,
+                payload = JsonObject().apply {
+                    addProperty("cue", "戴上耳机")
+                    addProperty("defaultDurationMinutes", 45)
+                    addProperty("mainCount", 0)
+                    addProperty("auxCount", 0)
+                }
+            )
+        )
+        val refs = registry.commitSelected(goodItems, nowMillis)
+        assertEquals(3, refs.size)
+        assertEquals(1, sessions.size)
+        assertEquals("[1]", sessions.values.first().checkinGoalIdsJson)
+        assertEquals(2, goals.size)
+        assertEquals("戴上耳机", chain.cue)
+        assertEquals(45, chain.defaultDurationMinutes)
+        assertEquals(7, chain.mainCount)
+        assertEquals(3, chain.auxCount)
+
+        // 模拟撤销窗口期内主链计数推进到 #8
+        chain = chain.copy(mainCount = 8, auxCount = 4)
+
+        // 3. 回滚：补录删除、新建打卡项删除、专注链仅还原常规设置，#8/#4 保持不动
+        registry.rollbackAll(refs)
+        assertTrue(sessions.isEmpty())
+        assertEquals(1, goals.size)
+        assertEquals("旧提示", chain.cue)
+        assertEquals(25, chain.defaultDurationMinutes)
+        assertEquals(8, chain.mainCount)
+        assertEquals(4, chain.auxCount)
+
+        // 4. 准备专注：待休息态拦截；空闲态预填预约自动归入专注链且不覆写模式/时长；回滚仅清空预填
+        runtime = FocusTimerRuntimeState(status = TimerStatus.IDLE, pendingBreakPhase = TimerPhase.SHORT_BREAK)
+        val prep = ProposalItem(
+            id = "fp1",
+            type = ProposalItem.TYPE_FOCUS_PREPARE,
+            title = "写物理作业",
+            payload = JsonObject().apply {
+                addProperty("track", "FREE")
+                addProperty("intent", "RESERVE")
+                addProperty("durationMinutes", 50)
+            }
+        )
+        val busyCheck = registry.validateSingle(prep)
+        assertFalse(busyCheck.canCommit)
+        assertTrue(busyCheck.warnings.any { it.code == ProposalWarning.CODE_TIMER_BUSY })
+
+        runtime = FocusTimerRuntimeState(status = TimerStatus.IDLE)
+        val prepRefs = registry.commitSelected(listOf(prep), nowMillis)
+        assertEquals(1, prepRefs.size)
+        assertEquals(TimerTrack.CHAIN, lastPrefill?.track)
+        assertEquals(FocusPrepareIntent.RESERVE, lastPrefill?.intent)
+        assertEquals(null, lastPrefill?.focusMinutes)
+        registry.rollbackAll(prepRefs)
+        assertEquals(null, lastPrefill)
+
+        // 5. 快照构建验证：包含状态、计数与受控长度
+        val snapText = FocusContextSnapshotBuilder.build(
+            config = FocusTimerConfig(),
+            runtime = runtime,
+            chains = listOf(chain),
+            goals = goals.values.toList(),
+            sessions = listOf(
+                FocusTimerSessionEntity(
+                    id = 1L,
+                    mode = FocusTimerSessionEntity.MODE_POMODORO,
+                    status = FocusTimerSessionEntity.STATUS_COMPLETED,
+                    label = "高数",
+                    reflection = "搞懂了洛必达法则",
+                    actualDurationMillis = 25 * 60_000L,
+                    startedAt = nowMillis - 30 * 60_000L,
+                    endedAt = nowMillis - 5 * 60_000L
+                )
+            ),
+            nowMillis = nowMillis,
+            zoneId = zone
+        )
+        assertTrue(snapText.contains("空闲"))
+        assertTrue(snapText.contains("主链 #8"))
+        assertTrue(snapText.contains("高数"))
+        assertTrue(snapText.contains("洛必达法则"))
+        assertTrue(snapText.length <= FocusContextSnapshotBuilder.DEFAULT_MAX_CHARS)
     }
 }

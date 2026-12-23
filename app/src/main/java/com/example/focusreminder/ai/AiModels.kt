@@ -14,6 +14,19 @@ enum class AiContextTab(val route: String, val label: String) {
         fun fromRoute(route: String?): AiContextTab {
             return entries.firstOrNull { it.route == route } ?: MONITOR
         }
+
+        /**
+         * 解析持久化或外部传入的模块标识：
+         * 先精确匹配枚举名（如 "FOCUS" -> FOCUS），再精确匹配路由（如 "focus" -> MONITOR），
+         * 避免 v2.9.21 保留的 MONITOR("focus") 与 FOCUS 枚举名在忽略大小写时发生碰撞。
+         */
+        fun fromRaw(raw: String?): AiContextTab? {
+            val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return entries.firstOrNull { it.name == trimmed }
+                ?: entries.firstOrNull { it.route == trimmed }
+                ?: entries.firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
+                ?: entries.firstOrNull { it.route.equals(trimmed, ignoreCase = true) }
+        }
     }
 }
 
@@ -71,17 +84,23 @@ data class AiRecentRecordSummary(
 )
 
 data class AiContextSnapshot(
-    val activeTab: AiContextTab,
+    val activeTab: AiContextTab?,
     val generatedAtMillis: Long,
     val recentRecords: List<AiRecentRecordSummary> = emptyList(),
     val bookkeeping7dSummary: String = "",
     val monitor7dSummary: String = "",
     val schedule7dSummary: String = "",
-    val focus7dSummary: String = ""
+    val focus7dSummary: String = "",
+    /** 专注模块只读快照正文（仅选中「专注」上下文时填充，由 Prompt 层单独包裹 <user_data> 隔离）。 */
+    val focusContextBlock: String = ""
 ) {
     fun toPromptSummaryBlock(): String {
         val sb = StringBuilder()
-        sb.appendLine("当前页面: ${activeTab.label} (${activeTab.route})")
+        if (activeTab != null) {
+            sb.appendLine("当前页面: ${activeTab.label} (${activeTab.route})")
+        } else {
+            sb.appendLine("当前页面: 全局")
+        }
         if (bookkeeping7dSummary.isNotBlank()) sb.appendLine("近7天记账: $bookkeeping7dSummary")
         if (monitor7dSummary.isNotBlank()) sb.appendLine("近7天监控: $monitor7dSummary")
         if (schedule7dSummary.isNotBlank()) sb.appendLine("近7天日程/待办/作业: $schedule7dSummary")

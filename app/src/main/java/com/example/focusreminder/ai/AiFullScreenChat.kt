@@ -480,6 +480,7 @@ fun AiFullScreenChat(
                                     destination = viewModel.resolveDestination(msg),
                                     accounts = state.accounts,
                                     categories = state.categories,
+                                    checkinGoals = state.checkinGoals,
                                     onToggleItem = { pid ->
                                         viewModel.toggleProposalSelection(msg.id, pid)
                                     },
@@ -717,6 +718,7 @@ private fun AssistantMessageBlock(
     destination: ProposalDestination?,
     accounts: List<com.example.focusreminder.core.database.BookAccountEntity>,
     categories: List<com.example.focusreminder.core.database.BookCategoryEntity>,
+    checkinGoals: List<com.example.focusreminder.core.database.FocusCheckinGoalEntity>,
     onToggleItem: (proposalId: String) -> Unit,
     onSaveEditedItem: (ProposalItem) -> Unit,
     onCommit: () -> Unit,
@@ -793,6 +795,7 @@ private fun AssistantMessageBlock(
                 destination = destination,
                 accounts = accounts,
                 categories = categories,
+                checkinGoals = checkinGoals,
                 onToggleItem = onToggleItem,
                 onSaveEditedItem = onSaveEditedItem,
                 onCommit = onCommit,

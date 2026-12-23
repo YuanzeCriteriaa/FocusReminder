@@ -74,6 +74,10 @@ data class ProposalItem(
         const val TYPE_LEDGER = "ledger"
         const val TYPE_SCHEDULE = "schedule"
         const val TYPE_TODO = "todo"
+        const val TYPE_FOCUS_SESSION = "focus_session"
+        const val TYPE_FOCUS_CHECKIN_GOAL = "focus_checkin_goal"
+        const val TYPE_FOCUS_CHAIN = "focus_chain"
+        const val TYPE_FOCUS_PREPARE = "focus_prepare"
     }
 }
 
@@ -95,6 +99,7 @@ data class ProposalWarning(
         const val CODE_SCHEDULE_CONFLICT = "SCHEDULE_CONFLICT"
         const val CODE_EXACT_ALARM_DENIED = "EXACT_ALARM_DENIED"
         const val CODE_PAST_TIME = "PAST_TIME"
+        const val CODE_TIMER_BUSY = "TIMER_BUSY"
         const val CODE_UNKNOWN_TYPE = "UNKNOWN_TYPE"
         const val CODE_INVALID_FIELD = "INVALID_FIELD"
     }

@@ -61,6 +61,8 @@ class FocusTimerRepository(
 
     suspend fun findChain(id: Long): FocusChainEntity? = chainDao.findChainById(id)
 
+    suspend fun loadAllChains(): List<FocusChainEntity> = chainDao.loadAllChains()
+
     suspend fun saveChain(chain: FocusChainEntity): Long =
         chainDao.upsertChain(chain.copy(updatedAt = System.currentTimeMillis()))
 
@@ -109,6 +111,11 @@ class FocusTimerRepository(
     // ===== 每日打卡项 =====
 
     fun observeCheckinGoals(): Flow<List<FocusCheckinGoalEntity>> = chainDao.observeCheckinGoals()
+
+    suspend fun loadAllCheckinGoals(): List<FocusCheckinGoalEntity> = chainDao.loadAllCheckinGoals()
+
+    suspend fun findCheckinGoal(id: Long): FocusCheckinGoalEntity? =
+        chainDao.loadAllCheckinGoals().firstOrNull { it.id == id }
 
     suspend fun ensureDefaultCheckinGoal(): List<FocusCheckinGoalEntity> = seedMutex.withLock {
         val existing = chainDao.loadAllCheckinGoals()

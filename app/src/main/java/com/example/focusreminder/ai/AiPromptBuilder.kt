@@ -18,12 +18,15 @@ object AiPromptBuilder {
         return raw.orEmpty().trim().take(MAX_HABIT_MEMORY_CHARS)
     }
 
-    fun wrapUntrustedUserData(rawText: String): String {
-        val clipped = rawText.trim().take(MAX_USER_INPUT_CHARS)
-        val escaped = clipped
+    fun escapeUserDataTags(rawText: String): String {
+        return rawText
             .replace("<user_data>", "&lt;user_data&gt;")
             .replace("</user_data>", "&lt;/user_data&gt;")
-        return "<user_data>\n$escaped\n</user_data>"
+    }
+
+    fun wrapUntrustedUserData(rawText: String): String {
+        val clipped = rawText.trim().take(MAX_USER_INPUT_CHARS)
+        return "<user_data>\n${escapeUserDataTags(clipped)}\n</user_data>"
     }
 
     fun buildSystemPrompt(
@@ -38,6 +41,7 @@ object AiPromptBuilder {
             AiContextTab.FOCUS -> "侧重专注：结合专注状态与疲劳度给出短时专注或休息建议，必要时引导跳转。"
             AiContextTab.STATS -> "侧重统计回顾：提炼近7天时间与花费规律，给出可执行微调建议。"
             AiContextTab.SETTINGS -> "侧重配置与习惯说明：协助整理个人习惯备注（200字内）或解答当前模块用法。"
+            null -> "侧重全局：根据用户描述跨模块提供建议或整理待确认操作。"
         }
 
         return buildString {

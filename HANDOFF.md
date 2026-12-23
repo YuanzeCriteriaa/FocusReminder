@@ -1,5 +1,36 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.17.0：AI 助手专注支持与上下文切回修复（2026-12-23，**已构建暂未装机**，code 67）
+
+> 承接 `v2.16.1` 定稿的 AI 助手专注支持方案；**不改数据库表结构（维持 DB v21）**，未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt` 及两条固化通知渠道，不动 `v2.18.0` 专注链结构重做。按「一包一号」升至 **v2.17.0（versionCode 67）**，因未带数据线暂未覆装真机（OPPO `3B163300JX500000` 仍停留在 `v2.16.0 / code 65`），先行提交打标推送；后续拿到数据线后可直接跳升覆装 `v2.17.0（code 67）`（三版均维持 `DB v21`），并在验收助手中一并补勾 `v66` 与 `v67` 两节。
+
+- **根因修复：专注页发消息后切回「监控」与全局快照偏差**：
+  - **根因**：`AiSessionRepository` 入库 `contextModule?.name` 为 `"FOCUS"`，但 `AiChatViewModel.parseContextTab` 此前在同一 `firstOrNull` 中忽略大小写同时比对 `name` 与 `route`；因 `MONITOR("focus", "监控")` 排在 `FOCUS("focusPlaceholder", "专注")` 之前，回读 `"FOCUS"` 误命中 `MONITOR.route` 并在第 2 轮起把 `"MONITOR"` 回写覆盖 DB。
+  - **修复**：`ai/AiModels.kt` 新增 `AiContextTab.fromRaw(raw)`（先精确匹配枚举名，再精确匹配路由，最后才忽略大小写兜底），`AiChatViewModel.parseContextTab` 切至 `fromRaw`。仅发过 1 轮的历史会话自动恢复为「专注」；已发 2 轮及以上被覆写为 `"MONITOR"` 的旧会话手动点胶囊切回即可（不改库）。
+  - **关联隐患修复**：`AiContextSnapshot.activeTab` 与 `ContextSnapshotBuilder.build` 改为可空，`AppContainer.kt` 移除 `contextModule ?: AiContextTab.MONITOR` 回退，全局对话快照正确标注「当前页面: 全局」。
+- **专注数据快照与 `<user_data>` 防注入隔离**：
+  - `ai/FocusProposalHandlers.kt` 新增 `FocusContextSnapshotBuilder`（限长 `1500` 字、单条回想截断 `60` 字）：包含实时状态（含空闲/计时/暂停/预约/待休息/待裁决）、今日有效专注总时长与次数、专注链（`#N`/`#A` 只读展示、就位提示、默认模式/时长、计入打卡）、每日打卡项（进度与连胜）、最近 `8` 条已完成记录（含一句话回想）。
+  - `core/di/AppContainer.kt` **仅在选中 `AiContextTab.FOCUS` 上下文时**拉取近 90 天记录构建快照；`ai/AiPromptBuilder.kt` 抽出 `escapeUserDataTags`，`ai/AiChatPromptBuilder.kt` 将 `focusContextBlock` 单独包裹 `<user_data>` 并转义嵌套标签（避免被用户输入 2000 字截断影响）。
+- **4 项专注提案（`ProposalRegistry`）与微调弹窗**：
+  - 新增 `ai/FocusProposalHandlers.kt` 并在 `AppContainer.kt` 注册，同步扩展 `ai/AiProtocolModels.kt`（4 个 `TYPE_FOCUS_*` 常量 + `CODE_TIMER_BUSY`）、`ai/AiChatPromptBuilder.kt`、`ai/AiProposalCard.kt`（徽标/摘要/4 个 `AlertDialog` 微调弹窗）与 `ai/AiFullScreenChat.kt` / `ai/AiChatViewModel.kt`（透传 `checkinGoals`）：
+    1. **补录专注记录（`focus_session`）**：仅支持新增，校验时长 `1–1440` 分钟且开始时间不晚于当前时间，支持 4 秒撤销删除，不加主链 `#N`。
+    2. **每日打卡项（`focus_checkin_goal`）**：支持新增与修改（名称非空、门槛 `1–720` 分钟），禁止删除；4 秒撤销支持删新建或还原修改前快照。
+    3. **专注链常规设置（`focus_chain`）**：仅支持 `update`，仅改名称/就位提示/默认模式/默认时长/计入打卡项 5 项；忽略并提示禁用计数键；**回滚时先重读数据库最新行**，仅还原 5 个字段，绝不覆盖窗口期内可能变化的 `#N`/`#A` 计数。
+    4. **准备专注（`focus_prepare`，方案 B 预填跳转）**：新增 `focustimer/ui/FocusTimerNavigation.kt`，复用 `AiAssistantNavigation` + `ShellNavigation` 跳回专注页；`FocusTimerViewModel.applyPrefill` 仅预填视图/自由计时参数/草稿标签与绑定事项，**不自动开表、不覆写专注链默认配置**；侦查/预约跳转后弹底部提示条引导点击对应按钮；进行中/预约/待裁决/**待休息**态均拦截提示。卡片仅含该项时确认按钮显示「确认并前往 / 准备中…」，确认后直接关闭 AI 页跳转且不弹 4 秒撤销条；混选 ①②③ 时先落库再跳转并提示已写入数量，回滚仅清空未消费预填。
+  - **硬红线**：Prompt 与 Handler 双重约束禁止修改或清零 `#N`/`#A`、禁止代选或绕过「下必为例」裁决、禁止直接删除历史记录/打卡项/判例。
+  - `focustimer/data/FocusTimerRepository.kt` 补充 `loadAllChains`、`loadAllCheckinGoals`、`findCheckinGoal`（复用既有 DAO）。
+- **文字清单与复核回改**：
+  - 新增 `docs/text-audit/v2.17.0-新增与更改文字.md`（共 96 条），预填 19 处精简/口径统一建议稿并经用户全部采纳（其余 77 处保持），已原位回改 `AiProposalCard.kt`（5 处）、`FocusProposalHandlers.kt`（10 处，并顺手修正清单 1 处原文列）与 `FocusTimerViewModel.kt`（4 处），标头回填 `已复核（2026-12-23）：已回改 19 处，其余 77 处保持`。全仓 `app/src` 检索 19 处旧文案命中 **0** 处。
+- **版本、验收与单测**：
+  - `app/build.gradle.kts` 升至 `versionCode = 67`、`versionName = "2.17.0"`。
+  - `settings/acceptance/AcceptanceConfig.kt` 追加 `v67`（`2.17.0`）节（1 AUTO `CHECK_DB` + 6 MANUAL）；`AcceptanceConfigTest.kt` 同步 `current.versionCode = 67L` 与 `byVersionCode(67)`。
+  - `AiBaseTest.kt` 新增 `fromRaw` 防碰撞与全局/专注快照 `<user_data>` 隔离用例（+2）；`ProposalRegistryTest.kt` 新增 4 项专注提案校验/撤销/计数保护/忙态拦截与快照构建用例（+1）。
+- **构建与单测（日志 `%TEMP%\fr-gradle-v2170.log`）**：
+  - 串行 `:app:testDebugUnitTest :app:assembleDebug`（`BUILD SUCCESSFUL in 4m 21s`，48 tasks：18 executed / 30 up-to-date）：单测 33 套件 / **184 例全绿**（0 失败 / 0 错误 / 0 跳过）；APK `74,812,689 B`（`2026-12-23 11:40:53`）；**Kotlin 编译警告与错误为 0**（仅 3 行 Gradle/AGP 既有选项提示）。
+  - **踩坑记录**：经 Desktop Commander Remote MCP 对大文件 `AiProposalCard.kt` 执行单次超大 `edit_block`（~680 行）可能在中继排队超时失败；改用多次串行 `write_file(mode="append")` 分块追加并校验定义唯一性后稳定落盘。
+  - **待办（装机后）**：覆装 `v2.17.0（code 67）` 后在系统设置重开「时账」无障碍服务；抽验专注页 `✨` 多轮对话保持「专注」、4 项专注提案（含忙态拦截与「确认并前往」预填跳转）；在「设置 → 验收助手」一并补勾 `v66` 与 `v67` 节。
+- **下一步**：另开新会话推进 `v2.18.0（code 68）` 专注链结构重做（详见下方 `v2.16.1` 节已定稿方案）。
+
 ## v2.16.1：专注页标题隐藏入口与用法速查弹窗（2026-12-22，**已构建暂未装机**，code 66）
 
 > 承接 `v2.16.0` 留待后续的轻交互；**不改数据库表结构（维持 DB v21）**，未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt` 及两条固化通知渠道，轨道卡片无新增常驻小字。按「一包一号」升至 **v2.16.1（versionCode 66）**，因未带数据线暂未覆装真机（OPPO `3B163300JX500000` 仍停留在 `v2.16.0 / code 65`），先行提交打标收尾；后续拿到数据线后可直接跳升覆装 `v2.17.0（code 67）`（两版均维持 `DB v21`），并在验收助手中一并补勾 `v66` 节。

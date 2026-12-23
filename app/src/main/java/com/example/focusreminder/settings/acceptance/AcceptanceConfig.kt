@@ -1357,6 +1357,56 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.17.0",
+            versionCode = 67,
+            summary = "AI 助手专注支持与上下文切回修复",
+            items = listOf(
+                CheckItem(
+                    id = "v67_db_ok",
+                    title = "数据库可打开且 user_version = 21（未改表结构）",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v67_context_fix",
+                    title = "专注页点 ✨ 进入发消息后保持「专注」，不再切回「监控」",
+                    kind = CheckKind.MANUAL,
+                    hint = "从专注页点右上角 ✨ 发 2 轮消息并切换一次参考日期，确认左下胶囊始终显示「专注 · …」，历史抽屉重进也保持「专注」。",
+                ),
+                CheckItem(
+                    id = "v67_snapshot_and_log",
+                    title = "AI 能读取专注状态与记录，支持补录专注记录与 4 秒撤销",
+                    kind = CheckKind.MANUAL,
+                    hint = "询问今日专注或补录「刚才 20 分钟背单词」，确认生成「补录」提案；未来时间应报错拦住；写入后 4 秒内点「撤销」可删除。",
+                ),
+                CheckItem(
+                    id = "v67_goal_and_chain",
+                    title = "支持打卡项增改与专注链常规设置修改，且不改动 #N/#A",
+                    kind = CheckKind.MANUAL,
+                    hint = "试新增/修改每日打卡项与专注链就位提示/默认时长，确认卡片可微调且可撤销；要求清零 #N/#A 时被拒绝或忽略。",
+                ),
+                CheckItem(
+                    id = "v67_prepare_jump",
+                    title = "准备专注（方案 B）仅预填跳转不自动开表，忙态正常拦截",
+                    kind = CheckKind.MANUAL,
+                    hint = "生成「准备专注」单卡确认按钮为「确认并前往」，点击后关闭 AI 页切回专注页并填好草稿；侦查/预约有底部引导提示；计时中/预约/待休息/待裁决态拦截。",
+                ),
+                CheckItem(
+                    id = "v67_text_audit",
+                    title = "文字清单 v2.17.0 复核通过",
+                    kind = CheckKind.MANUAL,
+                    hint = "docs/text-audit/v2.17.0-新增与更改文字.md 全部过目并回填结论。",
+                ),
+                CheckItem(
+                    id = "v67_tests",
+                    title = "单测 testDebugUnitTest 与 assembleDebug 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 AcceptanceConfigTest 同步 67 与专注提案/快照/枚举映射新增用例）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

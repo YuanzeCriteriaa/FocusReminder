@@ -9,6 +9,7 @@ import com.example.focusreminder.core.database.AiMessageEntity
 import com.example.focusreminder.core.database.AiSessionEntity
 import com.example.focusreminder.core.database.BookAccountEntity
 import com.example.focusreminder.core.database.BookCategoryEntity
+import com.example.focusreminder.core.database.FocusCheckinGoalEntity
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -59,6 +60,7 @@ data class AiChatUiState(
     val rollingBackMessageId: String? = null,
     val accounts: List<BookAccountEntity> = emptyList(),
     val categories: List<BookCategoryEntity> = emptyList(),
+    val checkinGoals: List<FocusCheckinGoalEntity> = emptyList(),
     val hasAnyPendingSession: Boolean = false,
     val pendingImageFiles: List<String> = emptyList(),
     val isStagingImages: Boolean = false,
@@ -136,7 +138,13 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    private val metaFlow = combine(_accounts, _categories) { accs, cats -> accs to cats }
+    private val checkinGoalsFlow: StateFlow<List<FocusCheckinGoalEntity>> =
+        container.focusTimerRepository.observeCheckinGoals()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val metaFlow = combine(_accounts, _categories, checkinGoalsFlow) { accs, cats, goals ->
+        Triple(accs, cats, goals)
+    }
 
     private val imageDraftFlow = combine(_pendingImageFiles, _isStagingImages, _imageSendMode) { files, staging, mode ->
         ImageDraftSlice(files, staging, mode)
@@ -165,6 +173,7 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
             rollingBackMessageId = draft.rollingBackId,
             accounts = meta.first,
             categories = meta.second,
+            checkinGoals = meta.third,
             hasAnyPendingSession = core.sessions.any { it.hasPendingProposals },
             pendingImageFiles = img.pendingFiles,
             isStagingImages = img.isStaging,
@@ -447,13 +456,26 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
             _committingMessageId.value = null
             result.fold(
                 onSuccess = { outcome ->
-                    _snackbarEvents.tryEmit(
-                        AiChatSnackbarEvent.CommittedWithUndo(
-                            messageId = messageId,
-                            count = outcome.committedRefs.size,
-                            summary = "已写入 ${outcome.committedRefs.size} 项"
+                    val hasPrepare = outcome.committedRefs.any { it.type == ProposalItem.TYPE_FOCUS_PREPARE }
+                    val dbWriteCount = outcome.committedRefs.count { it.type != ProposalItem.TYPE_FOCUS_PREPARE }
+                    if (hasPrepare) {
+                        if (dbWriteCount > 0) {
+                            container.focusTimerController.emitMessage("已写入 $dbWriteCount 项并准备好专注")
+                        }
+                        withContext(Dispatchers.Main) {
+                            AiAssistantNavigation.navigateToDestination(
+                                ProposalDestination(route = AiContextTab.FOCUS.route)
+                            )
+                        }
+                    } else {
+                        _snackbarEvents.tryEmit(
+                            AiChatSnackbarEvent.CommittedWithUndo(
+                                messageId = messageId,
+                                count = outcome.committedRefs.size,
+                                summary = "已写入 ${outcome.committedRefs.size} 项"
+                            )
                         )
-                    )
+                    }
                 },
                 onFailure = { err ->
                     _snackbarEvents.tryEmit(
@@ -512,12 +534,7 @@ class AiChatViewModel(application: Application) : AndroidViewModel(application) 
         super.onCleared()
     }
 
-    private fun parseContextTab(raw: String?): AiContextTab? {
-        if (raw.isNullOrBlank()) return null
-        return AiContextTab.entries.firstOrNull {
-            it.name.equals(raw, ignoreCase = true) || it.route.equals(raw, ignoreCase = true)
-        }
-    }
+    private fun parseContextTab(raw: String?): AiContextTab? = AiContextTab.fromRaw(raw)
 
     private fun todayIso(): String = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
 

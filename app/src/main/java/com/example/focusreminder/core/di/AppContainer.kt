@@ -10,6 +10,11 @@ import com.example.focusreminder.ai.AiImageStore
 import com.example.focusreminder.ai.AiPromptContextBundle
 import com.example.focusreminder.ai.AiSessionRepository
 import com.example.focusreminder.ai.ContextSnapshotBuilder
+import com.example.focusreminder.ai.FocusChainProposalHandler
+import com.example.focusreminder.ai.FocusCheckinGoalProposalHandler
+import com.example.focusreminder.ai.FocusContextSnapshotBuilder
+import com.example.focusreminder.ai.FocusPrepareProposalHandler
+import com.example.focusreminder.ai.FocusSessionProposalHandler
 import com.example.focusreminder.ai.LedgerProposalHandler
 import com.example.focusreminder.ai.OpenAiCompatibleClient
 import com.example.focusreminder.ai.ProposalRegistry
@@ -262,6 +267,13 @@ class AppContainer(context: Context) {
                 TodoProposalHandler.fromRepository(
                     context = appContext,
                     todoRepository = todoRepository
+                ),
+                FocusSessionProposalHandler.fromRepository(focusTimerRepository),
+                FocusCheckinGoalProposalHandler.fromRepository(focusTimerRepository),
+                FocusChainProposalHandler.fromRepository(focusTimerRepository),
+                FocusPrepareProposalHandler.fromController(
+                    controller = focusTimerController,
+                    repository = focusTimerRepository
                 )
             ),
             transactionRunner = { block -> database.withTransaction { block() } }
@@ -282,12 +294,31 @@ class AppContainer(context: Context) {
                 val todos = todoRepository.loadAll()
                 val accounts = bookkeepingRepository.loadAccounts().filter { !it.archived }.map { it.name }
                 val categories = bookkeepingRepository.loadCategories().filter { !it.archived }.map { it.name }
+                val focusContextBlock = if (contextModule == AiContextTab.FOCUS) {
+                    runCatching {
+                        val focusWindowStart = nowMillis - 90L * 24L * 60L * 60L * 1000L
+                        FocusContextSnapshotBuilder.build(
+                            config = focusTimerController.config.value,
+                            runtime = focusTimerController.runtime.value,
+                            chains = focusTimerRepository.loadAllChains(),
+                            goals = focusTimerRepository.loadAllCheckinGoals(),
+                            sessions = focusTimerRepository.loadSessionsBetween(
+                                focusWindowStart,
+                                nowMillis + 86_400_000L
+                            ),
+                            nowMillis = nowMillis
+                        )
+                    }.getOrDefault("")
+                } else {
+                    ""
+                }
                 val snapshot = ContextSnapshotBuilder.build(
-                    activeTab = contextModule ?: AiContextTab.MONITOR,
+                    activeTab = contextModule,
                     nowMillis = nowMillis,
                     transactions = transactions,
                     events = events,
-                    todos = todos
+                    todos = todos,
+                    focusContextBlock = focusContextBlock
                 )
                 AiPromptContextBundle(
                     snapshot = snapshot,

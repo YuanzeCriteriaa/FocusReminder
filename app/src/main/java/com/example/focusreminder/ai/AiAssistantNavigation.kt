@@ -67,6 +67,10 @@ object AiAssistantNavigation {
                     BookkeepingNavigation.requestMonth(YearMonth.from(parsedDate))
                 }
             }
+            AiContextTab.FOCUS.route -> {
+                // 预填请求由 FocusPrepareProposalHandler 在 commit 时写入 FocusTimerNavigation；
+                // 此处直接关闭 AI 全屏页并切回专注 Tab。
+            }
         }
         close()
         ShellNavigation.request(destination.route)

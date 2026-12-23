@@ -182,6 +182,14 @@ fun FocusTimerScreen(
         }
     }
 
+    val externalPrefill by FocusTimerNavigation.prefillRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(externalPrefill) {
+        externalPrefill?.let { req ->
+            viewModel.applyPrefill(req)
+            FocusTimerNavigation.consume()
+        }
+    }
+
     val isIdle = runtime.status == TimerStatus.IDLE
     val hasPendingBreak = isIdle && runtime.pendingBreakPhase != null
     val isSetupVisible = isIdle && !hasPendingBreak
