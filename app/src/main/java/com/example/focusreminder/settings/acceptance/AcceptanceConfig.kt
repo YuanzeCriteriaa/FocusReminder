@@ -1319,6 +1319,44 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.16.1",
+            versionCode = 66,
+            summary = "专注页标题隐藏入口与用法速查弹窗",
+            items = listOf(
+                CheckItem(
+                    id = "v66_db_ok",
+                    title = "数据库可打开且 user_version = 21（未改表结构）",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v66_guide_hidden_entry",
+                    title = "单击顶栏「专注」标题无水波纹打开用法速查弹窗",
+                    kind = CheckKind.MANUAL,
+                    hint = "在空闲、计时中与预约态分别单击左上角「专注」标题，确认无按压灰底或水波纹且正常弹出「用法速查」；点击副标题或空白处不误触。",
+                ),
+                CheckItem(
+                    id = "v66_guide_content_clean",
+                    title = "轨道卡片无新增常驻小字，速查弹窗排版清晰可滚动",
+                    kind = CheckKind.MANUAL,
+                    hint = "确认「专注链」与「每日打卡」卡片视觉与 v2.16.0 一致；弹窗内侦查时长随设置同步，点「知道了」可关闭。",
+                ),
+                CheckItem(
+                    id = "v66_text_audit",
+                    title = "文字清单 v2.16.1 复核通过",
+                    kind = CheckKind.MANUAL,
+                    hint = "docs/text-audit/v2.16.1-新增与更改文字.md 全部过目并回填结论。",
+                ),
+                CheckItem(
+                    id = "v66_tests",
+                    title = "单测 testDebugUnitTest 与 assembleDebug 全过",
+                    kind = CheckKind.MANUAL,
+                    hint = "gradlew :app:testDebugUnitTest 全绿（含 AcceptanceConfigTest 同步 66）。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

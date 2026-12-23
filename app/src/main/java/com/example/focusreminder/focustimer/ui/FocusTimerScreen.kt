@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,6 +111,7 @@ fun FocusTimerScreen(
 
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showGuideDialog by remember { mutableStateOf(false) }
     var showBindDialog by remember { mutableStateOf(false) }
     var showPresetDialog by remember { mutableStateOf(false) }
     var showCustomDuration by remember { mutableStateOf(false) }
@@ -252,7 +254,15 @@ fun FocusTimerScreen(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text("专注", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            "专注",
+                            style = MaterialTheme.typography.headlineMedium,
+                            modifier = Modifier.clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { showGuideDialog = true }
+                            )
+                        )
                         Text(
                             subtitle,
                             style = MaterialTheme.typography.bodyMedium,
@@ -1259,6 +1269,13 @@ fun FocusTimerScreen(
                 viewModel.addManualSession(startAt, dur, goalIds, label, linked)
                 showManualDialog = false
             }
+        )
+    }
+
+    if (showGuideDialog && !runtime.status.isPendingVerdict) {
+        FocusGuideDialog(
+            scoutMinutes = config.scoutMinutes,
+            onDismiss = { showGuideDialog = false }
         )
     }
 
