@@ -29,7 +29,14 @@
   - 串行 `:app:testDebugUnitTest :app:assembleDebug`（`BUILD SUCCESSFUL in 4m 21s`，48 tasks：18 executed / 30 up-to-date）：单测 33 套件 / **184 例全绿**（0 失败 / 0 错误 / 0 跳过）；APK `74,812,689 B`（`2026-12-23 11:40:53`）；**Kotlin 编译警告与错误为 0**（仅 3 行 Gradle/AGP 既有选项提示）。
   - **踩坑记录**：经 Desktop Commander Remote MCP 对大文件 `AiProposalCard.kt` 执行单次超大 `edit_block`（~680 行）可能在中继排队超时失败；改用多次串行 `write_file(mode="append")` 分块追加并校验定义唯一性后稳定落盘。
   - **待办（装机后）**：覆装 `v2.17.0（code 67）` 后在系统设置重开「时账」无障碍服务；抽验专注页 `✨` 多轮对话保持「专注」、4 项专注提案（含忙态拦截与「确认并前往」预填跳转）；在「设置 → 验收助手」一并补勾 `v66` 与 `v67` 节。
-- **下一步**：另开新会话推进 `v2.18.0（code 68）` 专注链结构重做（详见下方 `v2.16.1` 节已定稿方案）。
+- **UI 改版前期调研与原型（2026-12-23，仅只读排查 + 临时原型，未改 Kotlin 代码）**：
+  - **现状摸底**：全仓 78 处弹窗（`AlertDialog` 43 / 自定义 `Dialog` 31 / `DatePickerDialog` 4，`ModalBottomSheet` 0）；`TopAppBar` 0、`OutlinedCard` 0、`FilterChip` 99、硬编码 `Color(0x...)` 103 处；`core/ui/` 仅 4 文件，`Theme.kt`（64 行）缺少 `Shapes` 与 `Typography`；圆角散落十余种尺寸；底栏 6 Tab 偏挤，顶栏滚动行为与 `✨` 位置不统一（记账/日历副标题仍为静态说明）；`AssignmentEditorDialog` 编辑态无「取消」且 `dismissButton` 为无确认直接删除。
+  - **3 合 1 离线对比原型**：已生成 `.tmp-ui-v3/theme-compare.html`（已过 `node --check`，未提交，双击离线打开），支持 A/B/C 三列并排与单机精看、亮/暗色、`390px/360px` 宽度、方案 B 动态色模拟（绿/莫兰迪蓝/暖陶土）、专注/记账/AI 对话/组件总览与 6 Tab 底栏联动，以及 `BottomSheet` vs 居中 `AlertDialog` 对比：
+    - **A · 温润纸墨（Paper & Ink，推荐）**：暖纸底 `#F7F6F2` / 暖炭黑 `#151412` + 鼠尾草深绿 `#2F5D46`（暗 `#8CC0A3`），默认关 `dynamicColor`，`1dp` 细描边零阴影，圆角 `8/14/20/999dp`，底栏顶部 `2×16dp` 短指示条。
+    - **B · 清透色调（Soft Tonal）**：保留原生 `dynamicColor`，零描边靠 `Lowest/Low/High` 底色差区分，圆角 `10/18/24/999dp`，底栏窄胶囊指示器（改造最小、风险最低）。
+    - **C · 冷冽网格（Mono Grid）**：黑白灰高对比 + 单一冷松绿强调 `#0F766E`（暗 `#2DD4BF`），去列表卡片外壳，圆角 `6/10/16/999dp`，`56–60dp` 零胶囊薄底栏（需真机多轮像素微调）。
+  - **红线与顺序建议（待新会话拍板）**：**勿碰**强提醒大卡（`RemoteViews` XML，防 ColorOS 撤卡）、4 张桌面小组件（Glance）、已验证手势/动画（拖动让位双模式、AI 避开左边缘 `36dp` 右滑抽屉、日视图切日回顶、`CollapsibleCard` 整卡热区与默认波纹、专注顶栏无水波纹隐藏入口）及既有业务/文案禁区。建议顺序：拿到数据线先覆装 `v2.17.0` 补勾 `v66/v67` 并截全页亮暗基准图 → 新会话拍板风格并落地 `core/ui/theme/` 共用 Token（`Shapes` / `Typography` / `LocalFocusSemanticColors`）、统一 `PageHeader`（`✨` 恒最右）与高危弹窗修复 → 配合 `v2.18.0` 专注链导图重做落地新视觉，其余模块按切片翻新；版本号待定（纯视觉顺延 `v2.19.0+`，若合体为全站视觉 + 导图 + 信息架构换代再启用 `v3.0.0` 并同步更新 `AGENTS.md`）。
+- **下一步**：另开新会话推进 `v2.18.0（code 68）` 专注链结构重做（详见下方 `v2.16.1` 节已定稿方案），或先新开会话基于 `.tmp-ui-v3/theme-compare.html` 拍板 UI 设计系统 Token。
 
 ## v2.16.1：专注页标题隐藏入口与用法速查弹窗（2026-12-22，**已构建暂未装机**，code 66）
 
