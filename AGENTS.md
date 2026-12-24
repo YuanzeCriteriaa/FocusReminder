@@ -28,7 +28,7 @@
 
 - **改任何用户可见文案，先查 `docs/text-audit/` 对应清单再动代码**；改完更新清单并提醒用户复核；装机完成后主动提醒复核本版文字清单，结论回填清单标头。
 - **严禁动**：`BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt`（解析关键词耦合）；状态词、「安排到日历」、种子分类/账户/内置规则名、单测锁定文案等耦合项见 HANDOFF v2.9.20 节「保持不动」清单。
-- **每次版本验收走 App 内「验收助手」**：`AcceptanceConfig.checklists` 追加本版本节（MANUAL 项 + 触发器），`AcceptanceConfigTest` 同步 versionCode。
+- **每次版本验收走 App 内「验收助手」**：`AcceptanceConfig.checklists` 追加本版本节（MANUAL 项 + 触发器），`AcceptanceConfigTest` 同步 versionCode；验收条目面向实际操作者，采用简洁、中性的 QA 口径（动作 + 预期结果，用 `；` 分隔，保留「叶子」等界面既定术语，不写入字段名、像素值与测试类名），技术细节留在 `HANDOFF.md`。
 - **一包一号**：每次发版 versionCode +1 且版本名必变；通知渠道名系统固化，一次定好勿改。
 
 ## 版本号规则（2026-12-13 用户定稿）

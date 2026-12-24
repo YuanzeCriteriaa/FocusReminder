@@ -447,7 +447,7 @@ class ProposalRegistryTest {
         )
         val chainHandler = FocusChainProposalHandler(
             findChain = { id -> if (id == chain.id) chain else null },
-            loadDefaultChain = { chain },
+            loadActiveChain = { chain.takeIf { it.isActive } },
             loadAllGoals = { goals.values.toList() },
             saveChain = { c ->
                 chain = c
@@ -590,5 +590,38 @@ class ProposalRegistryTest {
         assertTrue(snapText.contains("高数"))
         assertTrue(snapText.contains("洛必达法则"))
         assertTrue(snapText.length <= FocusContextSnapshotBuilder.DEFAULT_MAX_CHARS)
+
+        // 6. v2.18.0 兼容：归档后无活跃链，validate 报错且快照不暴露归档链
+        chain = chain.copy(status = FocusChainEntity.STATUS_COMPLETED)
+        val noActiveCheck = registry.validateSingle(
+            ProposalItem(
+                id = "fc_no_active",
+                type = ProposalItem.TYPE_FOCUS_CHAIN,
+                action = ProposalItem.ACTION_UPDATE,
+                payload = JsonObject().apply { addProperty("cue", "新提示") }
+            )
+        )
+        assertFalse(noActiveCheck.canCommit)
+        val archivedTargetCheck = registry.validateSingle(
+            ProposalItem(
+                id = "fc_archived_target",
+                type = ProposalItem.TYPE_FOCUS_CHAIN,
+                action = ProposalItem.ACTION_UPDATE,
+                targetId = chain.id,
+                payload = JsonObject().apply { addProperty("cue", "新提示") }
+            )
+        )
+        assertFalse(archivedTargetCheck.canCommit)
+        val archivedSnap = FocusContextSnapshotBuilder.build(
+            config = FocusTimerConfig(),
+            runtime = runtime,
+            chains = listOf(chain),
+            goals = goals.values.toList(),
+            sessions = emptyList(),
+            nowMillis = nowMillis,
+            zoneId = zone
+        )
+        assertTrue(archivedSnap.contains("暂无进行中的专注链"))
+        assertFalse(archivedSnap.contains("主专注链"))
     }
 }

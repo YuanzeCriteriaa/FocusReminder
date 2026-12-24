@@ -87,17 +87,21 @@ class FocusTimerLogicTest {
         val cfg = FocusTimerConfig(singlePauseLimitMinutes = 3, roundPauseLimitMinutes = 15)
         val pausedAt = 1_000_000L
 
-        // 整轮剩余 15 分，受单次 3 分限制
+        // 整轮剩余 15 分，受单次 3 分限制（需开启严格纪律）
         val s1 = FocusTimerRuntimeState(
             status = TimerStatus.PAUSED,
             track = TimerTrack.CHAIN,
             phase = TimerPhase.FOCUS,
+            strictDiscipline = true,
             pausedAtMillis = pausedAt,
             pauseKind = PauseKind.AUTO,
             totalPausedMillisInRound = 0L
         )
         assertEquals(pausedAt + 3 * 60_000L, FocusTimerLogic.pauseTimeoutAtMillis(s1, cfg))
         assertFalse(FocusTimerLogic.isRoundPauseLimitExceeded(s1, cfg, pausedAt + 3 * 60_000L))
+
+        // 默认关闭严格纪律时不设暂停超时
+        assertNull(FocusTimerLogic.pauseTimeoutAtMillis(s1.copy(strictDiscipline = false), cfg))
 
         // 整轮已暂停 14 分，仅剩 1 分，受整轮上限限制
         val s2 = s1.copy(totalPausedMillisInRound = 14 * 60_000L)
@@ -320,6 +324,9 @@ class FocusTimerLogicTest {
             mode = TimerMode.POMODORO,
             phase = TimerPhase.FOCUS,
             isScout = true,
+            chainId = 3L,
+            nodeId = 12L,
+            nodeTitle = "刷课后题",
             startedAtMillis = start,
             segmentStartedAtMillis = start,
             targetDurationMillis = 5 * 60_000L,
@@ -329,6 +336,9 @@ class FocusTimerLogicTest {
         assertNotNull(outcome)
         assertTrue(outcome!!.scoutCompleted)
         assertNull(outcome.completedFocusSession?.chainIndex)
+        assertEquals(3L, outcome.completedFocusSession?.chainId)
+        assertEquals(12L, outcome.completedFocusSession?.nodeId)
+        assertEquals("刷课后题", outcome.completedFocusSession?.label)
         assertNull(outcome.autoStartedNextPhase)
         assertNull(outcome.nextState.pendingBreakPhase)
         assertEquals(TimerStatus.IDLE, outcome.nextState.status)

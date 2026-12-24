@@ -74,10 +74,15 @@ object FocusTimerLogic {
 
     /**
      * 专注链暂停超时时刻（受单次上限与整轮累计上限共同约束）。
-     * 仅在 track == CHAIN && phase == FOCUS && status == PAUSED 时返回非空。
+     * 仅在启用严格纪律且 track == CHAIN && phase == FOCUS && status == PAUSED 时返回非空。
      */
     fun pauseTimeoutAtMillis(state: FocusTimerRuntimeState, config: FocusTimerConfig): Long? {
-        if (state.isScout || state.status != TimerStatus.PAUSED || state.track != TimerTrack.CHAIN || state.phase != TimerPhase.FOCUS) {
+        if (state.isScout ||
+            !state.strictDiscipline ||
+            state.status != TimerStatus.PAUSED ||
+            state.track != TimerTrack.CHAIN ||
+            state.phase != TimerPhase.FOCUS
+        ) {
             return null
         }
         val eff = config.effective()
@@ -218,13 +223,17 @@ object FocusTimerLogic {
 
         return if (state.phase == TimerPhase.FOCUS) {
             if (state.isScout) {
+                val isChainScout = state.track == TimerTrack.CHAIN
                 val scoutSession = FocusTimerSessionEntity(
-                    chainId = null,
+                    chainId = if (isChainScout) state.chainId else null,
+                    nodeId = if (isChainScout) state.nodeId else null,
                     checkinGoalIdsJson = if (state.track == TimerTrack.FREE) encodeGoalIds(state.checkinGoalIds) else null,
                     trackType = FocusTimerSessionEntity.TRACK_FREE,
                     mode = FocusTimerSessionEntity.MODE_POMODORO,
                     status = FocusTimerSessionEntity.STATUS_COMPLETED,
-                    label = state.label?.trim()?.takeIf { it.isNotEmpty() } ?: "侦查任务",
+                    label = state.label?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: state.nodeTitle?.trim()?.takeIf { it.isNotEmpty() }
+                        ?: "侦查任务",
                     linkedType = state.linkedType,
                     linkedId = state.linkedId,
                     linkedTitle = state.linkedTitle,
@@ -249,11 +258,13 @@ object FocusTimerLogic {
             }
             val session = FocusTimerSessionEntity(
                 chainId = state.chainId,
+                nodeId = state.nodeId,
                 checkinGoalIdsJson = encodeGoalIds(state.checkinGoalIds),
                 trackType = state.track.toEntityTrack(),
                 mode = state.mode.toEntityMode(),
                 status = FocusTimerSessionEntity.STATUS_COMPLETED,
-                label = state.label?.trim()?.takeIf { it.isNotEmpty() },
+                label = state.label?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: state.nodeTitle?.trim()?.takeIf { it.isNotEmpty() },
                 linkedType = state.linkedType,
                 linkedId = state.linkedId,
                 linkedTitle = state.linkedTitle,

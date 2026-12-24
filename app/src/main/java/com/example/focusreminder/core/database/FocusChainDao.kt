@@ -22,11 +22,55 @@ interface FocusChainDao {
     @Query("SELECT * FROM focus_chain WHERE id = :id LIMIT 1")
     suspend fun findChainById(id: Long): FocusChainEntity?
 
+    @Query("SELECT * FROM focus_chain WHERE status = 'ACTIVE' ORDER BY updatedAt DESC, id DESC LIMIT 1")
+    fun observeActiveChain(): Flow<FocusChainEntity?>
+
+    @Query("SELECT * FROM focus_chain WHERE status = 'ACTIVE' ORDER BY updatedAt DESC, id DESC LIMIT 1")
+    suspend fun loadActiveChain(): FocusChainEntity?
+
+    @Query("SELECT * FROM focus_chain WHERE status != 'ACTIVE' ORDER BY COALESCE(archivedAt, updatedAt) DESC, id DESC")
+    fun observeArchivedChains(): Flow<List<FocusChainEntity>>
+
+    @Query("UPDATE focus_chain SET selectedNodeId = :nodeId, updatedAt = :updatedAt WHERE id = :chainId")
+    suspend fun updateSelectedNode(chainId: Long, nodeId: Long?, updatedAt: Long)
+
+    @Query("DELETE FROM focus_chain WHERE id = :id")
+    suspend fun deleteChainById(id: Long)
+
     @Query("DELETE FROM focus_chain")
     suspend fun deleteAllChains()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAllChainsBackup(items: List<FocusChainEntity>)
+
+    // ===== 导图节点（v2.18.0）=====
+
+    @Upsert
+    suspend fun upsertNode(node: FocusChainNodeEntity): Long
+
+    @Query("SELECT * FROM focus_chain_node WHERE chainId = :chainId ORDER BY sortOrder ASC, id ASC")
+    fun observeNodesByChain(chainId: Long): Flow<List<FocusChainNodeEntity>>
+
+    @Query("SELECT * FROM focus_chain_node WHERE chainId = :chainId ORDER BY sortOrder ASC, id ASC")
+    suspend fun loadNodesByChain(chainId: Long): List<FocusChainNodeEntity>
+
+    @Query("SELECT * FROM focus_chain_node WHERE id = :id LIMIT 1")
+    suspend fun findNodeById(id: Long): FocusChainNodeEntity?
+
+    @Query("DELETE FROM focus_chain_node WHERE id IN (:ids)")
+    suspend fun deleteNodesByIds(ids: List<Long>)
+
+    @Query("DELETE FROM focus_chain_node WHERE chainId = :chainId")
+    suspend fun deleteNodesByChain(chainId: Long)
+
+    @Query("SELECT * FROM focus_chain_node ORDER BY id ASC")
+    suspend fun loadAllNodesBackup(): List<FocusChainNodeEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllNodesBackup(items: List<FocusChainNodeEntity>)
+
+    @Query("DELETE FROM focus_chain_node")
+    suspend fun deleteAllNodes()
 
     // ===== 判例库 =====
 

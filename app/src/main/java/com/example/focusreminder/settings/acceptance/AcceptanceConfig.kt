@@ -1407,6 +1407,62 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.18.0",
+            versionCode = 68,
+            summary = "专注链 5D 导图与叶子步骤清单重做",
+            items = listOf(
+                CheckItem(
+                    id = "v68_db_ok",
+                    title = "数据库迁移正常（v21 → v22）",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v68_empty_and_create",
+                    title = "空态展示、新建与历史数据保留",
+                    kind = CheckKind.MANUAL,
+                    hint = "进入「专注 → 专注链」，确认为空态且未自动生成默认链；核对「专注历史」、判例库与「每日打卡」数据完整；点击「新建专注链」，确认「严格纪律」默认关闭，创建后生成同名根节点。",
+                ),
+                CheckItem(
+                    id = "v68_mindmap_and_depth",
+                    title = "导图交互与 4 层深度限制",
+                    kind = CheckKind.MANUAL,
+                    hint = "在首页折叠小窗内拖动导图，外层页面不跟随滚动；双击空白处归位至当前节点；单击节点调出操作条，验证新建子节点、同级、编辑、完成与删除；拆解至第 4 层（含根）后隐藏新建子节点按钮；展开全屏，验证双指缩放、「全景适应」与底部详情条。",
+                ),
+                CheckItem(
+                    id = "v68_checklist_and_split",
+                    title = "叶子步骤清单与拆分保留",
+                    kind = CheckKind.MANUAL,
+                    hint = "选中叶子节点，验证步骤的新增、勾选、编辑与删除；勾选最后一步后弹出「标记本节完成？」提示，不自动完结；对已有耗时或步骤的叶子新建子节点，确认提示原耗时保留于父节点汇总、原步骤转为只读；选中分支节点时「开始专注 / 预约」置灰禁用；计时中仍可直接勾选或新增当前叶子步骤。",
+                ),
+                CheckItem(
+                    id = "v68_hide_and_archive",
+                    title = "隐藏已完成与结链归档",
+                    kind = CheckKind.MANUAL,
+                    hint = "切换「隐藏已完成」，折叠态与全屏态保持同步；分支全部完成时整支隐藏，顶部进度与累计耗时仍按全量计算；全员完成时保留根节点并显示「显示已完成 / 结链完成」引导卡；结链后回到空态，进入「查看归档」可只读查看并删除。",
+                ),
+                CheckItem(
+                    id = "v68_handoff_and_discipline",
+                    title = "交接回显、侦查入口与严格纪律",
+                    kind = CheckKind.MANUAL,
+                    hint = "满 1 分钟结束专注后，回想弹窗可勾选「顺手标记…已完成」，保存后自动切至下一未完成节点；再次开始时，就位确认顶部回显「上次交接」与「下一步」；完成一轮侦查（可在设置暂调为 1 分钟），弹窗显示「+ 子节点」与「+ 步骤」；严格纪律关闭时，提前结束、放弃或取消预约不触发裁决；开启后正常触发，且不清空已完成节点。",
+                ),
+                CheckItem(
+                    id = "v68_text_audit",
+                    title = "v2.18.0 文案与排版复核",
+                    kind = CheckKind.MANUAL,
+                    hint = "文字清单已回改 37 处（其余 91 处保持）；在真机核对涉及页面，确认无错别字、异常折行或按钮挤压。",
+                ),
+                CheckItem(
+                    id = "v68_tests",
+                    title = "单元测试与调试包构建",
+                    kind = CheckKind.MANUAL,
+                    hint = "构建前已完成验证，34 套件 / 188 用例全部通过，无编译错误与警告。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

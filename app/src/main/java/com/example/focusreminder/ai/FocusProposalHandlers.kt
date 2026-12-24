@@ -180,11 +180,12 @@ object FocusContextSnapshotBuilder {
         val todayMinutes = completedToday.sumOf { it.actualDurationMillis } / 60_000L
         lines += "今日有效专注：共 ${todayMinutes} 分钟，${completedToday.size} 次"
 
-        // 3. 专注链（仅只读展示 #N/#A，严禁 AI 修改）
+        // 3. 专注链（仅展示进行中的活跃链；#N/#A 为只读计数，严禁 AI 修改）
         val goalNameById = goals.associate { it.id to it.name }
-        if (chains.isNotEmpty()) {
+        val activeChains = chains.filter { it.isActive }
+        if (activeChains.isNotEmpty()) {
             lines += "专注链（#N/#A 为只读计数，严禁修改或清零）："
-            chains.forEach { chain ->
+            activeChains.forEach { chain ->
                 val modeLabel = if (TimerMode.fromEntityMode(chain.defaultMode) == TimerMode.POMODORO) {
                     "倒计时 ${chain.defaultDurationMinutes} 分钟"
                 } else {
@@ -196,6 +197,8 @@ object FocusContextSnapshotBuilder {
                 val cueText = chain.cue?.trim()?.takeIf { it.isNotEmpty() } ?: "无"
                 lines += "- [#${chain.id}] ${chain.name} | 主链 #${chain.mainCount}(最高 ${chain.mainMax}) · 预约链 #${chain.auxCount}(最高 ${chain.auxMax}) | 就位提示：$cueText | 默认：$modeLabel | 计入打卡：$linkedText"
             }
+        } else {
+            lines += "专注链：暂无进行中的专注链"
         }
 
         // 4. 每日打卡项
@@ -657,7 +660,7 @@ private data class ChainSettingsRollbackSnapshot(
 
 class FocusChainProposalHandler(
     private val findChain: suspend (Long) -> FocusChainEntity?,
-    private val loadDefaultChain: suspend () -> FocusChainEntity,
+    private val loadActiveChain: suspend () -> FocusChainEntity?,
     private val loadAllGoals: suspend () -> List<FocusCheckinGoalEntity>,
     private val saveChain: suspend (FocusChainEntity) -> Long
 ) : ProposalHandler {
@@ -687,10 +690,27 @@ class FocusChainProposalHandler(
         }
 
         val targetId = item.targetId
-        if (targetId != null && targetId > 0L && findChain(targetId) == null) {
+        if (targetId != null && targetId > 0L) {
+            val found = findChain(targetId)
+            if (found == null) {
+                warnings += ProposalWarning(
+                    code = ProposalWarning.CODE_INVALID_FIELD,
+                    message = "未找到专注链 #$targetId",
+                    severity = ProposalWarningSeverity.ERROR
+                )
+                canCommit = false
+            } else if (!found.isActive) {
+                warnings += ProposalWarning(
+                    code = ProposalWarning.CODE_INVALID_FIELD,
+                    message = "仅支持修改进行中的专注链",
+                    severity = ProposalWarningSeverity.ERROR
+                )
+                canCommit = false
+            }
+        } else if (loadActiveChain() == null) {
             warnings += ProposalWarning(
                 code = ProposalWarning.CODE_INVALID_FIELD,
-                message = "未找到专注链 #$targetId",
+                message = "暂无进行中的专注链，请先在专注页新建",
                 severity = ProposalWarningSeverity.ERROR
             )
             canCommit = false
@@ -756,8 +776,11 @@ class FocusChainProposalHandler(
         if (!item.isUpdate) throw IllegalArgumentException("专注链仅支持修改常规设置")
 
         val existing = item.targetId?.takeIf { it > 0L }?.let { id ->
-            findChain(id) ?: throw IllegalArgumentException("未找到专注链 #$id")
-        } ?: loadDefaultChain()
+            val found = findChain(id) ?: throw IllegalArgumentException("未找到专注链 #$id")
+            if (!found.isActive) throw IllegalArgumentException("仅支持修改进行中的专注链")
+            found
+        } ?: loadActiveChain()
+            ?: throw IllegalArgumentException("暂无进行中的专注链，请先在专注页新建")
 
         val payload = item.payload
         val hasName = payload.hasAnyKey("name", "title")
@@ -853,7 +876,7 @@ class FocusChainProposalHandler(
         fun fromRepository(repository: FocusTimerRepository): FocusChainProposalHandler =
             FocusChainProposalHandler(
                 findChain = { id -> repository.findChain(id) },
-                loadDefaultChain = { repository.ensureDefaultChain() },
+                loadActiveChain = { repository.loadActiveChain() },
                 loadAllGoals = { repository.loadAllCheckinGoals() },
                 saveChain = { chain -> repository.saveChain(chain) }
             )

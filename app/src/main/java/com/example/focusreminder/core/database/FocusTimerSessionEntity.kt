@@ -38,7 +38,9 @@ data class FocusTimerSessionEntity(
     val actualDurationMillis: Long,
     val startedAt: Long,
     val endedAt: Long,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** 关联的专注链导图节点 ID（v2.18.0，DB v22，可空，不建额外索引）。 */
+    val nodeId: Long? = null
 ) {
     /** 展示名称优先取绑定事项快照，其次自由标签，最后回退「未分类」。 */
     fun displayTitle(): String =

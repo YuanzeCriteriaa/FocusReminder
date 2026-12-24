@@ -6,6 +6,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -326,8 +328,12 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                             }
                         }
                         // v2.9.22：条目区常驻 + animateContentSize——展开/收起改设置页小卡同款平滑高度动画
+                        // v2.18.0（方案 B）：小卡容器 + 标题/说明层级 + 三类行顶部左对齐统一 36dp 槽位 + 当次打勾降透明 + hint 按分号拆点
                         item(key = "cl-items-${checklist.versionCode}") {
-                            Column(modifier = Modifier.animateContentSize()) {
+                            Column(
+                                modifier = Modifier.animateContentSize(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 if (expanded) {
                                     checklist.items.forEach { item ->
                                         when (item.kind) {
@@ -337,37 +343,73 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                                                     item.id in (ui.initiallyDone[checklist.versionCode] ?: emptySet())
                                                 if (isChecked && wasInitiallyDone) {
                                                     // 已勾项收起：重进后变单行紧凑（打勾当下不收）；点击反勾恢复完整行
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .alpha(0.55f)
-                                                            .clickable { viewModel.toggleItem(checklist.versionCode, item.id) },
-                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    Surface(
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                        modifier = Modifier.fillMaxWidth(),
                                                     ) {
-                                                        Icon(
-                                                            Icons.Filled.Check,
-                                                            contentDescription = "已勾选",
-                                                            tint = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.size(18.dp),
-                                                        )
-                                                        Spacer(Modifier.width(14.dp))
-                                                        Text(item.title, style = MaterialTheme.typography.bodyMedium)
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .clickable { viewModel.toggleItem(checklist.versionCode, item.id) }
+                                                                .padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                                                                .alpha(0.55f),
+                                                            verticalAlignment = Alignment.Top,
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier.size(width = 36.dp, height = 22.dp),
+                                                                contentAlignment = Alignment.Center,
+                                                            ) {
+                                                                Icon(
+                                                                    Icons.Filled.Check,
+                                                                    contentDescription = "已勾选",
+                                                                    tint = MaterialTheme.colorScheme.primary,
+                                                                    modifier = Modifier.size(18.dp),
+                                                                )
+                                                            }
+                                                            Text(
+                                                                item.title,
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                fontWeight = FontWeight.Medium,
+                                                                modifier = Modifier.weight(1f),
+                                                            )
+                                                        }
                                                     }
                                                 } else {
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .clickable { viewModel.toggleItem(checklist.versionCode, item.id) },
-                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    Surface(
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                        modifier = Modifier.fillMaxWidth(),
                                                     ) {
-                                                        Checkbox(
-                                                            checked = isChecked,
-                                                            onCheckedChange = { viewModel.toggleItem(checklist.versionCode, item.id) },
-                                                        )
-                                                        Column {
-                                                            Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                                                            item.hint?.let {
-                                                                Text(it, style = MaterialTheme.typography.bodySmall)
+                                                        Row(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .clickable { viewModel.toggleItem(checklist.versionCode, item.id) }
+                                                                .padding(start = 6.dp, end = 12.dp, top = 10.dp, bottom = 10.dp)
+                                                                .alpha(if (isChecked) 0.55f else 1f),
+                                                            verticalAlignment = Alignment.Top,
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier.size(width = 36.dp, height = 22.dp),
+                                                                contentAlignment = Alignment.Center,
+                                                            ) {
+                                                                Checkbox(
+                                                                    checked = isChecked,
+                                                                    onCheckedChange = null,
+                                                                )
+                                                            }
+                                                            Column(
+                                                                modifier = Modifier.weight(1f),
+                                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                            ) {
+                                                                Text(
+                                                                    item.title,
+                                                                    style = MaterialTheme.typography.bodyMedium,
+                                                                    fontWeight = FontWeight.Medium,
+                                                                )
+                                                                item.hint?.takeIf { it.isNotBlank() }?.let {
+                                                                    AcceptanceHintText(it)
+                                                                }
                                                             }
                                                         }
                                                     }
@@ -383,13 +425,40 @@ fun AcceptanceDialog(onDismiss: () -> Unit) {
                                                     AcceptanceStateChecker.AutoResult.FAIL -> "●" to MaterialTheme.colorScheme.error
                                                     else -> "○" to MaterialTheme.colorScheme.onSurfaceVariant
                                                 }
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(dot, color = color, style = MaterialTheme.typography.titleMedium)
-                                                    Spacer(Modifier.width(14.dp))
-                                                    Column {
-                                                        Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                                                        result?.let {
-                                                            Text(it.detail, style = MaterialTheme.typography.bodySmall)
+                                                Surface(
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 6.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                                                        verticalAlignment = Alignment.Top,
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier.size(width = 36.dp, height = 22.dp),
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            Text(dot, color = color, style = MaterialTheme.typography.titleMedium)
+                                                        }
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            Text(
+                                                                item.title,
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                fontWeight = FontWeight.Medium,
+                                                            )
+                                                            result?.let {
+                                                                Text(
+                                                                    it.detail,
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                    lineHeight = 18.sp,
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -434,4 +503,43 @@ private fun SectionTitle(text: String) {
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
     )
+}
+
+@Composable
+private fun AcceptanceHintText(hint: String) {
+    val parts = remember(hint) {
+        hint.split('；', ';')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+    }
+    val style = MaterialTheme.typography.bodySmall
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    if (parts.size <= 1) {
+        Text(
+            text = parts.firstOrNull() ?: hint.trim(),
+            style = style,
+            color = color,
+            lineHeight = 18.sp,
+        )
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            parts.forEach { part ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(
+                        text = "· ",
+                        style = style,
+                        color = color,
+                        lineHeight = 18.sp,
+                    )
+                    Text(
+                        text = part,
+                        style = style,
+                        color = color,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
 }

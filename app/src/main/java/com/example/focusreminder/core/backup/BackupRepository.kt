@@ -22,6 +22,7 @@ import com.example.focusreminder.core.database.FocusRuleEntity
 import com.example.focusreminder.core.database.FocusSegmentEntity
 import com.example.focusreminder.core.database.AssignmentEntity
 import com.example.focusreminder.core.database.FocusChainEntity
+import com.example.focusreminder.core.database.FocusChainNodeEntity
 import com.example.focusreminder.core.database.FocusChainPrecedentEntity
 import com.example.focusreminder.core.database.FocusCheckinGoalEntity
 import com.example.focusreminder.core.database.FocusTimerSessionEntity
@@ -72,6 +73,7 @@ data class BackupPayload(
     val assignments: List<AssignmentEntity>? = null,
     val focusTimerSessions: List<FocusTimerSessionEntity>? = null,
     val focusChains: List<FocusChainEntity>? = null,
+    val focusChainNodes: List<FocusChainNodeEntity>? = null,
     val focusChainPrecedents: List<FocusChainPrecedentEntity>? = null,
     val focusCheckinGoals: List<FocusCheckinGoalEntity>? = null
 )
@@ -133,6 +135,7 @@ class BackupRepository(
         assignments = database.assignmentDao().loadAllBackup(),
         focusTimerSessions = database.focusTimerSessionDao().loadAllBackup(),
         focusChains = database.focusChainDao().loadAllChains(),
+        focusChainNodes = database.focusChainDao().loadAllNodesBackup(),
         focusChainPrecedents = database.focusChainDao().loadAllPrecedentsBackup(),
         focusCheckinGoals = database.focusChainDao().loadAllCheckinGoalsBackup()
     )
@@ -235,9 +238,10 @@ class BackupRepository(
         val todoItems = payload.todoItems
         // 旧备份没有 assignments（null）：同样保持本机作业不动。
         val assignments = payload.assignments
-        // v2.15.0 专注计时四表：旧备份缺失（null）时保持本机数据不动。
+        // v2.15.0 / v2.18.0 专注计时五表：旧备份缺失（null）时保持本机数据不动。
         val focusTimerSessions = payload.focusTimerSessions
-        val focusChains = payload.focusChains
+        val focusChains = payload.focusChains?.let { normalizeFocusChains(it) }
+        val focusChainNodes = payload.focusChainNodes
         val focusChainPrecedents = payload.focusChainPrecedents
         val focusCheckinGoals = payload.focusCheckinGoals
 
@@ -293,6 +297,10 @@ class BackupRepository(
             if (focusChains != null) {
                 database.focusChainDao().deleteAllChains()
                 database.focusChainDao().insertAllChainsBackup(focusChains)
+            }
+            if (focusChainNodes != null) {
+                database.focusChainDao().deleteAllNodes()
+                database.focusChainDao().insertAllNodesBackup(focusChainNodes)
             }
             if (focusChainPrecedents != null) {
                 database.focusChainDao().deleteAllPrecedents()
@@ -379,6 +387,33 @@ class BackupRepository(
             output.write(buffer, 0, read)
         }
         return output.toString(Charsets.UTF_8.name())
+    }
+
+    /** 兼容旧版备份缺少 focus_chain.status（Gson 可能注入 null），并保证最多 1 条活跃链。 */
+    private fun normalizeFocusChains(items: List<FocusChainEntity>): List<FocusChainEntity> {
+        fun safeStatus(raw: String?): String = when (raw?.trim()?.uppercase(Locale.ROOT)) {
+            FocusChainEntity.STATUS_COMPLETED -> FocusChainEntity.STATUS_COMPLETED
+            FocusChainEntity.STATUS_ABANDONED -> FocusChainEntity.STATUS_ABANDONED
+            else -> FocusChainEntity.STATUS_ACTIVE
+        }
+        var seenActive = false
+        val now = System.currentTimeMillis()
+        return items.map { chain ->
+            val st = safeStatus(chain.status)
+            if (st == FocusChainEntity.STATUS_ACTIVE) {
+                if (!seenActive) {
+                    seenActive = true
+                    chain.copy(status = FocusChainEntity.STATUS_ACTIVE)
+                } else {
+                    chain.copy(
+                        status = FocusChainEntity.STATUS_COMPLETED,
+                        archivedAt = chain.archivedAt ?: now
+                    )
+                }
+            } else {
+                chain.copy(status = st)
+            }
+        }
     }
 
     private fun normalizeFocusRules(

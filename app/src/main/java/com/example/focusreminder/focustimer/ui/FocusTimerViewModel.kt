@@ -6,13 +6,17 @@ import androidx.lifecycle.viewModelScope
 import com.example.focusreminder.FocusBookApplication
 import com.example.focusreminder.MonitorAccessibilityService
 import com.example.focusreminder.core.database.FocusChainEntity
+import com.example.focusreminder.core.database.FocusChainNodeEntity
 import com.example.focusreminder.core.database.FocusChainPrecedentEntity
 import com.example.focusreminder.core.database.FocusCheckinGoalEntity
 import com.example.focusreminder.core.database.FocusTimerSessionEntity
 import com.example.focusreminder.focus.preset.FocusPreset
 import com.example.focusreminder.focus.preset.TimetableFocusLink
 import com.example.focusreminder.focustimer.data.AppMonitorMode
+import com.example.focusreminder.focustimer.data.ChainNodeSummary
+import com.example.focusreminder.focustimer.data.ChainTreeSnapshot
 import com.example.focusreminder.focustimer.data.CheckinGoalProgress
+import com.example.focusreminder.focustimer.data.FocusChainTreeLogic
 import com.example.focusreminder.focustimer.data.FocusLinkedItem
 import com.example.focusreminder.focustimer.data.FocusTimerConfig
 import com.example.focusreminder.focustimer.data.FocusTimerLogic
@@ -53,6 +57,11 @@ data class FocusTimerUiState(
     val config: FocusTimerConfig = FocusTimerConfig(),
     val runtime: FocusTimerRuntimeState = FocusTimerRuntimeState(),
     val activeChain: FocusChainEntity? = null,
+    val archivedChains: List<FocusChainEntity> = emptyList(),
+    val chainNodes: List<FocusChainNodeEntity> = emptyList(),
+    val chainTree: ChainTreeSnapshot = ChainTreeSnapshot(),
+    val selectedNodeId: Long? = null,
+    val handoffReflection: String? = null,
     val precedents: List<FocusChainPrecedentEntity> = emptyList(),
     val checkinGoals: List<FocusCheckinGoalEntity> = emptyList(),
     val checkinProgress: List<CheckinGoalProgress> = emptyList(),
@@ -86,6 +95,13 @@ data class FocusTimerUiState(
             val targetId = config.selectedCheckinGoalId
             return checkinProgress.firstOrNull { it.goal.id == targetId } ?: checkinProgress.first()
         }
+
+    val selectedNode: ChainNodeSummary?
+        get() = selectedNodeId?.let { chainTree.nodesById[it] } ?: chainTree.root
+
+    val isChainTimerBusy: Boolean
+        get() = runtime.track == TimerTrack.CHAIN &&
+            (runtime.status.isActiveOrPending || runtime.pendingBreakPhase != null)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -102,13 +118,15 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
     val messages: SharedFlow<String> = controller.messages
 
     init {
-        val chainsFlow = repository.observeChains()
-        val precedentsFlow = chainsFlow
-            .map { it.firstOrNull()?.id }
-            .distinctUntilChanged()
-            .flatMapLatest { id ->
-                if (id == null) flowOf(emptyList()) else repository.observePrecedents(id)
-            }
+        val activeChainFlow = repository.observeActiveChain()
+        val archivedChainsFlow = repository.observeArchivedChains()
+        val activeChainIdFlow = activeChainFlow.map { it?.id }.distinctUntilChanged()
+        val nodesFlow = activeChainIdFlow.flatMapLatest { id ->
+            if (id == null) flowOf(emptyList()) else repository.observeNodesByChain(id)
+        }
+        val precedentsFlow = activeChainIdFlow.flatMapLatest { id ->
+            if (id == null) flowOf(emptyList()) else repository.observePrecedents(id)
+        }
 
         val promptsFlow = combine(
             controller.pendingCheckIn,
@@ -127,20 +145,29 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
             Quad(config, runtime, presetState, prompts)
         }
 
+        val chainDataFlow = combine(
+            activeChainFlow,
+            archivedChainsFlow,
+            nodesFlow,
+            precedentsFlow
+        ) { activeChain, archivedChains, nodes, precedents ->
+            Quad(activeChain, archivedChains, nodes, precedents)
+        }
+
         val dataFlow = combine(
             repository.observeAllSessions(),
-            chainsFlow,
-            repository.observeCheckinGoals(),
-            precedentsFlow
-        ) { sessions, chains, goals, precedents ->
-            Quad(sessions, chains, goals, precedents)
+            chainDataFlow,
+            repository.observeCheckinGoals()
+        ) { sessions, chainData, goals ->
+            Triple(sessions, chainData, goals)
         }
 
         viewModelScope.launch {
             combine(coreFlow, dataFlow) { core, data ->
                 val (config, runtime, presetState, prompts) = core
                 val (checkIn, reflection, scoutDone) = prompts
-                val (sessions, chains, goals, precedents) = data
+                val (sessions, chainData, goals) = data
+                val (activeChain, archivedChains, nodes, precedents) = chainData
                 val zone = ZoneId.systemDefault()
                 val today = LocalDate.now(zone)
                 val todayList = sessions.filter { s ->
@@ -150,10 +177,26 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
                     it.status == FocusTimerSessionEntity.STATUS_COMPLETED
                 }
                 val activeBlacklistCount = presetState.activePreset?.rules?.count { it.enabled } ?: 0
+                val tree = FocusChainTreeLogic.buildTreeSnapshot(nodes, sessions, activeChain?.id)
+                val resolvedSelectedId = FocusChainTreeLogic.resolveSelectedNodeId(
+                    snapshot = tree,
+                    currentSelectedId = activeChain?.selectedNodeId,
+                    hideCompleted = config.hideCompletedNodes
+                )
+                val handoff = FocusChainTreeLogic.findHandoffReflection(
+                    sessions = sessions,
+                    chainId = activeChain?.id,
+                    nodeId = resolvedSelectedId
+                )
                 _ui.value.copy(
                     config = config,
                     runtime = runtime,
-                    activeChain = chains.firstOrNull(),
+                    activeChain = activeChain,
+                    archivedChains = archivedChains,
+                    chainNodes = nodes,
+                    chainTree = tree,
+                    selectedNodeId = resolvedSelectedId,
+                    handoffReflection = handoff,
                     precedents = precedents,
                     checkinGoals = goals,
                     checkinProgress = FocusTimerLogic.computeCheckinProgress(goals, sessions, today, zone),
@@ -361,13 +404,20 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
             val cfg = current.config.effective()
+            val missingChain = targetTrack == TimerTrack.CHAIN && current.activeChain == null
             when (request.intent) {
                 FocusPrepareIntent.SCOUT ->
                     controller.emitMessage("已填好侦查草稿，点击「${cfg.scoutMinutes} 分钟侦查」开始")
                 FocusPrepareIntent.RESERVE ->
-                    controller.emitMessage("已填好预约草稿，点击「预约 ${cfg.reservationMinutes} 分钟后」开始")
+                    controller.emitMessage(
+                        if (missingChain) "请先新建专注链后再预约"
+                        else "已填好预约草稿，点击「预约 ${cfg.reservationMinutes} 分钟后」开始"
+                    )
                 FocusPrepareIntent.START_FOCUS ->
-                    controller.emitMessage("已填好专注草稿，确认后点击开始")
+                    controller.emitMessage(
+                        if (missingChain) "请先新建专注链后再开始"
+                        else "已填好专注草稿，确认后点击开始"
+                    )
             }
         }
     }
@@ -435,21 +485,51 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
 
     fun startChainFocus() {
         val current = _ui.value
+        val chain = current.activeChain
+        val selected = current.selectedNode
         val label = current.draftLabel.ifBlank { current.runtime.label.orEmpty() }.takeIf { it.isNotBlank() }
         val linked = current.draftLinked ?: current.runtime.toLinkedItem()
         viewModelScope.launch {
-            val chain = current.activeChain ?: repository.ensureDefaultChain()
-            controller.startChainFocus(chain, label, linked)
+            if (chain == null) {
+                controller.emitMessage("请先新建专注链")
+                return@launch
+            }
+            if (selected != null && !selected.isLeaf) {
+                controller.emitMessage("请选择末端叶子节点后再开始专注")
+                return@launch
+            }
+            controller.startChainFocus(
+                chain = chain,
+                label = label,
+                linked = linked,
+                nodeId = selected?.id,
+                nodeTitle = selected?.title
+            )
         }
     }
 
     fun startReservation() {
         val current = _ui.value
+        val chain = current.activeChain
+        val selected = current.selectedNode
         val label = current.draftLabel.ifBlank { current.runtime.label.orEmpty() }.takeIf { it.isNotBlank() }
         val linked = current.draftLinked ?: current.runtime.toLinkedItem()
         viewModelScope.launch {
-            val chain = current.activeChain ?: repository.ensureDefaultChain()
-            controller.startReservation(chain, label, linked)
+            if (chain == null) {
+                controller.emitMessage("请先新建专注链")
+                return@launch
+            }
+            if (selected != null && !selected.isLeaf) {
+                controller.emitMessage("请选择末端叶子节点后再预约")
+                return@launch
+            }
+            controller.startReservation(
+                chain = chain,
+                label = label,
+                linked = linked,
+                nodeId = selected?.id,
+                nodeTitle = selected?.title
+            )
         }
     }
 
@@ -467,7 +547,19 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
         } else {
             emptyList()
         }
-        viewModelScope.launch { controller.startScout(track, goalIds, label, linked) }
+        val chainId = if (track == TimerTrack.CHAIN) current.activeChain?.id else null
+        val selected = if (track == TimerTrack.CHAIN) current.selectedNode else null
+        viewModelScope.launch {
+            controller.startScout(
+                track = track,
+                checkinGoalIds = goalIds,
+                label = label,
+                linked = linked,
+                chainId = chainId,
+                nodeId = selected?.id,
+                nodeTitle = selected?.title
+            )
+        }
     }
 
     fun startFreeFocus() {
@@ -507,20 +599,298 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
         cue: String,
         defaultMode: TimerMode,
         defaultDurationMinutes: Int,
-        checkinGoalIds: List<Long>
+        checkinGoalIds: List<Long>,
+        strictDisciplineEnabled: Boolean? = null
     ) {
         viewModelScope.launch {
-            val base = _ui.value.activeChain ?: repository.ensureDefaultChain()
+            val base = _ui.value.activeChain
+            if (base == null) {
+                controller.emitMessage("暂无进行中的专注链")
+                return@launch
+            }
+            val cleanName = name.trim().ifBlank { "未命名专注链" }
             repository.saveChain(
                 base.copy(
-                    name = name.trim().ifBlank { "主专注链" },
+                    name = cleanName,
                     cue = cue.trim().takeIf { it.isNotEmpty() },
                     defaultMode = defaultMode.toEntityMode(),
                     defaultDurationMinutes = defaultDurationMinutes.coerceIn(1, 240),
-                    checkinGoalIdsJson = FocusTimerLogic.encodeGoalIds(checkinGoalIds)
+                    checkinGoalIdsJson = FocusTimerLogic.encodeGoalIds(checkinGoalIds),
+                    strictDisciplineEnabled = strictDisciplineEnabled ?: base.strictDisciplineEnabled
                 )
             )
+            if (cleanName != base.name) {
+                val rootNode = _ui.value.chainTree.root?.entity
+                if (rootNode != null && rootNode.title != cleanName) {
+                    repository.upsertNode(rootNode.copy(title = cleanName))
+                }
+            }
             controller.emitMessage("已更新专注链设置")
+        }
+    }
+
+    // ===== 专注链树与叶子步骤清单（v2.18.0）=====
+
+    fun setHideCompletedNodes(hide: Boolean) {
+        val current = _ui.value
+        viewModelScope.launch {
+            controller.updateConfig { it.copy(hideCompletedNodes = hide) }
+            val chain = current.activeChain ?: return@launch
+            val resolved = FocusChainTreeLogic.resolveSelectedNodeId(
+                snapshot = current.chainTree,
+                currentSelectedId = chain.selectedNodeId,
+                hideCompleted = hide
+            )
+            if (resolved != chain.selectedNodeId) {
+                repository.updateSelectedNode(chain.id, resolved)
+            }
+        }
+    }
+
+    fun createChain(
+        name: String,
+        cue: String,
+        defaultMode: TimerMode,
+        defaultDurationMinutes: Int,
+        checkinGoalIds: List<Long>,
+        strictDisciplineEnabled: Boolean
+    ) {
+        viewModelScope.launch {
+            val created = repository.createChainWithRoot(
+                name = name,
+                cue = cue.trim().takeIf { it.isNotEmpty() },
+                defaultMode = defaultMode.toEntityMode(),
+                defaultDurationMinutes = defaultDurationMinutes.coerceIn(1, 240),
+                checkinGoalIdsJson = FocusTimerLogic.encodeGoalIds(checkinGoalIds),
+                strictDisciplineEnabled = strictDisciplineEnabled
+            )
+            if (created == null) {
+                controller.emitMessage("已有进行中的专注链，请先结链")
+            } else {
+                controller.emitMessage("已新建专注链")
+            }
+        }
+    }
+
+    fun archiveActiveChain(completed: Boolean) {
+        val current = _ui.value
+        val chain = current.activeChain ?: return
+        viewModelScope.launch {
+            if (current.isChainTimerBusy) {
+                controller.emitMessage("计时、预约或待裁决中，暂不能结链")
+                return@launch
+            }
+            val ok = repository.archiveChain(chain.id, completed)
+            if (ok) {
+                controller.emitMessage(if (completed) "已结链并归档" else "已放弃并归档")
+            }
+        }
+    }
+
+    fun deleteArchivedChain(chainId: Long) {
+        viewModelScope.launch {
+            repository.deleteArchivedChain(chainId)
+            controller.emitMessage("已删除归档")
+        }
+    }
+
+    suspend fun loadArchivedChainSnapshot(chainId: Long): ChainTreeSnapshot = withContext(Dispatchers.IO) {
+        val nodes = repository.loadNodesByChain(chainId)
+        FocusChainTreeLogic.buildTreeSnapshot(nodes, _ui.value.allSessions, chainId)
+    }
+
+    fun selectNode(nodeId: Long) {
+        val chain = _ui.value.activeChain ?: return
+        if (nodeId !in _ui.value.chainTree.nodesById) return
+        viewModelScope.launch {
+            repository.updateSelectedNode(chain.id, nodeId)
+        }
+    }
+
+    fun selectNextIncompleteLeaf() {
+        val current = _ui.value
+        val chain = current.activeChain ?: return
+        val nextId = FocusChainTreeLogic.nextIncompleteLeaf(current.chainTree, current.selectedNodeId)
+        viewModelScope.launch {
+            if (nextId != null) {
+                repository.updateSelectedNode(chain.id, nextId)
+                val title = current.chainTree.nodesById[nextId]?.title.orEmpty()
+                controller.emitMessage("已切至「$title」")
+            } else {
+                controller.emitMessage("全部节点已完成")
+            }
+        }
+    }
+
+    fun addChildNode(parentId: Long, title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val current = _ui.value
+        val chain = current.activeChain ?: return
+        viewModelScope.launch {
+            if (!FocusChainTreeLogic.canAddChildTo(current.chainTree, parentId)) {
+                controller.emitMessage("导图最多支持 ${FocusChainTreeLogic.MAX_DEPTH} 层，可在叶子内添加步骤清单")
+                return@launch
+            }
+            val siblingsCount = current.chainTree.nodesById[parentId]?.childIds?.size ?: 0
+            val newId = repository.upsertNode(
+                FocusChainNodeEntity(
+                    chainId = chain.id,
+                    parentId = parentId,
+                    title = clean,
+                    sortOrder = siblingsCount
+                )
+            )
+            repository.updateSelectedNode(chain.id, newId)
+            controller.emitMessage("已添加子节点")
+        }
+    }
+
+    fun addSiblingNode(nodeId: Long, title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val current = _ui.value
+        val chain = current.activeChain ?: return
+        viewModelScope.launch {
+            val target = current.chainTree.nodesById[nodeId] ?: return@launch
+            val parentId = target.parentId
+            if (parentId == null || !FocusChainTreeLogic.canAddSiblingOf(current.chainTree, nodeId)) {
+                controller.emitMessage("根节点不能添加同级节点")
+                return@launch
+            }
+            val siblingsCount = current.chainTree.nodesById[parentId]?.childIds?.size ?: 0
+            val newId = repository.upsertNode(
+                FocusChainNodeEntity(
+                    chainId = chain.id,
+                    parentId = parentId,
+                    title = clean,
+                    sortOrder = siblingsCount
+                )
+            )
+            repository.updateSelectedNode(chain.id, newId)
+            controller.emitMessage("已添加同级节点")
+        }
+    }
+
+    fun renameNode(nodeId: Long, title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        val current = _ui.value
+        val chain = current.activeChain ?: return
+        val node = current.chainTree.nodesById[nodeId] ?: return
+        viewModelScope.launch {
+            repository.upsertNode(node.entity.copy(title = clean))
+            if (node.isRoot && chain.name != clean) {
+                repository.saveChain(chain.copy(name = clean))
+            }
+            controller.emitMessage("已重命名节点")
+        }
+    }
+
+    fun toggleNodeCompleted(nodeId: Long) {
+        val current = _ui.value
+        val chain = current.activeChain ?: return
+        val target = current.chainTree.nodesById[nodeId] ?: return
+        viewModelScope.launch {
+            if (!target.isLeaf) {
+                controller.emitMessage("分支进度由子节点自动汇总")
+                return@launch
+            }
+            val now = System.currentTimeMillis()
+            val markingDone = !target.isCompleted
+            val updatedEntity = target.entity.copy(
+                completedAt = if (markingDone) now else null,
+                updatedAt = now
+            )
+            repository.upsertNode(updatedEntity)
+            if (markingDone && current.selectedNodeId == nodeId) {
+                val updatedNodes = current.chainNodes.map { if (it.id == nodeId) updatedEntity else it }
+                val after = FocusChainTreeLogic.buildTreeSnapshot(updatedNodes, current.allSessions, chain.id)
+                val nextId = FocusChainTreeLogic.nextIncompleteLeaf(after, nodeId)
+                repository.updateSelectedNode(chain.id, nextId ?: after.rootId)
+                if (nextId != null) {
+                    val nextTitle = after.nodesById[nextId]?.title.orEmpty()
+                    controller.emitMessage("已完成「${target.title}」，切至「$nextTitle」")
+                } else {
+                    controller.emitMessage("已完成「${target.title}」，全部节点已完成")
+                }
+            } else {
+                controller.emitMessage(if (markingDone) "已标记完成" else "已撤销完成")
+            }
+        }
+    }
+
+    fun deleteNode(nodeId: Long) {
+        val current = _ui.value
+        val chain = current.activeChain ?: return
+        val target = current.chainTree.nodesById[nodeId] ?: return
+        viewModelScope.launch {
+            if (target.isRoot) {
+                controller.emitMessage("根节点不可删除，如需结束请结链")
+                return@launch
+            }
+            val subtreeIds = FocusChainTreeLogic.collectSubtreeIds(current.chainNodes, nodeId).toSet()
+            val runningNodeId = if (current.isChainTimerBusy) current.runtime.nodeId else null
+            if (runningNodeId != null && runningNodeId in subtreeIds) {
+                controller.emitMessage("该节点正在计时、预约或待裁决，暂不可删除")
+                return@launch
+            }
+            repository.deleteNodeSubtree(chain.id, nodeId)
+            if (current.selectedNodeId in subtreeIds) {
+                val remaining = current.chainNodes.filterNot { it.id in subtreeIds }
+                val after = FocusChainTreeLogic.buildTreeSnapshot(remaining, current.allSessions, chain.id)
+                val fallback = target.parentId?.takeIf { it in after.nodesById } ?: after.rootId
+                repository.updateSelectedNode(chain.id, fallback)
+            }
+            controller.emitMessage("已删除节点")
+        }
+    }
+
+    fun addChecklistItem(nodeId: Long, text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val target = _ui.value.chainTree.nodesById[nodeId] ?: return
+        if (!target.isLeaf) return
+        viewModelScope.launch {
+            val nextList = target.checklist + FocusChainTreeLogic.newChecklistItem(clean, target.checklist.size)
+            repository.upsertNode(
+                target.entity.copy(checklistJson = FocusChainTreeLogic.encodeChecklist(nextList))
+            )
+        }
+    }
+
+    fun toggleChecklistItem(nodeId: Long, itemId: String) {
+        val target = _ui.value.chainTree.nodesById[nodeId] ?: return
+        if (!target.isLeaf) return
+        viewModelScope.launch {
+            val nextList = FocusChainTreeLogic.toggleChecklistItem(target.checklist, itemId)
+            repository.upsertNode(
+                target.entity.copy(checklistJson = FocusChainTreeLogic.encodeChecklist(nextList))
+            )
+        }
+    }
+
+    fun updateChecklistItemText(nodeId: Long, itemId: String, newText: String) {
+        val clean = newText.trim()
+        if (clean.isEmpty()) return
+        val target = _ui.value.chainTree.nodesById[nodeId] ?: return
+        if (!target.isLeaf) return
+        viewModelScope.launch {
+            val nextList = FocusChainTreeLogic.updateChecklistItemText(target.checklist, itemId, clean)
+            repository.upsertNode(
+                target.entity.copy(checklistJson = FocusChainTreeLogic.encodeChecklist(nextList))
+            )
+        }
+    }
+
+    fun removeChecklistItem(nodeId: Long, itemId: String) {
+        val target = _ui.value.chainTree.nodesById[nodeId] ?: return
+        if (!target.isLeaf) return
+        viewModelScope.launch {
+            val nextList = FocusChainTreeLogic.removeChecklistItem(target.checklist, itemId)
+            repository.upsertNode(
+                target.entity.copy(checklistJson = FocusChainTreeLogic.encodeChecklist(nextList))
+            )
         }
     }
 
@@ -573,8 +943,12 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
 
     fun dismissReflection() = controller.dismissReflectionPrompt()
 
-    fun submitReflection(reflection: String?, completeCheckIn: Boolean) = viewModelScope.launch {
-        controller.submitReflectionPrompt(reflection, completeCheckIn)
+    fun submitReflection(
+        reflection: String?,
+        completeCheckIn: Boolean,
+        completeNode: Boolean = false
+    ) = viewModelScope.launch {
+        controller.submitReflectionPrompt(reflection, completeCheckIn, completeNode)
     }
 
     fun dismissScoutDone() = controller.dismissScoutDonePrompt()

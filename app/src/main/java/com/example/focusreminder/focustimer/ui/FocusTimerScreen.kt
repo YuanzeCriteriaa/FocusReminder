@@ -24,7 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.History
@@ -50,8 +52,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,6 +95,8 @@ import com.example.focusreminder.core.database.FocusTimerSessionEntity
 import com.example.focusreminder.core.ui.CollapsibleCard
 import com.example.focusreminder.core.ui.DurationPickerDialog
 import com.example.focusreminder.focustimer.data.AppMonitorMode
+import com.example.focusreminder.focustimer.data.ChainNodeRole
+import com.example.focusreminder.focustimer.data.ChainNodeSummary
 import com.example.focusreminder.focustimer.data.FocusTimerLogic
 import com.example.focusreminder.focustimer.data.PauseKind
 import com.example.focusreminder.focustimer.data.TimerMode
@@ -127,11 +133,23 @@ fun FocusTimerScreen(
     var showGoalDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<FocusTimerSessionEntity?>(null) }
     var settingsExpanded by rememberSaveable { mutableStateOf(false) }
+    var showCreateChainDialog by remember { mutableStateOf(false) }
+    var showArchivedChainsDialog by remember { mutableStateOf(false) }
+    var showExpandedMindmap by remember { mutableStateOf(false) }
+    var showChainHeaderMenu by remember { mutableStateOf(false) }
+    var finishChainCompleted by remember { mutableStateOf<Boolean?>(null) }
+    var nodeEditorRequest by remember { mutableStateOf<NodeEditorRequest?>(null) }
+    var deleteNodeTarget by remember { mutableStateOf<ChainNodeSummary?>(null) }
+    var quickStepTargetNodeId by remember { mutableStateOf<Long?>(null) }
 
     val runtime = ui.runtime
     val config = ui.config
     val chain = ui.activeChain
     val effectiveTrack = ui.effectiveTrack
+    val selectedNode = ui.selectedNode
+    val runningChainNodeId = if (ui.isChainTimerBusy) runtime.nodeId else null
+    val runningNode = runningChainNodeId?.let { ui.chainTree.nodesById[it] }
+    val canStartSelectedChainNode = chain != null && (selectedNode == null || selectedNode.isLeaf)
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -310,8 +328,8 @@ fun FocusTimerScreen(
                                     leadingIcon = { Icon(Icons.Outlined.Stop, null, tint = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         showOverflowMenu = false
-                                        if (runtime.isScout || runtime.track == TimerTrack.CHAIN) {
-                                            // 侦查任务直接结束；专注链进「下必为例」裁决弹窗
+                                        if (runtime.isScout || (runtime.track == TimerTrack.CHAIN && runtime.strictDiscipline)) {
+                                            // 侦查任务直接结束；严格纪律专注链进「下必为例」裁决弹窗
                                             viewModel.abandon()
                                         } else {
                                             showFreeAbandonConfirm = true
@@ -389,7 +407,53 @@ fun FocusTimerScreen(
                 }
             }
 
-            // 专注链视图顶部卡片（空闲态）
+            // 专注链视图（空闲态：无活跃链时展示空态；有活跃链时展示头部摘要 + 折叠态导图 + 当前节点与清单）
+            if (isSetupVisible && effectiveTrack == TimerTrack.CHAIN && chain == null) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                "还没有进行中的专注链",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "一次专注一条主线，用导图拆解，在叶子内列步骤打勾。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Button(
+                                onClick = { showCreateChainDialog = true },
+                                modifier = Modifier.fillMaxWidth(0.72f)
+                            ) {
+                                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("新建专注链")
+                            }
+                            if (ui.archivedChains.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = { showArchivedChainsDialog = true },
+                                    modifier = Modifier.fillMaxWidth(0.72f)
+                                ) {
+                                    Icon(Icons.Outlined.Archive, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("查看归档（${ui.archivedChains.size}）")
+                                }
+                            }
+                            TextButton(onClick = viewModel::startScout) {
+                                Text("${config.scoutMinutes} 分钟侦查")
+                            }
+                        }
+                    }
+                }
+            }
+
             if (isSetupVisible && effectiveTrack == TimerTrack.CHAIN && chain != null) {
                 item {
                     val linkedGoalIds = FocusTimerLogic.parseGoalIds(chain.checkinGoalIdsJson).toSet()
@@ -397,6 +461,7 @@ fun FocusTimerScreen(
                     val modeText = if (TimerMode.fromEntityMode(chain.defaultMode) == TimerMode.POMODORO) {
                         "倒计时 ${chain.defaultDurationMinutes} 分钟"
                     } else "正计时"
+                    val tree = ui.chainTree
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -410,6 +475,8 @@ fun FocusTimerScreen(
                                     chain.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
                                 IconButton(
@@ -418,13 +485,59 @@ fun FocusTimerScreen(
                                 ) {
                                     Icon(Icons.Outlined.Edit, contentDescription = "编辑专注链", modifier = Modifier.size(18.dp))
                                 }
+                                Box {
+                                    IconButton(
+                                        onClick = { showChainHeaderMenu = true },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.MoreVert, contentDescription = "专注链操作", modifier = Modifier.size(18.dp))
+                                    }
+                                    DropdownMenu(
+                                        expanded = showChainHeaderMenu,
+                                        onDismissRequest = { showChainHeaderMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("结链完成") },
+                                            leadingIcon = { Icon(Icons.Outlined.CheckCircle, null) },
+                                            onClick = {
+                                                showChainHeaderMenu = false
+                                                finishChainCompleted = true
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("放弃专注链", color = MaterialTheme.colorScheme.error) },
+                                            leadingIcon = { Icon(Icons.Outlined.Stop, null, tint = MaterialTheme.colorScheme.error) },
+                                            onClick = {
+                                                showChainHeaderMenu = false
+                                                finishChainCompleted = false
+                                            }
+                                        )
+                                        if (ui.archivedChains.isNotEmpty()) {
+                                            DropdownMenuItem(
+                                                text = { Text("查看归档（${ui.archivedChains.size}）") },
+                                                leadingIcon = { Icon(Icons.Outlined.Archive, null) },
+                                                onClick = {
+                                                    showChainHeaderMenu = false
+                                                    showArchivedChainsDialog = true
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                             Text(
-                                "主链 #${chain.mainCount}（最高 ${chain.mainMax}） · 预约链 #${chain.auxCount}（最高 ${chain.auxMax}）",
+                                "进度 ${tree.leafDone}/${tree.leafTotal} 节 · 累计 ${formatFocusDurationShort(tree.totalMillis)}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Medium
                             )
+                            if (chain.strictDisciplineEnabled) {
+                                Text(
+                                    "严格纪律 · 主链 #${chain.mainCount} · 预约链 #${chain.auxCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary
+                                )
+                            }
                             if (!chain.cue.isNullOrBlank()) {
                                 Text(
                                     "指令提示：${chain.cue}",
@@ -437,6 +550,113 @@ fun FocusTimerScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+
+                item {
+                    CollapsedMindmapCard(
+                        snapshot = ui.chainTree,
+                        selectedNodeId = ui.selectedNodeId,
+                        hideCompleted = config.hideCompletedNodes,
+                        runningNodeId = runningChainNodeId,
+                        onToggleHideCompleted = viewModel::setHideCompletedNodes,
+                        onExpand = { showExpandedMindmap = true },
+                        onSelectNode = viewModel::selectNode,
+                        onAddChild = { nodeEditorRequest = NodeEditorRequest.AddChild(it) },
+                        onAddSibling = { nodeEditorRequest = NodeEditorRequest.AddSibling(it) },
+                        onEditNode = { nodeEditorRequest = NodeEditorRequest.Rename(it) },
+                        onToggleComplete = { viewModel.toggleNodeCompleted(it.id) },
+                        onDeleteNode = { deleteNodeTarget = it },
+                        onRequestFinishChain = { finishChainCompleted = true }
+                    )
+                }
+
+                if (selectedNode != null) {
+                    item {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            selectedNode.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val roleMeta = buildString {
+                                            append(
+                                                when {
+                                                    selectedNode.role == ChainNodeRole.ROOT && selectedNode.isLeaf -> "当前节点（根）"
+                                                    selectedNode.role == ChainNodeRole.ROOT -> "根节点 · ${selectedNode.leafDone}/${selectedNode.leafTotal} 节"
+                                                    selectedNode.role == ChainNodeRole.BRANCH -> "分支 · ${selectedNode.leafDone}/${selectedNode.leafTotal} 节"
+                                                    selectedNode.isCompleted -> "已完成节点"
+                                                    else -> "当前节点"
+                                                }
+                                            )
+                                            append(" · ")
+                                            append(formatFocusDurationShort(selectedNode.totalMillis))
+                                            if (!selectedNode.isLeaf && selectedNode.ownMillis > 0L) {
+                                                append("（含拆前 ${formatFocusDurationShort(selectedNode.ownMillis)}）")
+                                            }
+                                        }
+                                        Text(
+                                            roleMeta,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (selectedNode.isLeaf) {
+                                        TextButton(onClick = { viewModel.toggleNodeCompleted(selectedNode.id) }) {
+                                            Text(if (selectedNode.isCompleted) "撤销完成" else "标记完成")
+                                        }
+                                    }
+                                }
+
+                                if (!selectedNode.isLeaf) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "分支节点不可直接计时，请选择末端叶子。",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(onClick = viewModel::selectNextIncompleteLeaf) {
+                                                Text("选下一节")
+                                            }
+                                        }
+                                    }
+                                }
+
+                                FocusChainChecklistSection(
+                                    node = selectedNode,
+                                    readOnly = !selectedNode.isLeaf,
+                                    compact = false,
+                                    onAddItem = { viewModel.addChecklistItem(selectedNode.id, it) },
+                                    onToggleItem = { viewModel.toggleChecklistItem(selectedNode.id, it) },
+                                    onEditItem = { id, text -> viewModel.updateChecklistItemText(selectedNode.id, id, text) },
+                                    onRemoveItem = { viewModel.removeChecklistItem(selectedNode.id, it) },
+                                    onMarkNodeCompleted = { viewModel.toggleNodeCompleted(selectedNode.id) }
+                                )
+                            }
                         }
                     }
                 }
@@ -594,7 +814,8 @@ fun FocusTimerScreen(
                 }
             }
 
-            // 主计时卡片
+            // 主计时卡片（专注链空态时隐藏，保持首屏干净）
+            if (!(isSetupVisible && effectiveTrack == TimerTrack.CHAIN && chain == null)) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -640,8 +861,8 @@ fun FocusTimerScreen(
                             fontWeight = FontWeight.SemiBold
                         )
 
-                        // 进行中显示当前标签/事项
-                        if (!isIdle && (!runtime.linkedTitle.isNullOrBlank() || !runtime.label.isNullOrBlank())) {
+                        // 进行中显示当前标签/事项/节点
+                        if (!isIdle && (!runtime.linkedTitle.isNullOrBlank() || !runtime.label.isNullOrBlank() || !runtime.nodeTitle.isNullOrBlank())) {
                             Text(
                                 runtime.displayTitle(),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -813,6 +1034,7 @@ fun FocusTimerScreen(
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Button(
+                                        enabled = canStartSelectedChainNode,
                                         onClick = { requestStartFocus(TimerTrack.CHAIN) },
                                         modifier = Modifier
                                             .fillMaxWidth(0.72f)
@@ -823,12 +1045,20 @@ fun FocusTimerScreen(
                                         Text("开始专注")
                                     }
                                     OutlinedButton(
+                                        enabled = canStartSelectedChainNode,
                                         onClick = viewModel::startReservation,
                                         modifier = Modifier.fillMaxWidth(0.72f)
                                     ) {
                                         Icon(Icons.Outlined.Schedule, null, Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text("预约 ${config.reservationMinutes} 分钟后")
+                                    }
+                                    if (!canStartSelectedChainNode) {
+                                        Text(
+                                            "请先在上方选择末端叶子节点",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                     TextButton(onClick = viewModel::startScout) {
                                         Text("${config.scoutMinutes} 分钟侦查")
@@ -912,9 +1142,41 @@ fun FocusTimerScreen(
                     }
                 }
             }
+            }
 
-            // 快捷配置（空闲时显示）
+            // 专注链计时/暂停/预约时：展示当前叶子步骤清单，支持直接勾选与新增步骤
+            if (ui.isChainTimerBusy && runningNode != null && runningNode.isLeaf && !runtime.status.isPendingVerdict) {
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                runningNode.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            FocusChainChecklistSection(
+                                node = runningNode,
+                                readOnly = false,
+                                compact = false,
+                                onAddItem = { viewModel.addChecklistItem(runningNode.id, it) },
+                                onToggleItem = { viewModel.toggleChecklistItem(runningNode.id, it) },
+                                onEditItem = { id, text -> viewModel.updateChecklistItemText(runningNode.id, id, text) },
+                                onRemoveItem = { viewModel.removeChecklistItem(runningNode.id, it) },
+                                onMarkNodeCompleted = { viewModel.toggleNodeCompleted(runningNode.id) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 快捷配置与设置（空闲时显示）
             if (isSetupVisible) {
+                if (effectiveTrack == TimerTrack.FREE || chain != null) {
                 item {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
@@ -997,6 +1259,7 @@ fun FocusTimerScreen(
                             }
                         }
                     }
+                }
                 }
 
                 // 可折叠计时与监测设置
@@ -1309,8 +1572,8 @@ fun FocusTimerScreen(
             chain = chain,
             checkinGoals = ui.checkinGoals,
             onDismiss = { showChainEditor = false },
-            onSave = { name, cue, mode, mins, goalIds ->
-                viewModel.saveChainSettings(name, cue, mode, mins, goalIds)
+            onSave = { name, cue, mode, mins, goalIds, strictDiscipline ->
+                viewModel.saveChainSettings(name, cue, mode, mins, goalIds, strictDiscipline)
                 showChainEditor = false
             }
         )
@@ -1419,11 +1682,18 @@ fun FocusTimerScreen(
     }
 
     readyConfirmTrack?.let { track ->
-        val taskLabel = ui.draftLinked?.title ?: ui.draftLabel.takeIf { it.isNotBlank() }
+        val taskLabel = ui.draftLinked?.title
+            ?: ui.draftLabel.takeIf { it.isNotBlank() }
+            ?: if (track == TimerTrack.CHAIN) selectedNode?.title else null
+        val nextStep = if (track == TimerTrack.CHAIN && selectedNode != null && selectedNode.isLeaf) {
+            selectedNode.checklist.firstOrNull { !it.done }?.text
+        } else null
         FocusReadyConfirmDialog(
             track = track,
             cue = chain?.cue,
             taskLabel = taskLabel,
+            handoffReflection = if (track == TimerTrack.CHAIN) ui.handoffReflection else null,
+            nextChecklistStep = nextStep,
             onDismiss = { readyConfirmTrack = null },
             onConfirm = {
                 readyConfirmTrack = null
@@ -1434,11 +1704,34 @@ fun FocusTimerScreen(
     }
 
     ui.pendingScoutDone?.let { prompt ->
+        val scoutNode = prompt.nodeId?.let { ui.chainTree.nodesById[it] } ?: selectedNode
+        val canAddChild = prompt.track == TimerTrack.CHAIN && chain != null && scoutNode?.canAddChild == true
+        val canAddStep = prompt.track == TimerTrack.CHAIN && chain != null && scoutNode?.isLeaf == true
         FocusScoutDoneDialog(
             prompt = prompt,
+            canAddChild = canAddChild,
+            canAddStep = canAddStep,
+            onAddChild = scoutNode?.takeIf { canAddChild }?.let { target ->
+                {
+                    viewModel.dismissScoutDone()
+                    nodeEditorRequest = NodeEditorRequest.AddChild(target)
+                }
+            },
+            onAddStep = scoutNode?.takeIf { canAddStep }?.let { target ->
+                {
+                    viewModel.dismissScoutDone()
+                    quickStepTargetNodeId = target.id
+                }
+            },
             onStartFormal = {
                 viewModel.dismissScoutDone()
-                requestStartFocus(prompt.track)
+                if (prompt.track == TimerTrack.CHAIN && chain == null) {
+                    showCreateChainDialog = true
+                } else if (prompt.track == TimerTrack.CHAIN && !canStartSelectedChainNode) {
+                    viewModel.startChainFocus()
+                } else {
+                    requestStartFocus(prompt.track)
+                }
             },
             onScoutAgain = {
                 viewModel.dismissScoutDone()
@@ -1451,7 +1744,9 @@ fun FocusTimerScreen(
     ui.pendingReflection?.let { prompt ->
         FocusReflectionDialog(
             prompt = prompt,
-            onSave = viewModel::submitReflection,
+            onSave = { reflection, completeCheckIn, completeNode ->
+                viewModel.submitReflection(reflection, completeCheckIn, completeNode)
+            },
             onSkip = viewModel::dismissReflection
         )
     }
@@ -1467,6 +1762,145 @@ fun FocusTimerScreen(
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissCheckIn) { Text("暂不") }
+            }
+        )
+    }
+
+    if (showCreateChainDialog) {
+        CreateFocusChainDialog(
+            checkinGoals = ui.checkinGoals,
+            onDismiss = { showCreateChainDialog = false },
+            onCreate = { name, cue, mode, mins, goalIds, strictDiscipline ->
+                viewModel.createChain(name, cue, mode, mins, goalIds, strictDiscipline)
+                showCreateChainDialog = false
+            }
+        )
+    }
+
+    if (showArchivedChainsDialog) {
+        ArchivedChainsDialog(
+            archivedChains = ui.archivedChains,
+            loadSnapshot = viewModel::loadArchivedChainSnapshot,
+            onDismiss = { showArchivedChainsDialog = false },
+            onDeleteArchived = viewModel::deleteArchivedChain
+        )
+    }
+
+    if (showExpandedMindmap && chain != null) {
+        ExpandedMindmapDialog(
+            chainName = chain.name,
+            snapshot = ui.chainTree,
+            selectedNodeId = ui.selectedNodeId,
+            hideCompleted = config.hideCompletedNodes,
+            runningNodeId = runningChainNodeId,
+            onToggleHideCompleted = viewModel::setHideCompletedNodes,
+            onSelectNode = viewModel::selectNode,
+            onAddChild = { nodeEditorRequest = NodeEditorRequest.AddChild(it) },
+            onAddSibling = { nodeEditorRequest = NodeEditorRequest.AddSibling(it) },
+            onEditNode = { nodeEditorRequest = NodeEditorRequest.Rename(it) },
+            onToggleComplete = { viewModel.toggleNodeCompleted(it.id) },
+            onDeleteNode = { deleteNodeTarget = it },
+            onAddChecklistItem = viewModel::addChecklistItem,
+            onToggleChecklistItem = viewModel::toggleChecklistItem,
+            onEditChecklistItem = viewModel::updateChecklistItemText,
+            onRemoveChecklistItem = viewModel::removeChecklistItem,
+            onRequestFinishChain = { finishChainCompleted = true },
+            onDismiss = { showExpandedMindmap = false }
+        )
+    }
+
+    finishChainCompleted?.let { completed ->
+        if (chain != null) {
+            FinishChainConfirmDialog(
+                chainName = chain.name,
+                completed = completed,
+                leafDone = ui.chainTree.leafDone,
+                leafTotal = ui.chainTree.leafTotal,
+                totalMillis = ui.chainTree.totalMillis,
+                onDismiss = { finishChainCompleted = null },
+                onConfirm = {
+                    viewModel.archiveActiveChain(completed)
+                    finishChainCompleted = null
+                    showExpandedMindmap = false
+                }
+            )
+        } else {
+            finishChainCompleted = null
+        }
+    }
+
+    nodeEditorRequest?.let { req ->
+        when (req) {
+            is NodeEditorRequest.AddChild -> NodeEditorDialog(
+                dialogTitle = "新建子节点",
+                confirmLabel = "添加",
+                showSplitRetainNotice = req.parent.isLeaf && req.parent.hasRetainedDataOnSplit,
+                onDismiss = { nodeEditorRequest = null },
+                onConfirm = { title ->
+                    viewModel.addChildNode(req.parent.id, title)
+                    nodeEditorRequest = null
+                }
+            )
+            is NodeEditorRequest.AddSibling -> NodeEditorDialog(
+                dialogTitle = "新建同级节点",
+                confirmLabel = "添加",
+                onDismiss = { nodeEditorRequest = null },
+                onConfirm = { title ->
+                    viewModel.addSiblingNode(req.sibling.id, title)
+                    nodeEditorRequest = null
+                }
+            )
+            is NodeEditorRequest.Rename -> NodeEditorDialog(
+                dialogTitle = "编辑节点",
+                initialTitle = req.node.title,
+                confirmLabel = "保存",
+                onDismiss = { nodeEditorRequest = null },
+                onConfirm = { title ->
+                    viewModel.renameNode(req.node.id, title)
+                    nodeEditorRequest = null
+                }
+            )
+        }
+    }
+
+    deleteNodeTarget?.let { target ->
+        DeleteNodeConfirmDialog(
+            nodeTitle = target.title,
+            hasChildren = !target.isLeaf,
+            onDismiss = { deleteNodeTarget = null },
+            onConfirm = {
+                viewModel.deleteNode(target.id)
+                deleteNodeTarget = null
+            }
+        )
+    }
+
+    quickStepTargetNodeId?.let { nodeId ->
+        var stepText by remember(nodeId) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { quickStepTargetNodeId = null },
+            title = { Text("添加步骤") },
+            text = {
+                OutlinedTextField(
+                    value = stepText,
+                    onValueChange = { stepText = it },
+                    label = { Text("步骤内容") },
+                    placeholder = { Text("例：整理公式、做 1–5 题") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = stepText.trim().isNotEmpty(),
+                    onClick = {
+                        viewModel.addChecklistItem(nodeId, stepText.trim())
+                        quickStepTargetNodeId = null
+                    }
+                ) { Text("添加") }
+            },
+            dismissButton = {
+                TextButton(onClick = { quickStepTargetNodeId = null }) { Text("取消") }
             }
         )
     }
@@ -1527,4 +1961,10 @@ private fun MinuteStepperRow(
             onClick = { onChange((value + step).coerceAtMost(max)) }
         ) { Text("+") }
     }
+}
+
+private sealed interface NodeEditorRequest {
+    data class AddChild(val parent: ChainNodeSummary) : NodeEditorRequest
+    data class AddSibling(val sibling: ChainNodeSummary) : NodeEditorRequest
+    data class Rename(val node: ChainNodeSummary) : NodeEditorRequest
 }

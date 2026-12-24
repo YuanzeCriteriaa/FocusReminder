@@ -105,20 +105,32 @@ class FocusTimerController(
         val cur = _runtime.value
         val cfg = _config.value
 
-        // 1. 预约倒计时到期 → 待预约链裁决
+        // 1. 预约倒计时到期 → 严格纪律进裁决，否则直接退回空闲并提示
         if (cur.status == TimerStatus.RESERVING) {
             if (cur.reservationEndAtMillis > 0L && nowMillis >= cur.reservationEndAtMillis) {
-                val next = cur.copy(
-                    status = TimerStatus.PENDING_AUX_VERDICT,
-                    verdictTrigger = VerdictTrigger.RESERVATION_TIMEOUT,
-                    verdictDetail = "预约超时，未在规定时间内开始专注"
-                )
-                FocusTimerNotification.postDone(
-                    context,
-                    "预约已超时",
-                    "未按时开始专注，请打开时账裁决"
-                )
-                commitRuntime(next, nowMillis)
+                if (cur.strictDiscipline) {
+                    val next = cur.copy(
+                        status = TimerStatus.PENDING_AUX_VERDICT,
+                        verdictTrigger = VerdictTrigger.RESERVATION_TIMEOUT,
+                        verdictDetail = "预约超时，未在规定时间内开始专注"
+                    )
+                    FocusTimerNotification.postDone(
+                        context,
+                        "预约已超时",
+                        "未按时开始专注，请打开时账裁决"
+                    )
+                    commitRuntime(next, nowMillis)
+                } else {
+                    FocusTimerNotification.postDone(
+                        context,
+                        "预约已结束",
+                        "超时未开始专注，已自动取消预约"
+                    )
+                    commitRuntime(
+                        FocusTimerRuntimeState(track = TimerTrack.CHAIN, completedFocusRounds = cur.completedFocusRounds),
+                        nowMillis
+                    )
+                }
             } else {
                 syncAlarmAndOngoing(cur, cfg, nowMillis)
             }
@@ -209,7 +221,10 @@ class FocusTimerController(
             if (outcome.scoutCompleted) {
                 val scoutPrompt = PendingScoutDonePrompt(
                     track = cur.track,
-                    durationMinutes = (outcome.completedFocusSession.actualDurationMillis / 60_000L).coerceAtLeast(1L).toInt()
+                    durationMinutes = (outcome.completedFocusSession.actualDurationMillis / 60_000L).coerceAtLeast(1L).toInt(),
+                    chainId = if (cur.track == TimerTrack.CHAIN) cur.chainId else null,
+                    nodeId = if (cur.track == TimerTrack.CHAIN) cur.nodeId else null,
+                    nodeTitle = if (cur.track == TimerTrack.CHAIN) cur.nodeTitle else null
                 )
                 store.savePendingScoutDone(scoutPrompt)
                 _pendingScoutDone.value = scoutPrompt
@@ -217,7 +232,8 @@ class FocusTimerController(
                 queueReflectionPromptLocked(
                     sessionId = insertedId,
                     session = outcome.completedFocusSession,
-                    checkInCandidate = outcome.checkInPrompt
+                    checkInCandidate = outcome.checkInPrompt,
+                    nodeTitle = cur.nodeTitle
                 )
             }
         }
@@ -294,6 +310,8 @@ class FocusTimerController(
         chain: FocusChainEntity,
         label: String?,
         linked: FocusLinkedItem?,
+        nodeId: Long? = null,
+        nodeTitle: String? = null,
         nowMillis: Long = System.currentTimeMillis()
     ) = mutex.withLock {
         val cur = _runtime.value
@@ -311,6 +329,9 @@ class FocusTimerController(
             phase = TimerPhase.FOCUS,
             chainId = chain.id,
             chainName = chain.name,
+            nodeId = nodeId,
+            nodeTitle = nodeTitle?.trim()?.takeIf { it.isNotEmpty() },
+            strictDiscipline = chain.strictDisciplineEnabled,
             checkinGoalIds = FocusTimerLogic.parseGoalIds(chain.checkinGoalIdsJson),
             reservationStartedAtMillis = nowMillis,
             reservationEndAtMillis = nowMillis + durMillis,
@@ -331,7 +352,12 @@ class FocusTimerController(
             reconcileLocked(nowMillis)
             return@withLock
         }
-        val chain = cur.chainId?.let { repository.findChain(it) } ?: repository.ensureDefaultChain()
+        val chain = cur.chainId?.let { repository.findChain(it) } ?: repository.loadActiveChain()
+        if (chain == null) {
+            _messages.tryEmit("暂无进行中的专注链，已取消预约")
+            commitRuntime(FocusTimerRuntimeState(track = TimerTrack.CHAIN, completedFocusRounds = cur.completedFocusRounds), nowMillis)
+            return@withLock
+        }
         val newAux = chain.auxCount + 1
         val updatedChain = chain.copy(auxCount = newAux, auxMax = maxOf(chain.auxMax, newAux))
         repository.saveChain(updatedChain)
@@ -339,20 +365,27 @@ class FocusTimerController(
             chain = updatedChain,
             label = cur.label,
             linked = cur.toLinkedItem(),
+            nodeId = cur.nodeId,
+            nodeTitle = cur.nodeTitle,
             nowMillis = nowMillis
         )
     }
 
-    /** 主动取消预约 → 触发预约链「下必为例」裁决。 */
+    /** 主动取消预约 → 严格纪律触发预约链裁决，否则直接取消。 */
     suspend fun cancelReservation(nowMillis: Long = System.currentTimeMillis()) = mutex.withLock {
         val cur = _runtime.value
         if (cur.status != TimerStatus.RESERVING) return@withLock
-        val next = cur.copy(
-            status = TimerStatus.PENDING_AUX_VERDICT,
-            verdictTrigger = VerdictTrigger.RESERVATION_CANCEL,
-            verdictDetail = "倒计时结束前主动取消预约"
-        )
-        commitRuntime(next, nowMillis)
+        if (cur.strictDiscipline) {
+            val next = cur.copy(
+                status = TimerStatus.PENDING_AUX_VERDICT,
+                verdictTrigger = VerdictTrigger.RESERVATION_CANCEL,
+                verdictDetail = "倒计时结束前主动取消预约"
+            )
+            commitRuntime(next, nowMillis)
+        } else {
+            _messages.tryEmit("已取消预约")
+            commitRuntime(FocusTimerRuntimeState(track = TimerTrack.CHAIN, completedFocusRounds = cur.completedFocusRounds), nowMillis)
+        }
     }
 
     /** 直接开始专注链计时。 */
@@ -360,16 +393,20 @@ class FocusTimerController(
         chain: FocusChainEntity,
         label: String?,
         linked: FocusLinkedItem?,
+        nodeId: Long? = null,
+        nodeTitle: String? = null,
         nowMillis: Long = System.currentTimeMillis()
     ) = mutex.withLock {
         if (_runtime.value.status.isPendingVerdict) return@withLock
-        startChainFocusLocked(chain, label, linked, nowMillis)
+        startChainFocusLocked(chain, label, linked, nodeId, nodeTitle, nowMillis)
     }
 
     private suspend fun startChainFocusLocked(
         chain: FocusChainEntity,
         label: String?,
         linked: FocusLinkedItem?,
+        nodeId: Long? = null,
+        nodeTitle: String? = null,
         nowMillis: Long
     ) {
         val cur = _runtime.value
@@ -394,6 +431,9 @@ class FocusTimerController(
             phase = TimerPhase.FOCUS,
             chainId = chain.id,
             chainName = chain.name,
+            nodeId = nodeId,
+            nodeTitle = nodeTitle?.trim()?.takeIf { it.isNotEmpty() },
+            strictDiscipline = chain.strictDisciplineEnabled,
             checkinGoalIds = FocusTimerLogic.parseGoalIds(chain.checkinGoalIdsJson),
             startedAtMillis = nowMillis,
             accumulatedMillis = 0L,
@@ -466,6 +506,9 @@ class FocusTimerController(
         checkinGoalIds: List<Long>,
         label: String?,
         linked: FocusLinkedItem?,
+        chainId: Long? = null,
+        nodeId: Long? = null,
+        nodeTitle: String? = null,
         nowMillis: Long = System.currentTimeMillis()
     ) = mutex.withLock {
         val cur = _runtime.value
@@ -484,8 +527,10 @@ class FocusTimerController(
             mode = TimerMode.POMODORO,
             phase = TimerPhase.FOCUS,
             isScout = true,
-            chainId = null,
+            chainId = if (track == TimerTrack.CHAIN) chainId else null,
             chainName = null,
+            nodeId = if (track == TimerTrack.CHAIN) nodeId else null,
+            nodeTitle = if (track == TimerTrack.CHAIN) nodeTitle?.trim()?.takeIf { it.isNotEmpty() } else null,
             checkinGoalIds = if (track == TimerTrack.FREE) checkinGoalIds.distinct() else emptyList(),
             startedAtMillis = nowMillis,
             accumulatedMillis = 0L,
@@ -630,7 +675,7 @@ class FocusTimerController(
                         leavePackageName = packageName
                     )
                     val appName = resolveAppLabel(packageName)
-                    val body = if (cur.track == TimerTrack.CHAIN) {
+                    val body = if (cur.track == TimerTrack.CHAIN && cur.strictDiscipline) {
                         val roundLeftMin = ((cfg.roundPauseLimitMinutes * 60_000L - cur.totalPausedMillisInRound)
                             .coerceAtLeast(0L) / 60_000L)
                         "正在使用「$appName」，15 秒后将自动暂停（单次限 ${cfg.singlePauseLimitMinutes} 分，本轮余 $roundLeftMin 分）"
@@ -723,12 +768,17 @@ class FocusTimerController(
         val cur = _runtime.value
         if (cur.status == TimerStatus.IDLE || cur.status.isPendingVerdict) return@withLock
         if (cur.status == TimerStatus.RESERVING) {
-            val next = cur.copy(
-                status = TimerStatus.PENDING_AUX_VERDICT,
-                verdictTrigger = VerdictTrigger.RESERVATION_CANCEL,
-                verdictDetail = "倒计时结束前主动取消预约"
-            )
-            commitRuntime(next, nowMillis)
+            if (cur.strictDiscipline) {
+                val next = cur.copy(
+                    status = TimerStatus.PENDING_AUX_VERDICT,
+                    verdictTrigger = VerdictTrigger.RESERVATION_CANCEL,
+                    verdictDetail = "倒计时结束前主动取消预约"
+                )
+                commitRuntime(next, nowMillis)
+            } else {
+                _messages.tryEmit("已取消预约")
+                commitRuntime(FocusTimerRuntimeState(track = TimerTrack.CHAIN, completedFocusRounds = cur.completedFocusRounds), nowMillis)
+            }
             return@withLock
         }
         if (cur.phase.isBreak) {
@@ -751,14 +801,18 @@ class FocusTimerController(
         // 侦查任务提前结束：不触发裁决，满 1 分钟按普通记录保存（不计主链 #N）
         if (cur.isScout) {
             if (elapsed >= FocusTimerLogic.MIN_VALID_FOCUS_MILLIS) {
+                val isChainScout = cur.track == TimerTrack.CHAIN
                 repository.insertSession(
                     FocusTimerSessionEntity(
-                        chainId = null,
+                        chainId = if (isChainScout) cur.chainId else null,
+                        nodeId = if (isChainScout) cur.nodeId else null,
                         checkinGoalIdsJson = if (cur.track == TimerTrack.FREE) FocusTimerLogic.encodeGoalIds(cur.checkinGoalIds) else null,
                         trackType = FocusTimerSessionEntity.TRACK_FREE,
                         mode = FocusTimerSessionEntity.MODE_POMODORO,
                         status = FocusTimerSessionEntity.STATUS_COMPLETED,
-                        label = cur.label?.trim()?.takeIf { it.isNotEmpty() } ?: "侦查任务",
+                        label = cur.label?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: cur.nodeTitle?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: "侦查任务",
                         linkedType = cur.linkedType,
                         linkedId = cur.linkedId,
                         linkedTitle = cur.linkedTitle,
@@ -781,8 +835,8 @@ class FocusTimerController(
             return@withLock
         }
 
-        // 专注链 + 倒计时：提前结束触发「下必为例」裁决
-        if (cur.track == TimerTrack.CHAIN && cur.mode == TimerMode.POMODORO) {
+        // 专注链 + 倒计时 + 严格纪律：提前结束触发「下必为例」裁决
+        if (cur.track == TimerTrack.CHAIN && cur.mode == TimerMode.POMODORO && cur.strictDiscipline) {
             val next = cur.copy(
                 status = TimerStatus.PENDING_MAIN_VERDICT,
                 accumulatedMillis = elapsed,
@@ -797,7 +851,7 @@ class FocusTimerController(
             return@withLock
         }
 
-        // 专注链 + 正计时：正常完成，满 1 分钟主链 +1
+        // 专注链 + 正计时/非严格倒计时：正常完成，满 1 分钟主链 +1
         // 自由计时（倒计时/正计时）：满 1 分钟记 COMPLETED，不足 1 分钟丢弃
         val status = FocusTimerLogic.classifyEarlyFinish(elapsed)
         if (status != null) {
@@ -812,11 +866,13 @@ class FocusTimerController(
             }
             val entity = FocusTimerSessionEntity(
                 chainId = cur.chainId,
+                nodeId = if (cur.track == TimerTrack.CHAIN) cur.nodeId else null,
                 checkinGoalIdsJson = FocusTimerLogic.encodeGoalIds(cur.checkinGoalIds),
                 trackType = cur.track.toEntityTrack(),
                 mode = cur.mode.toEntityMode(),
                 status = status,
-                label = cur.label,
+                label = cur.label?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: cur.nodeTitle?.trim()?.takeIf { it.isNotEmpty() },
                 linkedType = cur.linkedType,
                 linkedId = cur.linkedId,
                 linkedTitle = cur.linkedTitle,
@@ -832,8 +888,8 @@ class FocusTimerController(
             val checkInCandidate = if (cur.hasCheckInTarget()) {
                 PendingCheckInPrompt(cur.linkedType!!, cur.linkedId!!, cur.linkedTitle!!)
             } else null
-            if (cur.mode == TimerMode.STOPWATCH) {
-                queueReflectionPromptLocked(insertedId, entity, checkInCandidate)
+            if (cur.mode == TimerMode.STOPWATCH || (cur.track == TimerTrack.CHAIN && !cur.strictDiscipline)) {
+                queueReflectionPromptLocked(insertedId, entity, checkInCandidate, cur.nodeTitle)
             } else if (checkInCandidate != null) {
                 maybeSetCheckInPromptLocked(checkInCandidate)
             }
@@ -872,7 +928,7 @@ class FocusTimerController(
             return@withLock
         }
 
-        if (cur.track == TimerTrack.CHAIN) {
+        if (cur.track == TimerTrack.CHAIN && cur.strictDiscipline) {
             val next = cur.copy(
                 status = TimerStatus.PENDING_MAIN_VERDICT,
                 accumulatedMillis = elapsed,
@@ -890,12 +946,14 @@ class FocusTimerController(
         val safeElapsed = elapsed.coerceAtLeast(1_000L)
         repository.insertSession(
             FocusTimerSessionEntity(
-                chainId = null,
+                chainId = if (cur.track == TimerTrack.CHAIN) cur.chainId else null,
+                nodeId = if (cur.track == TimerTrack.CHAIN) cur.nodeId else null,
                 checkinGoalIdsJson = null,
-                trackType = FocusTimerSessionEntity.TRACK_FREE,
+                trackType = cur.track.toEntityTrack(),
                 mode = cur.mode.toEntityMode(),
                 status = FocusTimerSessionEntity.STATUS_ABANDONED,
-                label = cur.label,
+                label = cur.label?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: cur.nodeTitle?.trim()?.takeIf { it.isNotEmpty() },
                 linkedType = cur.linkedType,
                 linkedId = cur.linkedId,
                 linkedTitle = cur.linkedTitle,
@@ -929,7 +987,12 @@ class FocusTimerController(
         FocusTimerNotification.cancelLeaveAlert(context)
 
         if (cur.status == TimerStatus.PENDING_AUX_VERDICT) {
-            val chain = cur.chainId?.let { repository.findChain(it) } ?: repository.ensureDefaultChain()
+            val chain = cur.chainId?.let { repository.findChain(it) } ?: repository.loadActiveChain()
+            if (chain == null) {
+                _messages.tryEmit("暂无进行中的专注链，已清除待裁决")
+                commitRuntime(FocusTimerRuntimeState(track = TimerTrack.CHAIN, completedFocusRounds = cur.completedFocusRounds), nowMillis)
+                return@withLock
+            }
             if (breakChain) {
                 repository.saveChain(chain.copy(auxCount = 0))
                 _messages.tryEmit("已判违规，预约链清零（不影响主链）")
@@ -947,20 +1010,29 @@ class FocusTimerController(
         }
 
         if (cur.status != TimerStatus.PENDING_MAIN_VERDICT) return@withLock
-        val chain = cur.chainId?.let { repository.findChain(it) } ?: repository.ensureDefaultChain()
+        val chain = cur.chainId?.let { repository.findChain(it) } ?: repository.loadActiveChain()
+        if (chain == null) {
+            restorePresetIfOwned(cur)
+            _messages.tryEmit("暂无进行中的专注链，已清除待裁决")
+            commitRuntime(FocusTimerRuntimeState(track = TimerTrack.CHAIN, completedFocusRounds = 0), nowMillis)
+            return@withLock
+        }
         val trigger = cur.verdictTrigger ?: VerdictTrigger.ABANDON
         val elapsed = cur.accumulatedMillis.coerceAtLeast(0L)
+        val resolvedLabel = cur.label?.trim()?.takeIf { it.isNotEmpty() }
+            ?: cur.nodeTitle?.trim()?.takeIf { it.isNotEmpty() }
 
         if (breakChain) {
             repository.saveChain(chain.copy(mainCount = 0))
             repository.insertSession(
                 FocusTimerSessionEntity(
                     chainId = chain.id,
+                    nodeId = cur.nodeId,
                     checkinGoalIdsJson = null,
                     trackType = FocusTimerSessionEntity.TRACK_CHAIN,
                     mode = cur.mode.toEntityMode(),
                     status = FocusTimerSessionEntity.STATUS_ABANDONED,
-                    label = cur.label,
+                    label = resolvedLabel,
                     linkedType = cur.linkedType,
                     linkedId = cur.linkedId,
                     linkedTitle = cur.linkedTitle,
@@ -1031,11 +1103,12 @@ class FocusTimerController(
                     repository.insertSession(
                         FocusTimerSessionEntity(
                             chainId = chain.id,
+                            nodeId = cur.nodeId,
                             checkinGoalIdsJson = FocusTimerLogic.encodeGoalIds(cur.checkinGoalIds),
                             trackType = FocusTimerSessionEntity.TRACK_CHAIN,
                             mode = cur.mode.toEntityMode(),
                             status = FocusTimerSessionEntity.STATUS_COMPLETED,
-                            label = cur.label,
+                            label = resolvedLabel,
                             linkedType = cur.linkedType,
                             linkedId = cur.linkedId,
                             linkedTitle = cur.linkedTitle,
@@ -1066,11 +1139,12 @@ class FocusTimerController(
                 repository.insertSession(
                     FocusTimerSessionEntity(
                         chainId = chain.id,
+                        nodeId = cur.nodeId,
                         checkinGoalIdsJson = null,
                         trackType = FocusTimerSessionEntity.TRACK_CHAIN,
                         mode = cur.mode.toEntityMode(),
                         status = FocusTimerSessionEntity.STATUS_ABANDONED,
-                        label = cur.label,
+                        label = resolvedLabel,
                         linkedType = cur.linkedType,
                         linkedId = cur.linkedId,
                         linkedTitle = cur.linkedTitle,
@@ -1144,7 +1218,11 @@ class FocusTimerController(
         _pendingReflection.value = null
     }
 
-    suspend fun submitReflectionPrompt(reflection: String?, completeCheckIn: Boolean) = mutex.withLock {
+    suspend fun submitReflectionPrompt(
+        reflection: String?,
+        completeCheckIn: Boolean,
+        completeNode: Boolean = false
+    ) = mutex.withLock {
         val prompt = _pendingReflection.value ?: return@withLock
         store.savePendingReflection(null)
         _pendingReflection.value = null
@@ -1154,10 +1232,14 @@ class FocusTimerController(
             runCatching { repository.updateSessionReflection(prompt.sessionId, clean) }
                 .onSuccess { savedReflection = true }
         }
+        var nodeCompleted = false
+        if (completeNode && prompt.chainId != null && prompt.nodeId != null) {
+            nodeCompleted = completeNodeAndAdvanceLocked(prompt.chainId, prompt.nodeId)
+        }
         val checkIn = prompt.checkInPrompt
         if (completeCheckIn && checkIn != null) {
             completeCheckInLocked(checkIn)
-        } else if (savedReflection) {
+        } else if (!nodeCompleted && savedReflection) {
             _messages.tryEmit("已保存回想")
         }
     }
@@ -1170,20 +1252,70 @@ class FocusTimerController(
     private suspend fun queueReflectionPromptLocked(
         sessionId: Long,
         session: FocusTimerSessionEntity,
-        checkInCandidate: PendingCheckInPrompt?
+        checkInCandidate: PendingCheckInPrompt?,
+        nodeTitle: String? = null
     ) {
         val openCheckIn = checkInCandidate?.let { resolveOpenCheckInLocked(it) }
         val recent = runCatching { repository.loadRecentCompleted(5) }.getOrDefault(emptyList())
         val switchHint = FocusTimerLogic.suggestSubjectSwitch(recent, session.displayTitle())
+
+        var promptChainId: Long? = null
+        var promptNodeId: Long? = null
+        var promptNodeTitle: String? = null
+        var suggestCompleteNode = false
+        val cid = session.chainId
+        val nid = session.nodeId
+        if (cid != null && nid != null) {
+            runCatching {
+                val nodes = repository.loadNodesByChain(cid)
+                val snap = FocusChainTreeLogic.buildTreeSnapshot(nodes, emptyList(), cid)
+                val summary = snap.nodesById[nid]
+                if (summary != null && summary.isLeaf && !summary.isCompleted) {
+                    promptChainId = cid
+                    promptNodeId = nid
+                    promptNodeTitle = nodeTitle?.trim()?.takeIf { it.isNotEmpty() } ?: summary.title
+                    suggestCompleteNode = summary.allChecklistDone
+                }
+            }
+        }
+
         val prompt = PendingReflectionPrompt(
             sessionId = sessionId,
             title = session.displayTitle(),
             durationMinutes = (session.actualDurationMillis / 60_000L).coerceAtLeast(1L),
             switchSubjectHint = switchHint,
-            checkInPrompt = openCheckIn
+            checkInPrompt = openCheckIn,
+            chainId = promptChainId,
+            nodeId = promptNodeId,
+            nodeTitle = promptNodeTitle,
+            suggestCompleteNode = suggestCompleteNode
         )
         store.savePendingReflection(prompt)
         _pendingReflection.value = prompt
+    }
+
+    private suspend fun completeNodeAndAdvanceLocked(chainId: Long, nodeId: Long): Boolean {
+        return runCatching {
+            val nodes = repository.loadNodesByChain(chainId)
+            val before = FocusChainTreeLogic.buildTreeSnapshot(nodes, emptyList(), chainId)
+            val target = before.nodesById[nodeId] ?: return@runCatching false
+            if (!target.isLeaf || target.isCompleted) return@runCatching false
+            val now = System.currentTimeMillis()
+            val updatedEntity = target.entity.copy(completedAt = now, updatedAt = now)
+            repository.upsertNode(updatedEntity)
+            val updatedNodes = nodes.map { if (it.id == nodeId) updatedEntity else it }
+            val after = FocusChainTreeLogic.buildTreeSnapshot(updatedNodes, emptyList(), chainId)
+            val nextLeafId = FocusChainTreeLogic.nextIncompleteLeaf(after, nodeId)
+            val nextSelected = nextLeafId ?: after.rootId
+            repository.updateSelectedNode(chainId, nextSelected)
+            if (nextLeafId != null) {
+                val nextTitle = after.nodesById[nextLeafId]?.title.orEmpty()
+                _messages.tryEmit("已完成本节，切至「$nextTitle」")
+            } else {
+                _messages.tryEmit("已完成本节，全部节点已完成")
+            }
+            true
+        }.getOrDefault(false)
     }
 
     private suspend fun completeCheckInLocked(prompt: PendingCheckInPrompt) {

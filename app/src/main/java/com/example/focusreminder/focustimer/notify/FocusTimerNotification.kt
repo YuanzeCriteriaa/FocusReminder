@@ -112,8 +112,8 @@ object FocusTimerNotification {
                 if (state.phase.isBreak) {
                     builder.addAction(0, "暂停", actionPendingIntent(context, FocusTimerReceiver.ACTION_PAUSE, RC_PAUSE))
                     builder.addAction(0, "跳过休息", actionPendingIntent(context, FocusTimerReceiver.ACTION_SKIP_BREAK, RC_SKIP_BREAK))
-                } else if (state.track == TimerTrack.CHAIN && !state.isScout) {
-                    // 专注链隐藏暂停与静默结束，防止在通知栏绕过「下必为例」裁决
+                } else if (state.track == TimerTrack.CHAIN && !state.isScout && state.strictDiscipline) {
+                    // 严格纪律模式下隐藏暂停与静默结束，防止在通知栏绕过「下必为例」裁决
                     builder.addAction(0, "打开/处理", openPi)
                 } else {
                     builder.addAction(0, "暂停", actionPendingIntent(context, FocusTimerReceiver.ACTION_PAUSE, RC_PAUSE))
@@ -158,7 +158,7 @@ object FocusTimerNotification {
                 if (state.phase.isBreak) {
                     builder.addAction(0, "继续", actionPendingIntent(context, FocusTimerReceiver.ACTION_RESUME, RC_RESUME))
                     builder.addAction(0, "跳过休息", actionPendingIntent(context, FocusTimerReceiver.ACTION_SKIP_BREAK, RC_SKIP_BREAK))
-                } else if (state.track == TimerTrack.CHAIN && !state.isScout) {
+                } else if (state.track == TimerTrack.CHAIN && !state.isScout && state.strictDiscipline) {
                     builder.addAction(0, "继续", actionPendingIntent(context, FocusTimerReceiver.ACTION_RESUME, RC_RESUME))
                 } else {
                     builder.addAction(0, "继续", actionPendingIntent(context, FocusTimerReceiver.ACTION_RESUME, RC_RESUME))

@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -456,7 +457,7 @@ fun FocusManualEntryDialog(
     }
 }
 
-/** 专注链编辑弹窗：名称、神圣座位仪式、默认形态与时长、多选计入的每日打卡（默认全不选）。 */
+/** 专注链编辑弹窗：名称、就位提示、默认形态与时长、严格纪律开关、多选计入的每日打卡（默认全不选）。 */
 @Composable
 fun FocusChainEditorDialog(
     chain: FocusChainEntity,
@@ -467,7 +468,8 @@ fun FocusChainEditorDialog(
         cue: String,
         defaultMode: TimerMode,
         defaultDurationMinutes: Int,
-        checkinGoalIds: List<Long>
+        checkinGoalIds: List<Long>,
+        strictDisciplineEnabled: Boolean
     ) -> Unit
 ) {
     var name by remember(chain.id) { mutableStateOf(chain.name) }
@@ -479,6 +481,7 @@ fun FocusChainEditorDialog(
     var selectedGoals by remember(chain.id) {
         mutableStateOf(FocusTimerLogic.parseGoalIds(chain.checkinGoalIdsJson).toSet())
     }
+    var strictDiscipline by remember(chain.id) { mutableStateOf(chain.strictDisciplineEnabled) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -524,6 +527,23 @@ fun FocusChainEditorDialog(
                         maxMillis = 4L * 60L * 60L * 1000L,
                         onChange = { durationMillis = it.coerceAtLeast(60_000L) }
                     )
+                }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { strictDiscipline = !strictDiscipline },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("启用严格纪律（下必为例）", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "开启后暂停超时、提前结束倒计时或取消预约需裁决，仅约束单节，不清空已完成节点。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = strictDiscipline, onCheckedChange = { strictDiscipline = it })
                 }
                 HorizontalDivider()
                 Text("完成后计入的每日打卡", style = MaterialTheme.typography.labelMedium)
@@ -572,7 +592,8 @@ fun FocusChainEditorDialog(
                         cue,
                         mode,
                         (durationMillis / 60_000L).toInt().coerceIn(1, 240),
-                        selectedGoals.toList()
+                        selectedGoals.toList(),
+                        strictDiscipline
                     )
                 }
             ) { Text("保存") }
@@ -1287,21 +1308,56 @@ fun FocusSessionRow(
     }
 }
 
-/** 开始前「就位确认」弹窗：展示专注链指令提示或默认动作，确认后再正式开始计时。 */
+/** 开始前「就位确认」弹窗：展示交接棒回想与下一步、专注链指令提示或默认动作，确认后再正式开始计时。 */
 @Composable
 fun FocusReadyConfirmDialog(
     track: TimerTrack,
     cue: String?,
     taskLabel: String?,
+    handoffReflection: String? = null,
+    nextChecklistStep: String? = null,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
     val cleanCue = cue?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanHandoff = handoffReflection?.trim()?.takeIf { it.isNotEmpty() }
+    val cleanNextStep = nextChecklistStep?.trim()?.takeIf { it.isNotEmpty() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("就位确认") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (track == TimerTrack.CHAIN && (cleanHandoff != null || cleanNextStep != null)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (cleanHandoff != null) {
+                                Text(
+                                    "上次交接：$cleanHandoff",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                            if (cleanNextStep != null) {
+                                Text(
+                                    "下一步：$cleanNextStep",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
                 if (track == TimerTrack.CHAIN && cleanCue != null) {
                     Text(
                         cleanCue,
@@ -1337,15 +1393,16 @@ fun FocusReadyConfirmDialog(
     )
 }
 
-/** 专注完成后「一句话回想」弹窗（若绑定了未完成待办/作业则合并到同一弹窗，并附切科提示）。 */
+/** 专注完成后「一句话回想」弹窗（支持勾选标记本节已完成并顺位推进、合并绑定待办/作业顺手勾选，并附切科提示）。 */
 @Composable
 fun FocusReflectionDialog(
     prompt: PendingReflectionPrompt,
-    onSave: (reflection: String?, completeCheckIn: Boolean) -> Unit,
+    onSave: (reflection: String?, completeCheckIn: Boolean, completeNode: Boolean) -> Unit,
     onSkip: () -> Unit
 ) {
     var text by remember(prompt.sessionId) { mutableStateOf("") }
     var checkIn by remember(prompt.sessionId) { mutableStateOf(false) }
+    var completeNode by remember(prompt.sessionId) { mutableStateOf(prompt.suggestCompleteNode) }
 
     AlertDialog(
         onDismissRequest = onSkip,
@@ -1382,6 +1439,28 @@ fun FocusReflectionDialog(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (prompt.nodeId != null) {
+                    val nodeLabel = prompt.nodeTitle?.takeIf { it.isNotBlank() }?.let { "「$it」" } ?: "本节"
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { completeNode = !completeNode },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = completeNode, onCheckedChange = { completeNode = it })
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "顺手标记${nodeLabel}已完成",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Text(
+                                if (prompt.suggestCompleteNode) "步骤已全勾，保存后自动切至下一节" else "保存后自动切至下一未完成节点",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
                 prompt.checkInPrompt?.let { cp ->
                     val kindName = if (cp.linkedType == FocusTimerSessionEntity.LINK_ASSIGNMENT) "作业" else "待办"
                     Row(
@@ -1400,7 +1479,7 @@ fun FocusReflectionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(text, checkIn) }) { Text("保存") }
+            TextButton(onClick = { onSave(text, checkIn, completeNode) }) { Text("保存") }
         },
         dismissButton = {
             TextButton(onClick = onSkip) { Text("跳过") }
@@ -1408,10 +1487,14 @@ fun FocusReflectionDialog(
     )
 }
 
-/** 侦查任务完成后提示弹窗：支持一键转入正式专注、再侦查一轮或先结束。 */
+/** 侦查任务完成后提示弹窗：支持一键转入正式专注、顺手挂子节点/加步骤、再侦查一轮或先结束。 */
 @Composable
 fun FocusScoutDoneDialog(
     prompt: PendingScoutDonePrompt,
+    canAddChild: Boolean = false,
+    canAddStep: Boolean = false,
+    onAddChild: (() -> Unit)? = null,
+    onAddStep: (() -> Unit)? = null,
     onStartFormal: () -> Unit,
     onScoutAgain: () -> Unit,
     onDismiss: () -> Unit
@@ -1420,10 +1503,26 @@ fun FocusScoutDoneDialog(
         onDismissRequest = onDismiss,
         title = { Text("侦查完成") },
         text = {
-            Text(
-                "已完成 ${prompt.durationMinutes} 分钟侦查（不影响主链）。现在开始正式专注，还是再侦查一轮？",
-                style = MaterialTheme.typography.bodyMedium
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "已完成 ${prompt.durationMinutes} 分钟侦查（不影响主链）。现在开始正式专注，还是再侦查一轮？",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (prompt.track == TimerTrack.CHAIN && ((canAddChild && onAddChild != null) || (canAddStep && onAddStep != null))) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (canAddChild && onAddChild != null) {
+                            OutlinedButton(onClick = onAddChild) {
+                                Text("+ 子节点")
+                            }
+                        }
+                        if (canAddStep && onAddStep != null) {
+                            OutlinedButton(onClick = onAddStep) {
+                                Text("+ 步骤")
+                            }
+                        }
+                    }
+                }
+            }
         },
         confirmButton = {
             TextButton(onClick = onStartFormal) { Text("开始正式专注") }

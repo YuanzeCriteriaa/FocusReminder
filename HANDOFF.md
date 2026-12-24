@@ -1,5 +1,36 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.18.0：专注链 5D 导图、叶子步骤清单与验收助手改版（2026-12-24，**真机验收通过**，code 68）
+
+> 承接 `v2.16.1` 定稿并细化的专注链结构重做（5D 导图与叶子步骤清单），**数据库迁移 `v21 → v22`**（3C 策略）；未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt` 及两条固化通知渠道，暂未合并 UI v3 Token。按「一包一号」升至 **v2.18.0（versionCode 68）**，已覆盖安装 OPPO 真机（`3B163300JX500000`，`lastUpdateTime=2026-12-24 10:45:23`）并完成 ADB 端到端验收与人工手势/排版终审（`v68` `8/8` 全部通过）。
+
+- **专注链 5D 导图与叶子步骤清单（核心重做）**：
+  - **单活跃链与空态开局**：同时只允许 1 条活跃链，移除自动建默认链种子；支持结链完成或放弃后归档，并在 `ArchivedChainsDialog` 中只读查看缩进树结构与步骤或删除归档。
+  - **导图画布（最多 4 层，含根）**：新增 `focustimer/data/FocusChainTreeLogic.kt`、`focustimer/ui/FocusChainMindmap.kt`、`focustimer/ui/FocusChainDialogs.kt`。折叠态固定 `208dp` 小窗，框内消费单指 2D 平移（不带动外层 `LazyColumn` 滚动），双击空白归位聚焦当前节点，单击节点浮出极简操作条（`+ 子节点` / `+ 同级` / `编辑` / `完成` / `删除`）；展开态全屏画布支持双指质心缩放（`0.55x–1.8x`）、「全景适应」与底部可折叠详情条。耗时与叶子完成数向上汇总；第 4 层隐藏「子节点」按钮；选中分支节点时禁用「开始专注 / 预约」并附「选下一节」快捷跳转。
+  - **叶子内嵌步骤清单**：新增 `focustimer/ui/FocusChainChecklistCard.kt`。支持增改勾删；全部步骤勾选且节点未完成时提示「全部步骤已完成，标记本节完成？」（不静默完结）；计时、暂停或预约期间下方仍可直接勾选与新增当前叶子步骤；对已有耗时或步骤的叶子首次拆子时提示原耗时保留于父节点汇总、原步骤转为只读。
+  - **隐藏已完成与交接推进**：折叠态与全屏态「隐藏已完成」开关同步（跨链记住偏好）；分支全完成时整支隐去，顶部进度与累计耗时仍按全量计算；全员完成时保留根节点并叠加柔和引导卡（「显示已完成 / 结链完成」）。就位确认弹窗置顶回显「上次交接」与「下一步」；回想弹窗支持勾选「顺手标记…已完成」（步骤全勾时默认勾选），保存后自动顺位切至下一未完成节点；侦查完成弹窗新增 `+ 子节点` 与 `+ 步骤` 快捷按钮。
+  - **严格纪律可选且解耦**：「下必为例」改为可选开关（**默认关闭**，新建/编辑专注链可切换）。关闭时暂停超时、提前结束倒计时、放弃或取消预约不触发裁决，`FocusTimerNotification` 同步在非严格模式下恢复暂停/结束操作；开启后裁决仅约束单节，**不清空已完成节点**。
+- **数据库迁移与备份兼容（`DB v21 → v22`）**：
+  - `FocusBookDatabase.kt` 新增 `MIGRATION_21_22` 与 `FocusChainNodeEntity`：`focus_chain` 新增 `status`、`archivedAt`、`selectedNodeId`、`strictDisciplineEnabled` 4 列；新建 `focus_chain_node` 表并仅声明 `index_focus_chain_node_chainId (chainId)` 索引；`focus_timer_session` 新增可空 `nodeId` 列。
+  - 按 **3C 策略**清空旧 `focus_chain` 表确保空态开局，**完整保留** `focus_timer_session`、`focus_chain_precedent` 与 `focus_checkin_goal`。
+  - `BackupRepository.kt` 维持 `SCHEMA_VERSION = 2`，新增可空 `focusChainNodes` 字段，并归一化兼容旧备份缺失 `status` 或多条活跃链冲突。
+- **AI 助手兼容（4B 方案）**：
+  - `ai/FocusProposalHandlers.kt` 专注上下文快照仅展示进行中的活跃链（无活跃链时注明 `专注链：暂无进行中的专注链`，不喂入归档链）；`focus_chain` 修改提案在无活跃链或目标为归档链时直接拦截报错，不再自动创建默认链。完整树快照与节点级提案延后至后续版本。
+- **验收助手排版改造与长期规范**：
+  - `settings/acceptance/AcceptanceDialog.kt` 按**方案 B** 改造：三类行包裹为圆角 `12dp`、`surfaceContainerLow` 小卡容器，间距 `8dp`；标题 `FontWeight.Medium`，说明与 AUTO 详情采用 `onSurfaceVariant` / `18sp` 行高；三类行统一 `Alignment.Top` 与左侧 `36dp × 22dp` 锚定槽（`Checkbox` 传 `onCheckedChange = null` 消除错位与重复播报）；当次打勾降透明 `alpha(0.55f)` 不跳动；新增 `AcceptanceHintText` 按 `；`/`;` 自动拆为悬挂缩进短点；保留箭头专属折叠热区与退出重进收起定稿。
+  - `settings/acceptance/AcceptanceConfig.kt` 的 `v68`（8 项）改写为简洁、中性的 QA 口径（动作 + 预期结果，`；` 分隔，保留「叶子」等界面既定术语，不写字段名/像素值/测试类名），条目 `id` 不变；同步写入 `AGENTS.md` 长期纪律。
+- **文字清单与复核回改**：
+  - 新增 `docs/text-audit/v2.18.0-新增与更改文字.md`（共 128 条），已按复核意见回改 **37 处**（其余 91 处保持）；保留「叶子」称呼，空态去掉重复「推进」，「可执行节点」改为「待完成」；标头已回填 `已复核（2026-12-24）：已回改 37 处，其余 91 处保持`。
+- **版本、单测与构建（日志 `%TEMP%\fr-gradle-v2180-r3.log`）**：
+  - `app/build.gradle.kts` 升至 `versionCode = 68`、`versionName = "2.18.0"`；`AcceptanceStateChecker.kt` 同步 `EXPECTED_DB_VERSION = 22`；新增 `FocusChainTreeLogicTest.kt` 并同步 `FocusTimerLogicTest.kt`、`ProposalRegistryTest.kt`、`AcceptanceConfigTest.kt`、`AcceptanceStateCheckerTest.kt`。
+  - 串行 `:app:testDebugUnitTest :app:assembleDebug`（`BUILD SUCCESSFUL in 49s`）：**34 套件 / 188 例全绿**（0 失败 / 0 错误 / 0 跳过），**0 编译错误 / 0 编译警告**（仅 1 行既有 AGP 实验选项提示）；APK `75,932,071 B`（`2026-12-24 01:48:12`）。
+- **真机装机、验收与踩坑记录（2026-12-24，OPPO `3B163300JX500000` / PLJ110）**：
+  - `01:36:46` 首次覆装；因尚未提交打标，改完验收助手方案 B 排版与 QA 文案后采用同号覆装（`lastUpdateTime=2026-12-24 10:45:23`），全程 `PID = 11431` 存活未重启、`crash` 缓冲区为空、`MonitorAccessibilityService` 保持绑定运行。
+  - ADB 端到端脚本（`%TEMP%\fr_qa_v2180\`）依次验证 DB 迁移与索引、空态/建链、清单 CRUD 与计时中增步骤、拆子保留只读、分支禁计、导图 4 层限制与小窗防误滚、1 分钟正计时回想与交接回显、隐藏已完成整支联动与全员完成引导卡、严格纪律预约裁决（不清空已完成节点且不新增判例）、1 分钟侦查快捷加步骤（`+ 子节点` / `+ 步骤` 同行对齐 `dy=0`）、结链归档只读查看与删除，全部通过且截图文字重叠检测为 **0**。测完已通过 UI 清理全部测试链、归档与 2 条测试专注记录，恢复 `scoutMinutes=5`、`hideCompletedNodes=false`、`stay_on_while_plugged_in=0` 与 `/sdcard/qa_*`（DB 与基线一致：`chains=0, nodes=0, sessions=0, precedents=1, goals=1`）。用户已人工补测全屏双指缩放、双击空白归位与排版观感，验收助手 `v68` `8/8` 全部通过。
+  - **踩坑记录（UI 自动化）**：ADB `input text` 弹软键盘会顶高弹窗、勾选全部步骤弹出提示条会顶低输入框、折叠导图 `208dp` 小窗会拦截起点落在窗内的上下滑动；后续编写脚本需在状态变化后重新 `dumpUi()`，并将 `LazyColumn` 回顶滑动起点压在导图小窗下方。
+  - **收尾备注**：PC 端 `%TEMP%\fr_qa_v2180\` 保留了验收基线备份与截图（不在 Git 仓库内，按需删除即可）。
+- **下一步**：另开新会话推进全站 UI v3 设计系统 Token 落地（参考 `.tmp-ui-v3/theme-compare.html`），或扩展 AI 助手对专注链完整树快照与节点级提案的支持。
+
 ## v2.17.0：AI 助手专注支持与上下文切回修复（2026-12-23，**真机验收通过**，code 67）
 
 > 承接 `v2.16.1` 定稿的 AI 助手专注支持方案；**不改数据库表结构（维持 DB v21）**，未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt` 及两条固化通知渠道，不动 `v2.18.0` 专注链结构重做。按「一包一号」升至 **v2.17.0（versionCode 67）**，已从 `v2.16.0（code 65）` 直接跳升覆装 OPPO 真机（`3B163300JX500000`，`lastUpdateTime=2026-12-23 13:44:18`）并完成真机验收（`v67` `7/7`、`v66` `5/5`；顺手补验 `v65` 至 `4/7`）。

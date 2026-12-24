@@ -82,7 +82,7 @@ object AcceptanceStateChecker {
     )
 
     /** 期望 DB user_version（FocusBookDatabase 当前 schema 版本）。 */
-    const val EXPECTED_DB_VERSION = 21
+    const val EXPECTED_DB_VERSION = 22
 
     // ===== AUTO 检查器 =====
 

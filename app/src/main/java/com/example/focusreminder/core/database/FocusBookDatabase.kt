@@ -37,10 +37,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AiMessageEntity::class,
         FocusTimerSessionEntity::class,
         FocusChainEntity::class,
+        FocusChainNodeEntity::class,
         FocusChainPrecedentEntity::class,
         FocusCheckinGoalEntity::class
     ],
-    version = 21,
+    version = 22,
     exportSchema = false
 )
 abstract class FocusBookDatabase : RoomDatabase() {
@@ -836,6 +837,42 @@ val MIGRATION_20_21 = object : Migration(20, 21) {
                 updatedAt INTEGER NOT NULL
             )
             """.trimIndent()
+        )
+    }
+}
+
+
+val MIGRATION_21_22 = object : Migration(21, 22) {
+    // v2.18.0 专注链结构重做（单活跃链 + 导图节点表 + 叶子内嵌清单 + 纪律可选）
+    // 按 3C 方案：清掉旧 focus_chain（保留 focus_timer_session、focus_chain_precedent 与 focus_checkin_goal），
+    // 新建 focus_chain_node 表并仅建实体声明的唯一索引 index_focus_chain_node_chainId。
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE focus_chain ADD COLUMN status TEXT NOT NULL DEFAULT 'ACTIVE'")
+        db.execSQL("ALTER TABLE focus_chain ADD COLUMN archivedAt INTEGER")
+        db.execSQL("ALTER TABLE focus_chain ADD COLUMN selectedNodeId INTEGER")
+        db.execSQL("ALTER TABLE focus_chain ADD COLUMN strictDisciplineEnabled INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("DELETE FROM focus_chain")
+
+        db.execSQL("ALTER TABLE focus_timer_session ADD COLUMN nodeId INTEGER")
+
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS focus_chain_node (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                chainId INTEGER NOT NULL,
+                parentId INTEGER,
+                title TEXT NOT NULL,
+                sortOrder INTEGER NOT NULL,
+                completedAt INTEGER,
+                checklistJson TEXT,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+            """.trimIndent()
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_focus_chain_node_chainId " +
+                "ON focus_chain_node (chainId)"
         )
     }
 }

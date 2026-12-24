@@ -46,6 +46,7 @@ import com.example.focusreminder.core.database.MIGRATION_17_18
 import com.example.focusreminder.core.database.MIGRATION_18_19
 import com.example.focusreminder.core.database.MIGRATION_19_20
 import com.example.focusreminder.core.database.MIGRATION_20_21
+import com.example.focusreminder.core.database.MIGRATION_21_22
 import com.example.focusreminder.core.database.TodoDao
 import com.example.focusreminder.todo.data.TodoRepository
 import com.example.focusreminder.focus.data.FocusRuleRepository
@@ -103,7 +104,8 @@ class AppContainer(context: Context) {
             MIGRATION_17_18,
             MIGRATION_18_19,
             MIGRATION_19_20,
-            MIGRATION_20_21
+            MIGRATION_20_21,
+            MIGRATION_21_22
         ).build()
     }
 
@@ -139,7 +141,11 @@ class AppContainer(context: Context) {
     }
 
     val focusTimerRepository: FocusTimerRepository by lazy {
-        FocusTimerRepository(database.focusTimerSessionDao(), database.focusChainDao())
+        FocusTimerRepository(
+            sessionDao = database.focusTimerSessionDao(),
+            chainDao = database.focusChainDao(),
+            database = database
+        )
     }
 
     val focusTimerController: FocusTimerController by lazy {

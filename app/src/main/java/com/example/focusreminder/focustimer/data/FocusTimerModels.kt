@@ -95,7 +95,9 @@ data class FocusTimerConfig(
     val monitorMode: AppMonitorMode = AppMonitorMode.WHITELIST,
     val whitelistPackages: List<String> = emptyList(),
     val whitelistLabels: Map<String, String> = emptyMap(),
-    val emptyWhitelistPrompted: Boolean = false
+    val emptyWhitelistPrompted: Boolean = false,
+    /** 导图是否隐藏已完成分支（v2.18.0，折叠态与全屏态同步，跨链持久化）。 */
+    val hideCompletedNodes: Boolean = false
 ) {
     fun effective(): FocusTimerConfig {
         val single = singlePauseLimitMinutes.coerceIn(1, 30)
@@ -165,6 +167,11 @@ data class FocusTimerRuntimeState(
     val isScout: Boolean = false,
     val chainId: Long? = null,
     val chainName: String? = null,
+    /** 当前专注的导图节点 ID 与标题（v2.18.0，可空）。 */
+    val nodeId: Long? = null,
+    val nodeTitle: String? = null,
+    /** 本轮是否启用「下必为例」严格纪律约束（v2.18.0 默认关）。 */
+    val strictDiscipline: Boolean = false,
     val checkinGoalIds: List<Long> = emptyList(),
     val startedAtMillis: Long = 0L,
     val accumulatedMillis: Long = 0L,
@@ -205,6 +212,7 @@ data class FocusTimerRuntimeState(
     fun displayTitle(): String =
         linkedTitle?.trim()?.takeIf { it.isNotEmpty() }
             ?: label?.trim()?.takeIf { it.isNotEmpty() }
+            ?: nodeTitle?.trim()?.takeIf { it.isNotEmpty() }
             ?: if (track == TimerTrack.CHAIN) chainName?.takeIf { it.isNotBlank() } ?: "专注链" else "专注"
 
     fun hasCheckInTarget(): Boolean =
@@ -232,12 +240,21 @@ data class PendingReflectionPrompt(
     val title: String,
     val durationMinutes: Long,
     val switchSubjectHint: String? = null,
-    val checkInPrompt: PendingCheckInPrompt? = null
+    val checkInPrompt: PendingCheckInPrompt? = null,
+    /** v2.18.0：若来自专注链节点，弹窗支持顺手标记本节已完成并顺位推进。 */
+    val chainId: Long? = null,
+    val nodeId: Long? = null,
+    val nodeTitle: String? = null,
+    val suggestCompleteNode: Boolean = false
 )
 
 data class PendingScoutDonePrompt(
     val track: TimerTrack = TimerTrack.CHAIN,
-    val durationMinutes: Int = 5
+    val durationMinutes: Int = 5,
+    /** v2.18.0：专注链侦查完成后可顺手挂出初始子节点或添加步骤。 */
+    val chainId: Long? = null,
+    val nodeId: Long? = null,
+    val nodeTitle: String? = null
 )
 
 data class CheckinGoalProgress(
