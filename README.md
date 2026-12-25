@@ -1,5 +1,7 @@
 # 时账 FocusReminder（v2.18.0）
 
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](./LICENSE)
+
 本地优先的 Android 个人时间与生活管理应用，基于 Jetpack Compose + Material 3 构建，整合**应用监控 + 专注计时 + 记账 + 日历/课表/待办/作业 + 统计 + 独立 AI 助手**。
 
 无需账号，无自有云端服务器，所有业务数据默认保存在本机 Room 数据库（DB v22）。仅在用户主动配置并使用 **Canvas 课程作业导入** 或 **自定义 AI 助手** 时发起网络请求。
@@ -88,3 +90,44 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - [PLAN.md](PLAN.md)：分阶段实施计划
 - [HANDOFF.md](HANDOFF.md)：版本变更记录、设计决策与交接笔记
 - [AGENTS.md](AGENTS.md)：仓库开发与协作规范
+
+---
+
+## 开源协议与品牌声明 / License & Branding
+
+Copyright (C) 2026 YuanzeCriteriaa
+
+### 源代码协议
+
+本项目 **FocusReminder（时账）** 的源代码基于 [GNU 通用公共许可证 v3.0（GPL-3.0）](./LICENSE) 开源。
+
+你可以自由地运行、研究、分享和修改本项目的源代码；但如果你分发本软件的修改版本，或将本项目代码集成到其他项目中发布，**必须遵守以下核心要求**：
+
+- **相同方式开源**：衍生作品的完整源代码必须同样以 GPL-3.0 协议公开；
+- **保留声明**：保留原作者的版权声明、协议文本及显著修改说明；
+- **无担保声明**：本软件按「原样」提供，不附带任何明示或暗示的担保。
+
+完整条款请参阅仓库根目录的 [LICENSE](./LICENSE) 文件。
+
+### 名称、图标与品牌资产（保留所有权利）
+
+**上述 GPL-3.0 协议仅适用于源代码，不授予任何商标权或品牌使用权。**
+
+以下内容均保留所有权利（All Rights Reserved），归原作者所有：
+
+- 项目名称 **「FocusReminder」**、**「时账」** 及相关标识性称呼；
+- 应用图标（App Icon）、Logo 及启动页/宣传视觉素材（例如 `app/src/main/res/mipmap-*/ic_launcher*` 与相关品牌矢量资源）。
+
+如果你基于本项目创建了修改版、衍生版或非官方构建（Fork / Unofficial Build）并对外发布，**请务必**：
+
+1. 更换应用名称、应用图标及品牌视觉素材；
+2. 更改 Android 包名（`applicationId`），避免与官方版本冲突；
+3. 明确标注其为非官方衍生版本，不得暗示获得原作者背书或冒充官方版本。
+
+> 注：仅用于个人学习、本地自编译未修改源码，或在介绍、评测、致谢中合理引用本项目名称与图标的，不受上述限制。
+
+### Source Code & Branding (English)
+
+The source code of **FocusReminder (时账)** is licensed under the [GNU General Public License v3.0 (GPL-3.0)](./LICENSE). If you distribute modified versions or incorporate this code into another project, you must disclose the complete corresponding source code under GPL-3.0, preserve notices, and state significant changes.
+
+Trademarks and brand assets (**"FocusReminder"**, **"时账"**, app icons, logos, and promotional artwork) are **All Rights Reserved** and not licensed under GPL-3.0. Unofficial forks or builds must replace branding assets, change the Android `applicationId`, and clearly disclaim affiliation or endorsement.
