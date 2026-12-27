@@ -46,9 +46,11 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.focusreminder.calendar.data.CalendarEventInput
 import com.example.focusreminder.calendar.data.IcsEngine
 import com.example.focusreminder.calendar.data.ScheduleToCalendarLogic
+import com.example.focusreminder.core.database.FocusTimerSessionEntity
 import com.example.focusreminder.core.database.TodoEntity
 import com.example.focusreminder.core.ui.DateTimePickerField
 import com.example.focusreminder.core.ui.IntervalPickerField
+import com.example.focusreminder.focustimer.data.FocusLinkedItem
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.launch
@@ -75,7 +77,8 @@ fun TodoEditorDialog(
     onSave: (TodoEntity) -> Unit,
     onDelete: ((Long) -> Unit)?,
     conflictChecker: (suspend (TodoEntity) -> List<IcsEngine.IcsOccurrence>)? = null,
-    onScheduleEvent: (CalendarEventInput) -> Unit
+    onScheduleEvent: (CalendarEventInput) -> Unit,
+    onStartFocus: ((FocusLinkedItem) -> Unit)? = null
 ) {
     val zone = ZoneId.systemDefault()
     fun defaultStart(): Long {
@@ -317,6 +320,21 @@ fun TodoEditorDialog(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("安排到日历") }
+
+                    if (initial != null && initial.completedAt == null && onStartFocus != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onStartFocus(
+                                    FocusLinkedItem(
+                                        type = FocusTimerSessionEntity.LINK_TODO,
+                                        id = initial.id,
+                                        title = initial.title
+                                    )
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("去专注") }
+                    }
 
                     error?.let {
                         Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

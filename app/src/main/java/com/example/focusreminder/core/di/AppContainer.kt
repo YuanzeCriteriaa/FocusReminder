@@ -156,7 +156,8 @@ class AppContainer(context: Context) {
             repository = focusTimerRepository,
             presetManager = focusPresetManager,
             todoRepository = todoRepository,
-            assignmentRepository = assignmentRepository
+            assignmentRepository = assignmentRepository,
+            calendarRepository = calendarRepository
         )
     }
 

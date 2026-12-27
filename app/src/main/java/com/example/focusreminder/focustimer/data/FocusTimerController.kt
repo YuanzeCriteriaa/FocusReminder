@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.PowerManager
 import com.example.focusreminder.ComposeShellActivity
 import com.example.focusreminder.assignment.data.AssignmentRepository
+import com.example.focusreminder.calendar.data.CalendarRepository
 import com.example.focusreminder.core.database.FocusChainEntity
 import com.example.focusreminder.core.database.FocusChainPrecedentEntity
 import com.example.focusreminder.core.database.FocusTimerSessionEntity
@@ -44,7 +45,8 @@ class FocusTimerController(
     private val repository: FocusTimerRepository,
     private val presetManager: FocusPresetManager,
     private val todoRepository: TodoRepository,
-    private val assignmentRepository: AssignmentRepository
+    private val assignmentRepository: AssignmentRepository,
+    private val calendarRepository: CalendarRepository
 ) {
     private val mutex = Mutex()
 
@@ -1321,6 +1323,7 @@ class FocusTimerController(
     private suspend fun completeCheckInLocked(prompt: PendingCheckInPrompt) {
         runCatching {
             when (prompt.linkedType) {
+                FocusTimerSessionEntity.LINK_TASK -> calendarRepository.setTaskCompleted(prompt.linkedId, true)
                 FocusTimerSessionEntity.LINK_TODO -> todoRepository.complete(prompt.linkedId)
                 FocusTimerSessionEntity.LINK_ASSIGNMENT -> assignmentRepository.complete(prompt.linkedId)
             }
@@ -1342,6 +1345,8 @@ class FocusTimerController(
     private suspend fun resolveOpenCheckInLocked(prompt: PendingCheckInPrompt): PendingCheckInPrompt? {
         val stillOpen = runCatching {
             when (prompt.linkedType) {
+                FocusTimerSessionEntity.LINK_TASK ->
+                    calendarRepository.loadTask(prompt.linkedId)?.let { it.enabled && it.completedAt == null } == true
                 FocusTimerSessionEntity.LINK_TODO -> todoRepository.find(prompt.linkedId)?.completedAt == null
                 FocusTimerSessionEntity.LINK_ASSIGNMENT -> assignmentRepository.find(prompt.linkedId)?.completedAt == null
                 else -> false

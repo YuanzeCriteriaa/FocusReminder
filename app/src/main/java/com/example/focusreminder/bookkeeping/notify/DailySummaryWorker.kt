@@ -121,8 +121,14 @@ class DailySummaryWorker(
             .setStyle(Notification.BigTextStyle().bigText(content))
             .setContentIntent(contentPi)
             .setAutoCancel(true)
-            .addAction(0, "记一笔", addPi)
-            .addAction(0, "导入账单", importPi)
+            .addAction(
+                Notification.Action.Builder(null as android.graphics.drawable.Icon?, "记一笔", addPi)
+                    .build()
+            )
+            .addAction(
+                Notification.Action.Builder(null as android.graphics.drawable.Icon?, "导入账单", importPi)
+                    .build()
+            )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             val publicBuilder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

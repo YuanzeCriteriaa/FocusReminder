@@ -64,7 +64,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +72,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.app.NotificationManagerCompat
@@ -90,6 +90,10 @@ import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
 import com.example.focusreminder.core.database.ReminderItemEntity
 import com.example.focusreminder.core.database.TodoEntity
+import com.example.focusreminder.focustimer.data.FocusLinkedItem
+import com.example.focusreminder.focustimer.ui.FocusTimerNavigation
+import com.example.focusreminder.focustimer.ui.FocusTimerPrefillRequest
+import com.example.focusreminder.ui.ShellNavigation
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -275,6 +279,11 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             )
         }
     }
+    val startFocusFromItem: (FocusLinkedItem) -> Unit = { linked ->
+        FocusTimerNavigation.requestPrefill(FocusTimerPrefillRequest(linkedItem = linked))
+        activeDialog = null
+        ShellNavigation.request("focusPlaceholder")
+    }
     when (val dialog = activeDialog) {
         CalendarDialog.NewType -> AlertDialog(
             onDismissRequest = { activeDialog = null },
@@ -313,7 +322,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             initialDate = state.selectedDate,
             categories = state.categories,
             viewModel = viewModel,
-            onDismiss = { activeDialog = null }
+            onDismiss = { activeDialog = null },
+            onStartFocus = startFocusFromItem
         )
 
         is CalendarDialog.TaskEditor -> CalendarTaskEditorDialog(
@@ -321,7 +331,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             initialDate = state.selectedDate,
             categories = state.categories,
             viewModel = viewModel,
-            onDismiss = { activeDialog = null }
+            onDismiss = { activeDialog = null },
+            onStartFocus = startFocusFromItem
         )
 
         is CalendarDialog.ReminderEditor -> ReminderEditorDialog(
@@ -340,7 +351,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             onSave = viewModel::saveTodo,
             onDelete = viewModel::deleteTodo,
             conflictChecker = viewModel::icsConflictsForTodo,
-            onScheduleEvent = viewModel::saveEvent
+            onScheduleEvent = viewModel::saveEvent,
+            onStartFocus = startFocusFromItem
         )
 
         is CalendarDialog.AssignmentEditor -> AssignmentEditorDialog(
@@ -348,7 +360,8 @@ fun CalendarScreen(viewModel: CalendarViewModel = viewModel()) {
             onDismiss = { activeDialog = null },
             onSave = viewModel::saveAssignment,
             onDelete = viewModel::deleteAssignment,
-            onScheduleEvent = viewModel::saveEvent
+            onScheduleEvent = viewModel::saveEvent,
+            onStartFocus = startFocusFromItem
         )
 
         CalendarDialog.Search -> CalendarSearchDialog(

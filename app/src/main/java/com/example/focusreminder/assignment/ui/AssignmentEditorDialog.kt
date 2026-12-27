@@ -3,8 +3,11 @@ package com.example.focusreminder.assignment.ui
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -23,7 +26,9 @@ import com.example.focusreminder.calendar.data.CalendarEventInput
 import com.example.focusreminder.calendar.data.ScheduleToCalendarLogic
 import com.example.focusreminder.calendar.ui.ScheduleToCalendarDialog
 import com.example.focusreminder.core.database.AssignmentEntity
+import com.example.focusreminder.core.database.FocusTimerSessionEntity
 import com.example.focusreminder.core.ui.DateTimePickerField
+import com.example.focusreminder.focustimer.data.FocusLinkedItem
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -39,7 +44,8 @@ fun AssignmentEditorDialog(
     onDismiss: () -> Unit,
     onSave: (AssignmentEntity) -> Unit,
     onDelete: ((Long) -> Unit)? = null,
-    onScheduleEvent: (CalendarEventInput) -> Unit
+    onScheduleEvent: (CalendarEventInput) -> Unit,
+    onStartFocus: ((FocusLinkedItem) -> Unit)? = null
 ) {
     val zone = ZoneId.systemDefault()
     val context = LocalContext.current
@@ -52,12 +58,16 @@ fun AssignmentEditorDialog(
     var dueAt by remember { mutableStateOf(defaultDue) }
     var showSchedule by remember { mutableStateOf(false) }
     var scheduleError by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (assignment == null) "新建作业" else "编辑作业") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -93,6 +103,20 @@ fun AssignmentEditorDialog(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("安排到日历") }
+                if (assignment != null && assignment.completedAt == null && onStartFocus != null) {
+                    OutlinedButton(
+                        onClick = {
+                            onStartFocus(
+                                FocusLinkedItem(
+                                    type = FocusTimerSessionEntity.LINK_ASSIGNMENT,
+                                    id = assignment.id,
+                                    title = assignment.title
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("去专注") }
+                }
                 if (scheduleError) {
                     Text(
                         "请先填写作业名称",
@@ -119,16 +143,34 @@ fun AssignmentEditorDialog(
             ) { Text("保存") }
         },
         dismissButton = {
-            if (onDelete != null && assignment != null) {
-                TextButton(onClick = {
-                    onDelete(assignment.id)
-                    onDismiss()
-                }) { Text("删除") }
-            } else {
+            Row {
+                if (onDelete != null && assignment != null) {
+                    TextButton(onClick = { showDeleteConfirm = true }) {
+                        Text("删除", color = MaterialTheme.colorScheme.error)
+                    }
+                }
                 TextButton(onClick = onDismiss) { Text("取消") }
             }
         }
     )
+
+    if (showDeleteConfirm && onDelete != null && assignment != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("删除这个作业？") },
+            text = { Text("删除后无法恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    onDelete(assignment.id)
+                    onDismiss()
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("取消") }
+            }
+        )
+    }
 
     if (showSchedule) {
         val (defStart, defEnd) = ScheduleToCalendarLogic.beforeInstant(

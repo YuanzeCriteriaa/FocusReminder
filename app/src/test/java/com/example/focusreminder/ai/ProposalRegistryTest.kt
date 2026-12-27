@@ -564,6 +564,23 @@ class ProposalRegistryTest {
         registry.rollbackAll(prepRefs)
         assertEquals(null, lastPrefill)
 
+        // 4b. v2.19.0：准备专注支持绑定截止（TASK）
+        val prepTask = ProposalItem(
+            id = "fp_task",
+            type = ProposalItem.TYPE_FOCUS_PREPARE,
+            title = "提交实验报告",
+            payload = JsonObject().apply {
+                addProperty("linkedType", "TASK")
+                addProperty("linkedId", 42L)
+                addProperty("linkedTitle", "提交实验报告")
+            }
+        )
+        val prepTaskRefs = registry.commitSelected(listOf(prepTask), nowMillis)
+        assertEquals(FocusTimerSessionEntity.LINK_TASK, lastPrefill?.linkedItem?.type)
+        assertEquals(42L, lastPrefill?.linkedItem?.id)
+        assertEquals("提交实验报告", lastPrefill?.linkedItem?.title)
+        registry.rollbackAll(prepTaskRefs)
+
         // 5. 快照构建验证：包含状态、计数与受控长度
         val snapText = FocusContextSnapshotBuilder.build(
             config = FocusTimerConfig(),

@@ -51,7 +51,9 @@ import com.example.focusreminder.calendar.data.ScheduleToCalendarLogic
 import com.example.focusreminder.core.database.CalendarCategoryEntity
 import com.example.focusreminder.core.database.CalendarEventEntity
 import com.example.focusreminder.core.database.CalendarTaskEntity
+import com.example.focusreminder.core.database.FocusTimerSessionEntity
 import com.example.focusreminder.core.ui.DateTimePickerField
+import com.example.focusreminder.focustimer.data.FocusLinkedItem
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -66,7 +68,8 @@ fun CalendarEventEditorDialog(
     initialDate: LocalDate,
     categories: List<CalendarCategoryEntity>,
     viewModel: CalendarViewModel,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onStartFocus: ((FocusLinkedItem) -> Unit)? = null
 ) {
     val zone = remember { ZoneId.systemDefault() }
     val initialStart = remember(event?.id, initialDate) {
@@ -284,6 +287,21 @@ fun CalendarEventEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    if (event != null && onStartFocus != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onStartFocus(
+                                    FocusLinkedItem(
+                                        type = FocusTimerSessionEntity.LINK_EVENT,
+                                        id = event.id,
+                                        title = event.title
+                                    )
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("去专注") }
+                    }
+
                     error?.let {
                         Text(
                             it,
@@ -363,7 +381,8 @@ fun CalendarTaskEditorDialog(
     initialDate: LocalDate,
     categories: List<CalendarCategoryEntity>,
     viewModel: CalendarViewModel,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onStartFocus: ((FocusLinkedItem) -> Unit)? = null
 ) {
     val zone = remember { ZoneId.systemDefault() }
     val initialDue = remember(task?.id, initialDate) {
@@ -563,6 +582,21 @@ fun CalendarTaskEditorDialog(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("安排到日历") }
+
+                    if (task != null && task.completedAt == null && onStartFocus != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onStartFocus(
+                                    FocusLinkedItem(
+                                        type = FocusTimerSessionEntity.LINK_TASK,
+                                        id = task.id,
+                                        title = task.title
+                                    )
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("去专注") }
+                    }
 
                     error?.let {
                         Text(

@@ -143,16 +143,22 @@ data class FocusLinkedItem(
     val title: String,
     val subtitle: String? = null
 ) {
-    fun typeLabel(): String = when (type) {
-        FocusTimerSessionEntity.LINK_EVENT -> "日程"
-        FocusTimerSessionEntity.LINK_TODO -> "待办"
-        FocusTimerSessionEntity.LINK_ASSIGNMENT -> "作业"
-        else -> "事项"
-    }
+    fun typeLabel(): String = typeLabelFor(type)
 
     val supportsCheckIn: Boolean
-        get() = type == FocusTimerSessionEntity.LINK_TODO ||
+        get() = type == FocusTimerSessionEntity.LINK_TASK ||
+            type == FocusTimerSessionEntity.LINK_TODO ||
             type == FocusTimerSessionEntity.LINK_ASSIGNMENT
+
+    companion object {
+        fun typeLabelFor(type: String?): String = when (type) {
+            FocusTimerSessionEntity.LINK_EVENT -> "日程"
+            FocusTimerSessionEntity.LINK_TASK -> "截止"
+            FocusTimerSessionEntity.LINK_TODO -> "待办"
+            FocusTimerSessionEntity.LINK_ASSIGNMENT -> "作业"
+            else -> "事项"
+        }
+    }
 }
 
 /**
@@ -217,7 +223,8 @@ data class FocusTimerRuntimeState(
 
     fun hasCheckInTarget(): Boolean =
         linkedId != null && !linkedTitle.isNullOrBlank() && (
-            linkedType == FocusTimerSessionEntity.LINK_TODO ||
+            linkedType == FocusTimerSessionEntity.LINK_TASK ||
+                linkedType == FocusTimerSessionEntity.LINK_TODO ||
                 linkedType == FocusTimerSessionEntity.LINK_ASSIGNMENT
             )
 

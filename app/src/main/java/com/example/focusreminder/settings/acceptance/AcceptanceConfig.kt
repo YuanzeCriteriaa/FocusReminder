@@ -1463,6 +1463,56 @@ object AcceptanceConfig {
             ),
             triggers = allTriggers,
         ),
+        VersionChecklist(
+            versionName = "2.19.0",
+            versionCode = 69,
+            summary = "编辑弹窗去专注入口、截止正式绑定与工程清理",
+            items = listOf(
+                CheckItem(
+                    id = "v69_db_ok",
+                    title = "数据库可打开且版本维持 v22（未改表结构）",
+                    kind = CheckKind.AUTO,
+                    autoCheckerId = CHECK_DB,
+                ),
+                CheckItem(
+                    id = "v69_go_focus_entries",
+                    title = "四类编辑弹窗「去专注」入口与显示规则",
+                    kind = CheckKind.MANUAL,
+                    hint = "分别在新建态打开日程、截止、待办、作业弹窗，确认不显示「去专注」；打开已保存且未完成的四类条目，确认显示「去专注」；打开已完成的截止、待办、作业，确认隐藏「去专注」。",
+                ),
+                CheckItem(
+                    id = "v69_jump_and_cold_start",
+                    title = "跳转预填、保持视图与冷启动/忙态保护",
+                    kind = CheckKind.MANUAL,
+                    hint = "分别在专注页停留于「专注链」与「每日打卡」后冷启动应用，直接从日历点「去专注」；确认保持原视图且不自动开表，标签行仅显示「类型 · 标题」无重复；在计时、暂停、预约或待休息态下点击，确认提示拦住且不覆盖原草稿。",
+                ),
+                CheckItem(
+                    id = "v69_task_binding_checkin",
+                    title = "截止正式绑定与顺手勾选完成",
+                    kind = CheckKind.MANUAL,
+                    hint = "打开专注页绑定弹窗，确认新增「截止」筛选芯片且显示未完成截止与副标题；绑定一条未完成截止并完成一轮专注，确认结束后弹窗支持「顺手勾选完成截止」；勾选后返回日历与通知栏，确认该截止已标记完成且常驻汇总同步更新。",
+                ),
+                CheckItem(
+                    id = "v69_assignment_delete_confirm",
+                    title = "作业编辑弹窗防误删与滚动",
+                    kind = CheckKind.MANUAL,
+                    hint = "打开已保存作业的编辑弹窗，确认底部同时有红色「删除」与「取消」按钮；点「删除」弹出「删除这个作业？」二次确认，点「取消」不删除，点「删除」才删除；弹起键盘或内容较多时可正常上下滚动。",
+                ),
+                CheckItem(
+                    id = "v69_text_audit",
+                    title = "v2.19.0 文案与排版复核",
+                    kind = CheckKind.MANUAL,
+                    hint = "文字清单 7 条已全部保持原文；在真机核对涉及弹窗与提示，确认无错别字、异常折行或按钮挤压。",
+                ),
+                CheckItem(
+                    id = "v69_tests",
+                    title = "单元测试与调试包构建",
+                    kind = CheckKind.MANUAL,
+                    hint = "构建前已完成验证，单元测试全部通过，调试包构建成功，非禁区无新增编译警告。",
+                ),
+            ),
+            triggers = allTriggers,
+        ),
     )
 
     /** 当前版本的清单（列表最后一节）。 */

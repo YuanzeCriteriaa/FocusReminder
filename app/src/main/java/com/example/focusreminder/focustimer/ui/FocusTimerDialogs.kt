@@ -79,7 +79,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 标签与事项绑定弹窗：自由标签 + 常用历史标签 + 日程/待办/作业单选。 */
+/** 标签与事项绑定弹窗：自由标签 + 常用历史标签 + 日程/截止/待办/作业单选。 */
 @Composable
 fun FocusBindDialog(
     initialLabel: String,
@@ -92,15 +92,17 @@ fun FocusBindDialog(
     var label by remember(initialLabel) { mutableStateOf(initialLabel) }
     var linked by remember(initialLinked) { mutableStateOf(initialLinked) }
     val defaultTab = when (initialLinked?.type) {
-        FocusTimerSessionEntity.LINK_TODO -> 1
-        FocusTimerSessionEntity.LINK_ASSIGNMENT -> 2
+        FocusTimerSessionEntity.LINK_TASK -> 1
+        FocusTimerSessionEntity.LINK_TODO -> 2
+        FocusTimerSessionEntity.LINK_ASSIGNMENT -> 3
         else -> 0
     }
     var tab by remember(defaultTab) { mutableIntStateOf(defaultTab) }
 
     val currentList = when (tab) {
         0 -> linkable.events
-        1 -> linkable.todos
+        1 -> linkable.tasks
+        2 -> linkable.todos
         else -> linkable.assignments
     }
 
@@ -177,11 +179,16 @@ fun FocusBindDialog(
                     FilterChip(
                         selected = tab == 1,
                         onClick = { tab = 1 },
-                        label = { Text("待办（${linkable.todos.size}）") }
+                        label = { Text("截止（${linkable.tasks.size}）") }
                     )
                     FilterChip(
                         selected = tab == 2,
                         onClick = { tab = 2 },
+                        label = { Text("待办（${linkable.todos.size}）") }
+                    )
+                    FilterChip(
+                        selected = tab == 3,
+                        onClick = { tab = 3 },
                         label = { Text("作业（${linkable.assignments.size}）") }
                     )
                 }
@@ -1462,7 +1469,7 @@ fun FocusReflectionDialog(
                     }
                 }
                 prompt.checkInPrompt?.let { cp ->
-                    val kindName = if (cp.linkedType == FocusTimerSessionEntity.LINK_ASSIGNMENT) "作业" else "待办"
+                    val kindName = FocusLinkedItem.typeLabelFor(cp.linkedType)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

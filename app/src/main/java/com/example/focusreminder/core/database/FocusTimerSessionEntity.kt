@@ -10,7 +10,7 @@ import androidx.room.PrimaryKey
  * - mode：POMODORO（番茄钟倒计时）/ STOPWATCH（正计时）/ MANUAL（手动补录）
  * - status：COMPLETED（已完成，计入统计）/ ABANDONED（已放弃，保留记录但不计入统计）
  * - checkinGoalIdsJson：关联的每日打卡项 ID 列表 JSON（如 "[1,2]"），null 表示不计入任何打卡项。
- * - linkedType / linkedId / linkedTitle：可选绑定事项快照（EVENT / TODO / ASSIGNMENT），不做双向同步。
+ * - linkedType / linkedId / linkedTitle：可选绑定事项快照（EVENT / TASK / TODO / ASSIGNMENT），不做双向同步。
  */
 @Entity(
     tableName = "focus_timer_session",
@@ -61,6 +61,7 @@ data class FocusTimerSessionEntity(
         const val STATUS_ABANDONED = "ABANDONED"
 
         const val LINK_EVENT = "EVENT"
+        const val LINK_TASK = "TASK"
         const val LINK_TODO = "TODO"
         const val LINK_ASSIGNMENT = "ASSIGNMENT"
     }

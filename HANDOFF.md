@@ -1,5 +1,50 @@
 # HANDOFF — v2.8.3 优化（2026-11-13）
 
+## v2.19.0：编辑弹窗「去专注」入口、截止正式绑定与工程清理（2026-12-27，**真机验收通过**，code 69）
+
+> 聚焦低摩擦启动与轻量工程清理；**不改数据库表结构（维持 DB v22）**，备份协议维持 `SCHEMA_VERSION = 2`（无需改动），未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt`、监控遮罩 `FocusOverlayController.kt` 及 18 条固化通知渠道。按「一包一号」升至 **v2.19.0（versionCode 69）**，已覆盖安装 OPPO 真机（`3B163300JX500000` / PLJ110，`lastUpdateTime=2026-12-27 17:00:27`），完成两轮 ADB 端到端验收与用户确认，并已清理全部测试数据、恢复基线与无障碍服务绑定。
+
+- **四类编辑弹窗「去专注」入口与跳转保护**：
+  - `calendar/ui/CalendarEditorDialogs.kt`（`CalendarEventEditorDialog` 备注框下方、`CalendarTaskEditorDialog`「安排到日历」下方）、`calendar/ui/TodoEditorDialog.kt`（「安排到日历」下方）与 `assignment/ui/AssignmentEditorDialog.kt`（「安排到日历」下方）均新增可选回调 `onStartFocus: ((FocusLinkedItem) -> Unit)? = null` 及全宽 `OutlinedButton("去专注")`。
+  - **显隐与取值规则**：仅编辑态（已保存实体 `!= null`）显示，新建态不显示；已完成的截止/待办/作业（`completedAt != null`）隐藏；已停用但未完成的待办保留。点击时使用已保存实体的 `id` 与 `title`（未保存修改随关闭丢弃，不自动保存）。
+  - **跳转与防重复标题**：`calendar/ui/CalendarScreen.kt` 统一通过 `startFocusFromItem` 接入 4 处编辑器调用，复用 `FocusTimerNavigation.requestPrefill(FocusTimerPrefillRequest(linkedItem = linked))` → `activeDialog = null` → `ShellNavigation.request("focusPlaceholder")`。刻意传 `track = null`（保持上次视图，不强切轨道）与 `label = null`（避免 `FocusTimerScreen` 与 `FocusSessionRow` 同时拼接 `label` 与 `linkedTitle` 造成标题重复）；仅预填草稿，不自动开表、不覆写默认配置。
+  - **冷启动竞态修复**：`focustimer/ui/FocusTimerViewModel.kt` 中 `applyPrefill` 改读同步初始化的 `controller.runtime.value` 与 `controller.config.value.effective()`（不再依赖异步 `combine` 首次发射前的 `_ui.value`），避免冷启动后未打开过专注页即跳转时误切 `lastTrack` 或漏判忙态；无配置变化时跳过 `updateConfig`；`checkinGoalId` 与 `activeChain` 在冷启动未就绪时回查 `repository.loadAllCheckinGoals()` / `repository.loadActiveChain()`，并补齐 `request.checkinGoalId?.takeIf` 空安全。计时/暂停/预约/待休息/待裁决等忙态沿用既有拦截提示。
+- **截止正式绑定（`LINK_TASK`）全链路补齐**：
+  - `core/database/FocusTimerSessionEntity.kt` 新增 `LINK_TASK = "TASK"` 并同步 KDoc（复用既有字符串列，零迁移）。
+  - `focustimer/data/FocusTimerModels.kt`：`FocusLinkedItem` 抽出 `companion fun typeLabelFor(type: String?)`（含 `LINK_TASK → "截止"`）；`supportsCheckIn` 与 `FocusTimerRuntimeState.hasCheckInTarget()` 均纳入 `LINK_TASK`。
+  - `focustimer/data/FocusTimerController.kt` 与 `core/di/AppContainer.kt`：构造新增 `calendarRepository: CalendarRepository` 并注入（无循环依赖）；`completeCheckInLocked` 补充 `LINK_TASK → calendarRepository.setTaskCompleted(prompt.linkedId, true)`（自动撤提醒、撤到点闹钟并刷新常驻汇总）；`resolveOpenCheckInLocked` 校验 `enabled && completedAt == null`。
+  - `focustimer/ui/FocusTimerViewModel.kt`：`FocusLinkableOptions` 新增 `tasks`；`refreshLinkableOptions()` 拉取 `calendarRepository.allTasks()`（过滤 `enabled && completedAt == null`，按 `dueAt ?: Long.MAX_VALUE` 升序取前 30 条，全天副标题 `{M/d} · 全天`，非全天 `截止 {M/d HH:mm}`，`dueAt` 为空不显示）并传入 `FocusLinkableOptions`。
+  - `focustimer/ui/FocusTimerDialogs.kt` 与 `focustimer/ui/FocusTimerScreen.kt`：`FocusBindDialog` 新增 `截止（N）` 筛选芯片（顺序：日程 / 截止 / 待办 / 作业）并同步 `defaultTab` 与 `currentList`；`FocusReflectionDialog` 与独立顺手打卡弹窗改用 `FocusLinkedItem.typeLabelFor(...)`。
+  - `ai/FocusProposalHandlers.kt` 与 `ai/AiChatPromptBuilder.kt`：`ALLOWED_LINK_TYPES` 纳入 `LINK_TASK`，`focus_prepare` Prompt 字段说明同步补充 `"TASK"`。
+  - **备份兼容**：`BackupRepository` 维持 `SCHEMA_VERSION = 2`，`focusTimerSessions` 直接走实体 Gson 序列化，无 `linkedType` 白名单过滤，无需改动。
+- **工程清理与防误删**：
+  - **作业编辑器防误删**：`assignment/ui/AssignmentEditorDialog.kt` 内容 `Column` 补 `verticalScroll(rememberScrollState())` 防小屏/键盘裁切；`dismissButton` 改为 `Row`，编辑态同时展示红色「删除」与「取消」（新建态仅「取消」）；新增 `showDeleteConfirm` 二次确认 `AlertDialog`（`删除这个作业？` / `删除后无法恢复。`，与日程/截止口径一致）。
+  - **旧临时注释同步**：`settings/SettingsScreen.kt` 更新 4 处拖动让位注释（`DragYieldMode`、`PageDisplayCard` 注释及开关注释），改为「换位与弹簧双模式及切换开关均已正式保留」；零逻辑与界面文案改动。
+  - **非禁区弃用警告清理（共清 6 条）**：基线全量重编 `:app:compileDebugKotlin --rerun`（日志 `%TEMP%\fr-warn-v2190.log`）共检出 9 条弃用警告，本版清理 6 条：
+    - `CalendarScreen.kt`、`SettingsScreen.kt`：`ui.platform.LocalLifecycleOwner` → `lifecycle.compose.LocalLifecycleOwner`（2 条）。
+    - `focus/ui/RuleEditorDialog.kt`：`Icons.Outlined.ArrowBack` → `Icons.AutoMirrored.Outlined.ArrowBack`（1 条）。
+    - `bookkeeping/notify/DailySummaryWorker.kt`：`addAction(0, ...)` → `Notification.Action.Builder(null as android.graphics.drawable.Icon?, ...).build()`（2 条，未改通知渠道）。
+    - `focus/ui/FocusViewModel.kt`：`hasUsageAccess()` 在 `Build.VERSION_CODES.BAKLAVA`（API 36+）改调 4 参 `checkOpNoThrow(..., context.attributionTag)`，其余版本调 3 参 `checkOpNoThrow` 并移除 `@Suppress("DEPRECATION")`（1 条）。
+    - **按约定保留 3 条**：禁区 `DetectionHelper.kt`（2 条：`MOVE_TO_FOREGROUND` / `MOVE_TO_BACKGROUND`）与严格未动的 `FocusOverlayController.kt`（1 条：`VIBRATOR_SERVICE`）。
+- **文字清单与复核**：
+  - 新增 `docs/text-audit/v2.19.0-新增与更改文字.md`（共 7 条：`去专注`、`截止`、`截止（{n}）`、`{date} · 全天`、`截止 {time}`、`删除这个作业？`、`删除后无法恢复。`）；开工前已复核全部保持并完成真机验收，标头已回填 `已复核（2026-12-27）：7 条全部保持，真机验收通过`。既有「安排到日历」等耦合文案未动。
+- **版本、单测与构建（日志 `%TEMP%\fr-gradle-v2190.log`）**：
+  - `app/build.gradle.kts` 升至 `versionCode = 69`、`versionName = "2.19.0"`；`settings/acceptance/AcceptanceConfig.kt` 追加 `v69`（`2.19.0`）节（1 AUTO `CHECK_DB` + 6 MANUAL）；`AcceptanceConfigTest.kt` 同步 `69L` 与 `byVersionCode(69)`；`FocusTimerLogicTest.kt` 新增 `LINK_TASK` 标签与到期顺手打卡独立用例（+1）；`ProposalRegistryTest.kt` 补充 `focus_prepare` 接受 `linkedType = "TASK"` 断言。
+  - 串行 `:app:testDebugUnitTest :app:assembleDebug`（`BUILD SUCCESSFUL in 3m 10s`，48 tasks：16 executed / 32 up-to-date）：**34 套件 / 189 例全绿**（0 失败 / 0 错误 / 0 跳过），**0 Kotlin 编译警告 / 0 编译错误**（仅既有 AGP 实验选项、JDK 25 回退 Kotlin JVM 24 目标及 Gradle 10 提示）；APK **`75,074,837 B`**（`2026-12-27 16:27:24`）。
+- **演示、真机验收与踩坑记录（OPPO `3B163300JX500000` / PLJ110）**：
+  - **离线演示**：已生成单文件离线交互演示 `.tmp-demo-v2190/v2190-demo.html`（已过 `node --check`，已被 `.gitignore` 忽略）。
+  - **覆装与自检**：`2.18.0（code 68）→ 2.19.0（code 69）` 覆盖安装成功（`lastUpdateTime=2026-12-27 17:00:27`），升级自检 **4/4 通过**（`last_seen_version_code = 69`，`smoke_failures` 为空），`FocusViewModel.hasUsageAccess()` 适配 API 36+ 后监控页正常显示「权限已就绪」。
+  - **ADB 端到端验收（`%TEMP%\fr_qa_v2190\`，2026-12-28 凌晨，共 22 张截图，文本重叠 **0** 处）**：
+    - 首轮（`run_v2190_qa.mjs`，`16/18`）：验证日历新建 FAB 定位（`[730,1870,1032,2038]`）、四类新建弹窗隐藏「去专注」、四类编辑弹窗（含已停用未完成待办）显示「去专注」、作业编辑器底部「删除 / 取消 / 保存」共存与二次确认取消/不删；2 项失败分别为 `assign_dialog_scrollable`（`1080×2374` 高屏弹软键盘后仍一屏放下，Compose 未暴露 `scrollable`）与跨午夜导致的 `cold_start_chain_jump`。
+    - 续跑（`run_v2190_qa_resume.mjs`，`14/15`）：验证 `lastTrack = CHAIN` / `FREE` 两次 `force-stop` 冷启动直达日历点「去专注」（保持原视图、不自动开表、标签精确为 `日程 · QA_Event_1` / `截止 · QA_Task_1` 无重复且弹提示条）、`FocusBindDialog` 自动切 `截止` 芯片与 `截止 12/27 18:00` / `12/27 · 全天` 副标题、计时中与手动暂停中忙态拦截、正计时满 1 分钟结束回想弹窗「顺手勾选完成截止」与已完成截止/作业隐藏「去专注」、作业二次确认删除、测试专注记录清理及验收助手 `v69` 节可见。
+  - **清理与收尾状态**：续跑漏删的 3 条（`QA_Event_1`、`QA_Task_AllDay`、`QA_Todo_1`）已通过 `cleanup_v2190.mjs` 经日历搜索全部删除；日历总览恢复基线 `日程 1 条 · 待办 1 条 · 作业 5 条`、`历史 32` 且保持展开；`focus_timer_prefs` 恢复 `lastTrack = CHAIN`、`status = IDLE`；`stay_on_while_plugged_in` 恢复 `0`；两次 `force-stop` 后掉线的 `MonitorAccessibilityService` 已由用户手动重开并确认恢复绑定（`PID 10424`、`crash` 缓冲区为空）。用户已确认验收通过（App 内 `acceptance.xml` 的 `v69` 人工勾选与 `v65` 剩余 3 项可在「设置 → 验收助手」日常顺手补勾）。PC 端 `%TEMP%\fr_qa_v2190\` 与 `.tmp-demo-v2190\` 均为仓库外/忽略临时文件，按需删除即可。
+  - **踩坑记录**：① `FocusTimerViewModel.refreshLinkableOptions()` 构造 `FocusLinkableOptions` 时一度漏传 `tasks = tasks`，已在 Diff 复核中补齐；② `FocusTimerScreen` 与 `FocusSessionRow` 在 `label` 与 `linkedTitle` 同时非空时会拼接展示，外部「去专注」跳转须保持 `label = null`；③ 本机 Android 37 SDK 平台目录为 `D:\Sdk\platforms\android-37.0\`，`AppOpsManager.unsafeCheckOpNoThrow` 于 API 36 弃用；④ 排查顺带确认 `TodoEditorDialog.kt` 删除按钮目前同样无二次确认，本版按约定暂未改动；⑤ ADB 自动化跨午夜后 `force-stop` 会让日历默认落回当天，且展开已完成块后向上回滚不足易漏删顶部条目，续跑脚本需显式切回目标日期、切轨前显式切回「专注」Tab，清理测试数据优先走日历搜索；多次 `force-stop` 后 ColorOS 会关闭无障碍服务，收尾需核查并重开。
+- **下一步**：
+  - **推送远端（若尚未执行）**：`git push origin master --follow-tags`（推送 `v2.19.0` 标签将触发 `.github` Release 自动发布工作流）。
+  - **新开会话规划 `v2.20.0+` 候选**：
+    - **专注链叶子节点永久绑定（日程/截止/待办/作业，`DB v22 → v23`）**：在 `focus_chain_node` 新增 `linkedType` / `linkedId` / `linkedTitle` 3 个可空列（不建额外索引，备份维持 `SCHEMA_VERSION = 2`）；在当前节点卡与 `NodeEditorDialog` 复用 `FocusBindDialog` 绑定/解绑，计时默认继承叶子绑定，拆子后原绑定保留只读，完成态独立不静默联动；可选评估「叶子直接安排到日历」与「日历点去专注反向定位对应叶子」；提醒（`ReminderItemEntity`）因支持循环且完成态落 `reminder_occurrence`，暂缓或仅作只读挂接。
+    - **既有待办延续**：全站 UI v3 设计系统 Token 落地（参考 `.tmp-ui-v3/theme-compare.html`）；AI 助手接入专注链完整树快照与节点/步骤级提案；AI 聊天记录（双表 + `filesDir/ai_images/`）纳入备份 ZIP；`TodoEditorDialog` 补齐删除二次确认；监控遮罩「去专注」入口（需评估 `DetectionHelper.kt` 状态机耦合与后台拉起限制）。
+
 ## v2.18.0：专注链 5D 导图、叶子步骤清单与验收助手改版（2026-12-24，**真机验收通过**，code 68）
 
 > 承接 `v2.16.1` 定稿并细化的专注链结构重做（5D 导图与叶子步骤清单），**数据库迁移 `v21 → v22`**（3C 策略）；未触碰 `BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt` 及两条固化通知渠道，暂未合并 UI v3 Token。按「一包一号」升至 **v2.18.0（versionCode 68）**，已覆盖安装 OPPO 真机（`3B163300JX500000`，`lastUpdateTime=2026-12-24 10:45:23`）并完成 ADB 端到端验收与人工手势/排版终审（`v68` `8/8` 全部通过）。

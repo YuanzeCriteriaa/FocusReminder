@@ -28,6 +28,7 @@ private val FOCUS_RECORD_TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm", L
 
 private val ALLOWED_LINK_TYPES = setOf(
     FocusTimerSessionEntity.LINK_EVENT,
+    FocusTimerSessionEntity.LINK_TASK,
     FocusTimerSessionEntity.LINK_TODO,
     FocusTimerSessionEntity.LINK_ASSIGNMENT
 )

@@ -49,6 +49,7 @@ import kotlinx.coroutines.withContext
 
 data class FocusLinkableOptions(
     val events: List<FocusLinkedItem> = emptyList(),
+    val tasks: List<FocusLinkedItem> = emptyList(),
     val todos: List<FocusLinkedItem> = emptyList(),
     val assignments: List<FocusLinkedItem> = emptyList()
 )
@@ -349,12 +350,11 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     /**
-     * 消费来自 AI 助手的预填草稿请求（v2.17.0 方案 B）：
+     * 消费来自 AI 助手或外部编辑弹窗的预填草稿请求（v2.17.0 方案 B）：
      * 仅预填视图/自由计时参数/草稿标签与绑定事项，不自动开表、不覆写专注链默认配置。
      */
     fun applyPrefill(request: FocusTimerPrefillRequest) {
-        val current = _ui.value
-        val runtime = current.runtime
+        val runtime = controller.runtime.value
         if (runtime.status.isActiveOrPending || runtime.pendingBreakPhase != null) {
             viewModelScope.launch {
                 controller.emitMessage(
@@ -370,30 +370,49 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
 
-        val targetTrack = when {
-            request.intent == FocusPrepareIntent.RESERVE -> TimerTrack.CHAIN
-            request.track != null -> request.track
-            else -> current.effectiveTrack
-        }
         viewModelScope.launch {
-            controller.updateConfig { cfg ->
-                var next = cfg.copy(lastTrack = targetTrack)
-                if (targetTrack == TimerTrack.FREE) {
-                    if (request.freeNoCheckin != null) {
-                        next = next.copy(freeNoCheckin = request.freeNoCheckin)
-                    }
-                    if (request.checkinGoalId != null && current.checkinGoals.any { it.id == request.checkinGoalId }) {
-                        next = next.copy(selectedCheckinGoalId = request.checkinGoalId, freeNoCheckin = false)
-                    }
-                    if (request.freeMode != null) {
-                        next = next.copy(freeMode = request.freeMode)
-                    }
-                    val effectiveMode = request.freeMode ?: next.freeMode
-                    if (effectiveMode == TimerMode.POMODORO && request.focusMinutes != null) {
-                        next = next.copy(focusMinutes = request.focusMinutes.coerceIn(1, 240))
-                    }
+            val baseCfg = controller.config.value.effective()
+            val targetTrack = when {
+                request.intent == FocusPrepareIntent.RESERVE -> TimerTrack.CHAIN
+                request.track != null -> request.track
+                else -> baseCfg.lastTrack
+            }
+            val needsGoalLookup = targetTrack == TimerTrack.FREE && request.checkinGoalId != null
+            val validGoalId = if (needsGoalLookup) {
+                val goals = _ui.value.checkinGoals.ifEmpty {
+                    runCatching { repository.loadAllCheckinGoals() }.getOrDefault(emptyList())
                 }
-                next
+                request.checkinGoalId?.takeIf { id -> goals.any { it.id == id } }
+            } else null
+
+            val shouldUpdateConfig = targetTrack != baseCfg.lastTrack || (
+                targetTrack == TimerTrack.FREE && (
+                    request.freeNoCheckin != null ||
+                        validGoalId != null ||
+                        request.freeMode != null ||
+                        request.focusMinutes != null
+                    )
+                )
+            if (shouldUpdateConfig) {
+                controller.updateConfig { cfg ->
+                    var next = cfg.copy(lastTrack = targetTrack)
+                    if (targetTrack == TimerTrack.FREE) {
+                        if (request.freeNoCheckin != null) {
+                            next = next.copy(freeNoCheckin = request.freeNoCheckin)
+                        }
+                        if (validGoalId != null) {
+                            next = next.copy(selectedCheckinGoalId = validGoalId, freeNoCheckin = false)
+                        }
+                        if (request.freeMode != null) {
+                            next = next.copy(freeMode = request.freeMode)
+                        }
+                        val effectiveMode = request.freeMode ?: next.freeMode
+                        if (effectiveMode == TimerMode.POMODORO && request.focusMinutes != null) {
+                            next = next.copy(focusMinutes = request.focusMinutes.coerceIn(1, 240))
+                        }
+                    }
+                    next
+                }
             }
             if (request.label != null || request.linkedItem != null) {
                 _ui.update { cur ->
@@ -403,15 +422,16 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
                     )
                 }
             }
-            val cfg = current.config.effective()
-            val missingChain = targetTrack == TimerTrack.CHAIN && current.activeChain == null
+            val missingChain = if (targetTrack == TimerTrack.CHAIN) {
+                (_ui.value.activeChain ?: runCatching { repository.loadActiveChain() }.getOrNull()) == null
+            } else false
             when (request.intent) {
                 FocusPrepareIntent.SCOUT ->
-                    controller.emitMessage("已填好侦查草稿，点击「${cfg.scoutMinutes} 分钟侦查」开始")
+                    controller.emitMessage("已填好侦查草稿，点击「${baseCfg.scoutMinutes} 分钟侦查」开始")
                 FocusPrepareIntent.RESERVE ->
                     controller.emitMessage(
                         if (missingChain) "请先新建专注链后再预约"
-                        else "已填好预约草稿，点击「预约 ${cfg.reservationMinutes} 分钟后」开始"
+                        else "已填好预约草稿，点击「预约 ${baseCfg.reservationMinutes} 分钟后」开始"
                     )
                 FocusPrepareIntent.START_FOCUS ->
                     controller.emitMessage(
@@ -429,6 +449,7 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
                 val todayStart = LocalDate.now(zone).atStartOfDay(zone).toInstant().toEpochMilli()
                 val horizonEnd = todayStart + 14L * 24L * 60L * 60L * 1000L
                 val timeFmt = DateTimeFormatter.ofPattern("M/d HH:mm", Locale.getDefault())
+                val dateFmt = DateTimeFormatter.ofPattern("M/d", Locale.getDefault())
 
                 val events = runCatching { container.calendarRepository.allEvents() }
                     .getOrDefault(emptyList())
@@ -442,6 +463,23 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
                             title = e.title,
                             subtitle = if (e.allDay) "全天" else {
                                 Instant.ofEpochMilli(e.startAt).atZone(zone).format(timeFmt)
+                            }
+                        )
+                    }
+
+                val tasks = runCatching { container.calendarRepository.allTasks() }
+                    .getOrDefault(emptyList())
+                    .filter { it.enabled && it.completedAt == null }
+                    .sortedBy { it.dueAt ?: Long.MAX_VALUE }
+                    .take(30)
+                    .map { t ->
+                        FocusLinkedItem(
+                            type = FocusTimerSessionEntity.LINK_TASK,
+                            id = t.id,
+                            title = t.title,
+                            subtitle = t.dueAt?.let { due ->
+                                val zdt = Instant.ofEpochMilli(due).atZone(zone)
+                                if (t.allDay) "${zdt.format(dateFmt)} · 全天" else "截止 ${zdt.format(timeFmt)}"
                             }
                         )
                     }
@@ -477,7 +515,12 @@ class FocusTimerViewModel(application: Application) : AndroidViewModel(applicati
                         )
                     }
 
-                FocusLinkableOptions(events = events, todos = todos, assignments = assignments)
+                FocusLinkableOptions(
+                    events = events,
+                    tasks = tasks,
+                    todos = todos,
+                    assignments = assignments
+                )
             }
             _ui.update { it.copy(linkable = loaded) }
         }

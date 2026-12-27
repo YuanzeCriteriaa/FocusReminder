@@ -3,6 +3,7 @@ package com.example.focusreminder.focustimer
 import com.example.focusreminder.core.database.FocusCheckinGoalEntity
 import com.example.focusreminder.core.database.FocusTimerSessionEntity
 import com.example.focusreminder.focustimer.data.AppMonitorMode
+import com.example.focusreminder.focustimer.data.FocusLinkedItem
 import com.example.focusreminder.focustimer.data.FocusTimerConfig
 import com.example.focusreminder.focustimer.data.FocusTimerLogic
 import com.example.focusreminder.focustimer.data.FocusTimerRuntimeState
@@ -350,5 +351,42 @@ class FocusTimerLogicTest {
         val old = FocusTimerConfig(scoutMinutes = 0, chainReadyConfirmEnabled = null).effective()
         assertEquals(5, old.scoutMinutes)
         assertTrue(old.isChainReadyConfirmEnabled)
+    }
+
+    @Test
+    fun `截止正式绑定支持标签展示与到期顺手勾选完成`() {
+        val item = FocusLinkedItem(
+            type = FocusTimerSessionEntity.LINK_TASK,
+            id = 15L,
+            title = "提交预习报告"
+        )
+        assertEquals("截止", item.typeLabel())
+        assertEquals("截止", FocusLinkedItem.typeLabelFor(FocusTimerSessionEntity.LINK_TASK))
+        assertEquals("日程", FocusLinkedItem.typeLabelFor(FocusTimerSessionEntity.LINK_EVENT))
+        assertEquals("待办", FocusLinkedItem.typeLabelFor(FocusTimerSessionEntity.LINK_TODO))
+        assertEquals("作业", FocusLinkedItem.typeLabelFor(FocusTimerSessionEntity.LINK_ASSIGNMENT))
+        assertEquals("事项", FocusLinkedItem.typeLabelFor(null))
+        assertTrue(item.supportsCheckIn)
+
+        val start = 5_000_000L
+        val end = start + 25 * 60_000L
+        val state = FocusTimerRuntimeState(
+            status = TimerStatus.RUNNING,
+            track = TimerTrack.FREE,
+            mode = TimerMode.POMODORO,
+            phase = TimerPhase.FOCUS,
+            startedAtMillis = start,
+            segmentStartedAtMillis = start,
+            targetDurationMillis = 25 * 60_000L,
+            linkedType = FocusTimerSessionEntity.LINK_TASK,
+            linkedId = 15L,
+            linkedTitle = "提交预习报告"
+        )
+        assertTrue(state.hasCheckInTarget())
+        val outcome = FocusTimerLogic.settleIfExpired(state, FocusTimerConfig(), end)
+        assertNotNull(outcome)
+        assertEquals(FocusTimerSessionEntity.LINK_TASK, outcome!!.checkInPrompt?.linkedType)
+        assertEquals(15L, outcome.checkInPrompt?.linkedId)
+        assertEquals("提交预习报告", outcome.checkInPrompt?.linkedTitle)
     }
 }

@@ -113,7 +113,7 @@ object AiChatPromptBuilder {
             appendLine("- type=\"focus_session\"（补录已完成记录，action 仅限 \"create\"）: label, durationMinutes(整数≥1), startAt(\"yyyy-MM-dd HH:mm\" 或毫秒时间戳，不得晚于当前时间), checkinGoalIds(整数数组,可选), checkinGoalNames(字符串数组,可选), reflection(一句话回想,可选)")
             appendLine("- type=\"focus_checkin_goal\"（每日打卡项，action 为 \"create\" 或 \"update\"；update 时 target_id 填快照中的 [#id]）: name, dailyTargetMinutes(整数 1~720)")
             appendLine("- type=\"focus_chain\"（专注链常规设置，action 必须为 \"update\"，仅可改下列 5 项，禁止含计数键）: name, cue(就位提示,传空串或null清空), defaultMode(\"POMODORO\"|\"STOPWATCH\"), defaultDurationMinutes(整数 1~240), checkinGoalIds(整数数组,可选), checkinGoalNames(字符串数组,可选)")
-            appendLine("- type=\"focus_prepare\"（预填专注草稿并跳转，action=\"create\"，不自动开表）: track(\"CHAIN\"|\"FREE\"), intent(\"START_FOCUS\"|\"SCOUT\"|\"RESERVE\"), label, checkinGoalId(可选), checkinGoalName(可选), freeNoCheckin(Boolean,可选), mode(\"POMODORO\"|\"STOPWATCH\",仅 FREE 生效), durationMinutes(整数 1~240,仅 FREE+POMODORO 生效), linkedType(\"EVENT\"|\"TODO\"|\"ASSIGNMENT\",可选), linkedId(可选), linkedTitle(可选)")
+            appendLine("- type=\"focus_prepare\"（预填专注草稿并跳转，action=\"create\"，不自动开表）: track(\"CHAIN\"|\"FREE\"), intent(\"START_FOCUS\"|\"SCOUT\"|\"RESERVE\"), label, checkinGoalId(可选), checkinGoalName(可选), freeNoCheckin(Boolean,可选), mode(\"POMODORO\"|\"STOPWATCH\",仅 FREE 生效), durationMinutes(整数 1~240,仅 FREE+POMODORO 生效), linkedType(\"EVENT\"|\"TASK\"|\"TODO\"|\"ASSIGNMENT\",可选), linkedId(可选), linkedTitle(可选)")
         }.trim()
     }
 

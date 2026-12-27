@@ -66,13 +66,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -716,7 +716,7 @@ private fun openNotificationListenerSettings(context: android.content.Context) {
     }
 }
 
-/** v2.9.24 临时：拖动实时让位手感 A/B（装机对比后删一，连同设置卡里的切换开关）。 */
+/** v2.9.24：拖动实时让位双模式（换位与弹簧均已正式保留，连同设置卡里的切换开关）。 */
 private enum class DragYieldMode { SWAP, SPRING }
 
 private fun dragYieldPrefs(context: Context) =
@@ -737,7 +737,7 @@ private fun saveDragYieldMode(context: Context, mode: DragYieldMode) {
  * 页面显示（v2.9.21/22）：底栏五页各三态——
  * 显示 / 隐藏（只不显示入口，通知照常）/ 静默（暂停该页通知提醒）。
  * 页名前拖动手柄可调整底栏顺序；设置页不参与（固定最后，防藏了进不去）。
- * v2.9.24：拖动中其他行实时让位，两种手感临时可切（换位=跨槽中点换位；弹簧=偏移随手指 spring 追赶）。
+ * v2.9.24：拖动中其他行实时让位，换位与弹簧双模式均已正式保留（换位=跨槽中点换位；弹簧=偏移随手指 spring 追赶）。
  */
 @Composable
 private fun PageDisplayCard(
@@ -758,7 +758,7 @@ private fun PageDisplayCard(
             }
         }
     }
-    // v2.9.22 拖动排序；v2.9.24 重做为拖动中实时让位，两种手感（临时 A/B 对比，定稿删一）：
+    // v2.9.22 拖动排序；v2.9.24 重做为拖动中实时让位，换位与弹簧双模式均已正式保留：
     // 换位=跨相邻槽中点即换位、被让开行 240ms 滑入空槽；弹簧=让开行目标偏移随手指重算、spring 追赶。
     var order by remember(config.order) { mutableStateOf(config.effectiveOrder()) }
     var yieldMode by remember { mutableStateOf(loadDragYieldMode(context)) }
@@ -824,7 +824,7 @@ private fun PageDisplayCard(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        // v2.9.24 临时对比开关：拖住任一行移动，对比两种让位手感，定稿后连同开关删除
+        // v2.9.24 拖动让位模式切换开关（换位与弹簧双模式均已正式保留）
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "拖动让位",

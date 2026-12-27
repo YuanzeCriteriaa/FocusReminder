@@ -1752,7 +1752,7 @@ fun FocusTimerScreen(
     }
 
     if (ui.pendingReflection == null) ui.pendingCheckIn?.let { prompt ->
-        val kindName = if (prompt.linkedType == FocusTimerSessionEntity.LINK_ASSIGNMENT) "作业" else "待办"
+        val kindName = com.example.focusreminder.focustimer.data.FocusLinkedItem.typeLabelFor(prompt.linkedType)
         AlertDialog(
             onDismissRequest = viewModel::dismissCheckIn,
             title = { Text("专注完成") },
