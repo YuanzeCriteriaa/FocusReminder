@@ -1,0 +1,143 @@
+name: Build & Release APK
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的已有标签（例如 v2.18.0）'
+        required: true
+        type: string
+      prerelease:
+        description: '标记为 Pre-release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & Publish APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+    steps:
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          fetch-depth: 1
+          fetch-tags: true
+
+      - name: Validate tag & version
+        id: version
+        shell: bash
+        run: |
+          if ! printf '%s\n' "$TAG_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::标签格式不符合 vX.Y.Z 规范：$TAG_NAME"
+            exit 1
+          fi
+
+          EXPECTED_VERSION="${TAG_NAME#v}"
+          APP_VERSION="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)"
+
+          if [ -z "$APP_VERSION" ] || [ -z "$VERSION_CODE" ]; then
+            echo "::error::未能从 app/build.gradle.kts 提取 versionName 或 versionCode。"
+            exit 1
+          fi
+
+          if [ "$APP_VERSION" != "$EXPECTED_VERSION" ]; then
+            echo "::error::标签版本（$EXPECTED_VERSION）与 app/build.gradle.kts 的 versionName（$APP_VERSION）不一致。"
+            exit 1
+          fi
+
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "已校验标签：$TAG_NAME（versionCode=$VERSION_CODE）"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Run unit tests & assemble debug APK
+        shell: bash
+        run: |
+          # gradlew 在 Windows 仓库索引中权限位为 100644，Linux Runner 上需先补 +x
+          chmod +x ./gradlew
+          # 当前未配置正式 signingConfigs，先发布可直接安装的 Debug 调试签名包；
+          # 后续接入正式签名密钥后，可将此处改为 :app:assembleRelease 并调整下方产物流路径。
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK & release notes
+        shell: bash
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$SRC_APK" ]; then
+            echo "::error::未找到编译产物：$SRC_APK"
+            exit 1
+          fi
+
+          mkdir -p release-assets
+          APK_NAME="FocusReminder-${TAG_NAME}-debug.apk"
+          cp "$SRC_APK" "release-assets/$APK_NAME"
+
+          (
+            cd release-assets
+            sha256sum "$APK_NAME" > "${APK_NAME}.sha256"
+          )
+          SHA256="$(cut -d ' ' -f 1 "release-assets/${APK_NAME}.sha256")"
+          TAG_MSG="$(git tag -l --format='%(contents)' "$TAG_NAME" | sed -e '/./,$!d')"
+
+          {
+            if [ -n "$TAG_MSG" ]; then
+              printf '%s\n\n' "$TAG_MSG"
+            fi
+            cat <<EOF
+          ## 安装说明
+
+          - 版本：\`${TAG_NAME}\`（\`versionCode ${VERSION_CODE}\`）
+          - 当前附件为 **Debug 调试签名包**（\`${APK_NAME}\`，\`minSdk 24\` / Android 7.0+）。
+          - 覆盖安装后，请在系统设置中重新开启 **无障碍服务**。
+          - 详细变更与验收记录请见 [\`HANDOFF.md\`](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG_NAME}/HANDOFF.md)。
+          - SHA-256：\`${SHA256}\`
+          EOF
+          } > release-assets/release-notes.md
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG_NAME }}
+          name: ${{ env.TAG_NAME }}
+          body_path: release-assets/release-notes.md
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ inputs.prerelease == true }}
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/FocusReminder-*-debug.apk
+            release-assets/FocusReminder-*-debug.apk.sha256

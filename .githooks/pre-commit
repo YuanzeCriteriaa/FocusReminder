@@ -1,0 +1,154 @@
+#!/bin/sh
+# Sync app versionName and Room DB version into README.md on commit.
+# Triggered only when app/build.gradle.kts or FocusBookDatabase.kt is staged.
+# Preserves UTF-8 (no BOM) and LF line endings.
+
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+GRADLE_FILE="app/build.gradle.kts"
+DB_FILE="app/src/main/java/com/example/focusreminder/core/database/FocusBookDatabase.kt"
+README_FILE="README.md"
+
+STAGED_VERSION_FILES="$(git diff --cached --name-only --diff-filter=ACMR -- "$GRADLE_FILE" "$DB_FILE")"
+if [ -z "$STAGED_VERSION_FILES" ]; then
+    exit 0
+fi
+
+if ! git cat-file -e ":$GRADLE_FILE" 2>/dev/null; then
+    printf '[pre-commit] 错误：暂存区缺少 %s。\n' "$GRADLE_FILE" >&2
+    exit 1
+fi
+if ! git cat-file -e ":$DB_FILE" 2>/dev/null; then
+    printf '[pre-commit] 错误：暂存区缺少 %s。\n' "$DB_FILE" >&2
+    exit 1
+fi
+if ! git cat-file -e ":$README_FILE" 2>/dev/null || [ ! -f "$README_FILE" ]; then
+    printf '[pre-commit] 错误：未找到 %s，无法同步版本号。\n' "$README_FILE" >&2
+    exit 1
+fi
+
+extract_single() {
+    label="$1"
+    values="$2"
+    if [ -z "$values" ]; then
+        printf '[pre-commit] 错误：未能提取 %s。\n' "$label" >&2
+        exit 1
+    fi
+    count="$(printf '%s\n' "$values" | wc -l | tr -d '[:space:]')"
+    if [ "$count" != "1" ]; then
+        printf '[pre-commit] 错误：提取 %s 命中 %s 处，预期精确 1 处。\n' "$label" "$count" >&2
+        exit 1
+    fi
+    printf '%s' "$values"
+}
+
+APP_VERSION_RAW="$(git show ":$GRADLE_FILE" | LC_ALL=C awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"/ {
+        line = $0
+        sub(/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"/, "", line)
+        q = index(line, "\"")
+        if (q > 1) {
+            print substr(line, 1, q - 1)
+        }
+    }
+')"
+APP_VERSION="$(extract_single "versionName ($GRADLE_FILE)" "$APP_VERSION_RAW")"
+
+DB_VERSION_RAW="$(git show ":$DB_FILE" | LC_ALL=C awk '
+    { sub(/\r$/, "") }
+    /^[[:space:]]*@Database[[:space:]]*\(/ { in_db = 1 }
+    in_db && /^[[:space:]]*version[[:space:]]*=[[:space:]]*[0-9]+[[:space:]]*,?([[:space:]]*\/\/.*)?$/ {
+        line = $0
+        sub(/^[[:space:]]*version[[:space:]]*=[[:space:]]*/, "", line)
+        sub(/[^0-9].*$/, "", line)
+        print line
+    }
+    in_db && /^[[:space:]]*\)[[:space:]]*$/ { in_db = 0 }
+')"
+DB_VERSION="$(extract_single "DB version ($DB_FILE)" "$DB_VERSION_RAW")"
+
+BOM="$(printf '\357\273\277')"
+TITLE_PREFIX="# 时账 FocusReminder（v"
+TITLE_SUFFIX="）"
+
+sync_readme_stream() {
+    LC_ALL=C awk \
+        -v bom="$BOM" \
+        -v tp="$TITLE_PREFIX" \
+        -v ts="$TITLE_SUFFIX" \
+        -v app_ver="$APP_VERSION" \
+        -v db_ver="$DB_VERSION" '
+    BEGIN {
+        title_hits = 0
+        db_hits = 0
+        tp_len = length(tp)
+        ts_len = length(ts)
+        bom_len = length(bom)
+    }
+    {
+        if (NR == 1 && substr($0, 1, bom_len) == bom) {
+            $0 = substr($0, bom_len + 1)
+        }
+        sub(/\r$/, "")
+
+        if (length($0) > tp_len + ts_len &&
+            substr($0, 1, tp_len) == tp &&
+            substr($0, length($0) - ts_len + 1) == ts) {
+            title_hits++
+            $0 = tp app_ver ts
+        }
+
+        if (index($0, "Room 数据库（DB v") > 0) {
+            n = gsub(/Room 数据库（DB v[0-9]+）/, "Room 数据库（DB v" db_ver "）")
+            if (n > 0) {
+                db_hits += n
+            }
+        }
+
+        printf "%s\n", $0
+    }
+    END {
+        if (title_hits != 1) {
+            printf "[pre-commit] 错误：README.md 标题行命中 %d 处，预期精确 1 处（# 时账 FocusReminder（v...））。\n", title_hits > "/dev/stderr"
+            exit 2
+        }
+        if (db_hits != 1) {
+            printf "[pre-commit] 错误：README.md 中「Room 数据库（DB v...）」命中 %d 处，预期精确 1 处。\n", db_hits > "/dev/stderr"
+            exit 3
+        }
+    }'
+}
+
+TMP_INDEX_RAW=""
+TMP_INDEX_SYNCED=""
+cleanup() {
+    rm -f "$TMP_INDEX_RAW" "$TMP_INDEX_SYNCED"
+}
+trap cleanup EXIT HUP INT TERM
+
+# Check whether staged README.md already matches target versions.
+TMP_INDEX_RAW="$(mktemp "$REPO_ROOT/.readme-idx-raw.XXXXXX")"
+TMP_INDEX_SYNCED="$(mktemp "$REPO_ROOT/.readme-idx-sync.XXXXXX")"
+git show ":$README_FILE" > "$TMP_INDEX_RAW"
+sync_readme_stream < "$TMP_INDEX_RAW" > "$TMP_INDEX_SYNCED"
+
+if cmp -s "$TMP_INDEX_RAW" "$TMP_INDEX_SYNCED"; then
+    exit 0
+fi
+
+# Index needs an update; abort if working tree has unstaged edits to README.md.
+if ! git diff --quiet -- "$README_FILE"; then
+    printf '[pre-commit] 错误：README.md 存在未暂存修改，且需要将版本号同步为 v%s / DB v%s。\n' "$APP_VERSION" "$DB_VERSION" >&2
+    printf '[pre-commit] 为避免误将未暂存改动一并提交，请先 git add 或 git stash %s 后重试。\n' "$README_FILE" >&2
+    exit 1
+fi
+
+if ! cmp -s "$README_FILE" "$TMP_INDEX_SYNCED"; then
+    cat "$TMP_INDEX_SYNCED" > "$README_FILE"
+fi
+git add -- "$README_FILE"
+printf '[pre-commit] 已同步 %s：v%s / DB v%s（UTF-8 无 BOM / LF）并加入暂存区。\n' "$README_FILE" "$APP_VERSION" "$DB_VERSION"

@@ -30,6 +30,7 @@
 - **严禁动**：`BillParser.kt`、`CampusCardOcrParser.kt`、`DetectionHelper.kt`（解析关键词耦合）；状态词、「安排到日历」、种子分类/账户/内置规则名、单测锁定文案等耦合项见 HANDOFF v2.9.20 节「保持不动」清单。
 - **每次版本验收走 App 内「验收助手」**：`AcceptanceConfig.checklists` 追加本版本节（MANUAL 项 + 触发器），`AcceptanceConfigTest` 同步 versionCode；验收条目面向实际操作者，采用简洁、中性的 QA 口径（动作 + 预期结果，用 `；` 分隔，保留「叶子」等界面既定术语，不写入字段名、像素值与测试类名），技术细节留在 `HANDOFF.md`。
 - **一包一号**：每次发版 versionCode +1 且版本名必变；通知渠道名系统固化，一次定好勿改。
+- **README 版本号自动同步（Git Hook）**：仓库提供 `.githooks/pre-commit`；新克隆环境执行一次 `git config core.hooksPath .githooks` 启用（Linux/macOS 若缺执行权限再执行 `chmod +x .githooks/pre-commit`）。仅当暂存区包含 `app/build.gradle.kts` 或 `FocusBookDatabase.kt` 时触发，从暂存区读取 `versionName` 与 DB `version`，精准同步 `README.md` 首行标题与 `Room 数据库（DB vN）` 并自动暂存（保持 UTF-8 无 BOM 与 LF 换行）；若 `README.md` 有未暂存修改且需同步则中止提交，避免误带入无关改动。新增功能、权限、依赖等正文变更仍需手动补充。
 
 ## 版本号规则（2026-12-13 用户定稿）
 
@@ -50,4 +51,4 @@
 4. **升号同步验收**：按 `X.Y.Z` 与一包一号更新 `app/build.gradle.kts`；`AcceptanceConfig.kt` 追加本版节，`AcceptanceConfigTest.kt` 同步 `versionCode`。
 5. **单测与打包**：跑 `:app:testDebugUnitTest`（100% 通过）与 `:app:assembleDebug`（本机可用 `.tmp-build-runner\run-and-notify.ps1` 后台跑完弹窗提醒）。
 6. **真机装包与验收**：`adb install -r` 覆盖安装并重开无障碍服务；有文字清单则装机即复核并回填标头；在「设置 → 验收助手」完成本版勾选验收。
-7. **交接提交打标**：更新 `HANDOFF.md` 顶部记录变更/决策/坑点/验收结论，并同步更新 `README.md` 标题版本号（如有新功能、权限、依赖或 DB 版本变动一并补齐正文）；统一 Git 提交、打附注标签 `vX.Y.Z` 并推送到远端（`git push origin master --follow-tags`；节点完成及时压缩上下文或收尾）。
+7. **交接提交打标**：更新 `HANDOFF.md` 顶部记录变更/决策/坑点/验收结论，并确认 `README.md` 标题版本号与 DB 版本已同步（启用 `.githooks/pre-commit` 后会在提交时自动同步；如有新功能、权限、依赖变动需手动补齐正文）；统一 Git 提交、打附注标签 `vX.Y.Z` 并推送到远端（`git push origin master --follow-tags`；节点完成及时压缩上下文或收尾）。
